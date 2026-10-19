@@ -24,9 +24,9 @@
     "@tiptap/extension-text-align": "^3.31.4",
     "@tiptap/react": "^3.31.4",
     "@tiptap/starter-kit": "^3.31.4",
-    "next": "^15.5.27",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "next": "^15.5.28",
+    "react": "^19.2.9",
+    "react-dom": "^19.2.9"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.0",
@@ -38,7 +38,7 @@
     "@vitest/coverage-v8": "^3.2.7",
     "autoprefixer": "^10.6.1",
     "eslint": "8.57.1",
-    "eslint-config-next": "15.5.27",
+    "eslint-config-next": "15.5.28",
     "jsdom": "^26.0.0",
     "postcss": "^8.5.29",
     "tailwindcss": "^3.4.17",
