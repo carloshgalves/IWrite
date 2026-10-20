@@ -30,7 +30,20 @@ O `master` já possui:
 - servidor MCP mínimo e seguro na configuração suportada;
 - cenário k6 autenticado e reproduzível;
 - CI, E2E e gate de cobertura frontend;
-- healthcheck database-aware com consulta real ao PostgreSQL.
+- healthcheck database-aware com consulta real ao PostgreSQL;
+- restauração de aba/cena/ponto de leitura; revelação da cena ativa no outline;
+- rolagem vertical unificada e toolbar de formatação/salvar acessível em cenas longas;
+- placeholders locais de carregamento e erro sem alterar os guardas de sessão.
+
+## Situação do beta (20/10/2026)
+
+O código de escrita e navegação passou CI de frontend/backend e **14/14 testes Playwright** na versão entregue ao `master@646449b`, com infraestrutura efêmera de teste. Isso **não significa que exista uma hospedagem pública, que dados externos tenham backup/restore testado ou que o beta esteja liberado**.
+
+- O acesso por `POST /api/auth/register` ainda é **público**, não está limitado a 10 autores por servidor; issue [#275](https://github.com/carloshgalves/IWrite/issues/275).
+- O `docker-compose.yml` é de **desenvolvimento local**: usa senha PostgreSQL de exemplo, publica DB/API no host e configura origem `localhost`. **Não expor diretamente à internet.**
+- A experiência de escrita em caso de desconexão ainda necessita recuperação local/resiliência (#111); backup restaurável em produção (#85), separação de ambientes (#91), release/rollback (#92), monitoramento (#93), privacidade (#114) e revisão de CVEs (#254) seguem pendentes.
+- O beta privado de **10 autores com livros próprios**, sem colaboração editorial completa, está planejado no [release gate #274](https://github.com/carloshgalves/IWrite/issues/274), com [QA humano pós-build #276](https://github.com/carloshgalves/IWrite/issues/276). Não confundir com o beta público #119.
+- O controle de convites para colaborar no mesmo livro e os Book Roles granulares continuam em evolução (#145–#148 e #208–#213). Persona declarativa não equivale a permissão.
 
 ## O que está em desenvolvimento
 
@@ -55,7 +68,7 @@ Next.js 15 / React 19
    |
    | proxy/rewrite server-side
    v
-Spring Boot 3.4.1 / Java 21
+Spring Boot 3.4.13 / Java 21
    |
    +----> PostgreSQL 16 / Flyway
    |
@@ -165,7 +178,7 @@ A camada MCP reutiliza services e autorização existentes, sem duplicar regras 
 
 - PostgreSQL 16;
 - Flyway como única fonte de evolução do schema;
-- migration head atual: **V37**;
+- migration head atual: **V38**;
 - migrations críticas possuem testes com PostgreSQL real;
 - mudanças de alto risco cobrem constraints, concorrência, backfills e isolamento.
 
@@ -273,6 +286,7 @@ O `Dockerfile` também usa `/api/ping`, de modo que o healthcheck do container v
 
 ### Estado atual e arquitetura
 
+- [Plano de release do beta fechado de 10 autores](docs/beta-10-authors-release.md)
 - [Wiki versionada](docs/wiki/README.md)
 - [Arquitetura](docs/wiki/Architecture.md)
 - [Decisões arquiteturais](docs/wiki/Architectural-Decisions.md)
