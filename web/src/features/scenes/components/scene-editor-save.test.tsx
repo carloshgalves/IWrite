@@ -87,6 +87,7 @@ const analysisResult = {
 describe("SceneEditor content save contract", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getScene.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
     vi.stubGlobal("crypto", {
       randomUUID: mocks.randomUUID,
@@ -102,6 +103,56 @@ describe("SceneEditor content save contract", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  test("provides one keyboard-focusable scroll region for metadata and long text", async () => {
+    const view = renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    const scroll = screen.getByRole("region", { name: "Área de leitura da cena" });
+    expect(scroll).toHaveAttribute("tabindex", "0");
+    expect(scroll).toHaveClass("h-full", "overflow-y-auto", "overscroll-y-contain");
+
+    const editable = screen.getByTestId("editor-content");
+    expect(scroll).toContainElement(editable);
+    const contentWrapper = editable.parentElement;
+    expect(contentWrapper).not.toHaveClass("lg:h-full");
+    expect(contentWrapper).not.toHaveClass("overflow-y-auto");
+
+    // A layout change into focus mode must keep the scene's scrollport and editor
+    // mounted, not recreate Tiptap or change the element owning keyboard/wheel scroll.
+    view.rerender(
+      <SceneEditor
+        bookId="book-1"
+        sceneId={sceneForPlanning.id}
+        canMutateStructure
+        isFocusMode
+        onSceneDeleted={vi.fn()}
+      />
+    );
+    expect(screen.getByRole("region", { name: "Área de leitura da cena" })).toBe(scroll);
+    expect(screen.getByTestId("editor-content")).toBe(editable);
+  });
+
+  test("editing metadata and expanding planning do not reset scroll or remount the editor", async () => {
+    window.localStorage.removeItem("iwrite.scenePlanningPanelOpen");
+    renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    const scroll = screen.getByRole("region", { name: "Área de leitura da cena" });
+    const editable = screen.getByTestId("editor-content");
+
+    scroll.scrollTop = 220;
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Outro título" } });
+    expect(scroll.scrollTop).toBe(220);
+    expect(screen.getByTestId("editor-content")).toBe(editable);
+
+    fireEvent.click(screen.getByRole("button", { name: "Expandir planejamento da cena" }));
+    expect(screen.getByRole("button", { name: "Recolher planejamento da cena" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Área de leitura da cena" })).toBe(scroll);
+    expect(screen.getByTestId("editor-content")).toBe(editable);
+
+    fireEvent.click(screen.getByRole("button", { name: "Recolher planejamento da cena" }));
+    expect(screen.getByTestId("editor-content")).toBe(editable);
+    window.localStorage.removeItem("iwrite.scenePlanningPanelOpen");
   });
 
   test("autosave sends expectedContentRevision operationId and AUTO_SAVE", async () => {
@@ -143,6 +194,51 @@ describe("SceneEditor content save contract", () => {
         operationId: "operation-manual",
       });
     });
+  });
+
+  test("same-scene refetch keeps the editor DOM mounted until a new projection arrives", async () => {
+    const { queryClient } = renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    const before = screen.getByTestId("editor-content");
+    const contentKey = before.getAttribute("data-content-key");
+    const pending = createDeferred<Scene>();
+    mocks.getScene.mockImplementationOnce(() => pending.promise);
+
+    await act(async () => {
+      void queryClient.refetchQueries({ queryKey: queryKeys.scene(sceneForPlanning.id) });
+    });
+
+    expect(screen.getByTestId("editor-content")).toBe(before);
+    expect(screen.getByTestId("editor-content")).toHaveAttribute("data-content-key", contentKey);
+    expect(screen.queryByText("Carregando cena...")).not.toBeInTheDocument();
+
+    await act(async () => pending.resolve({ ...sceneForPlanning, contentRevision: 3 }));
+    expect(screen.getByTestId("editor-content")).toBe(before);
+    expect(screen.getByRole("heading", { name: sceneForPlanning.title })).toBeInTheDocument();
+  });
+
+  test("failed scene refetch with cached data shows safe local error until retry succeeds", async () => {
+    const { queryClient } = renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+
+    // Keep every possible refetch on the failing side until the error is visible; a queued
+    // one-shot rejection can be consumed by an independent query observer or retry path.
+    mocks.getScene.mockRejectedValue(new Error("backend temporarily unavailable"));
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: queryKeys.scene(sceneForPlanning.id) }).catch(() => undefined);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("region", { name: "Área da cena" })).toBeInTheDocument();
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("Não foi possível carregar a cena");
+    expect(screen.queryByTestId("editor-content")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Salvar conteúdo/ })).not.toBeInTheDocument();
+
+    mocks.getScene.mockResolvedValue({ ...sceneForPlanning, contentRevision: 3 });
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    expect(await screen.findByRole("heading", { name: sceneForPlanning.title })).toBeInTheDocument();
+    expect(screen.getByTestId("editor-content")).toBeInTheDocument();
   });
 
   test("repeated nearby toolbar saves cannot dispatch overlapping requests with one revision", async () => {
@@ -1025,6 +1121,7 @@ describe("SceneEditor content save contract", () => {
 describe("SceneEditor pending autosave versus the scene's projected authority", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getScene.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
     vi.stubGlobal("crypto", {
       randomUUID: mocks.randomUUID,
@@ -1188,6 +1285,7 @@ function createDeferred<T>() {
 describe("SceneEditor delayed save response versus the newest projected authority", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getScene.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
     vi.stubGlobal("crypto", {
       randomUUID: mocks.randomUUID,
@@ -1326,6 +1424,7 @@ async function refetchSceneWithRealTimers(queryClient: QueryClient) {
 describe("SceneEditor pending remote reconciliation versus the currently projected authority", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.getScene.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
     vi.stubGlobal("crypto", {
       randomUUID: mocks.randomUUID,

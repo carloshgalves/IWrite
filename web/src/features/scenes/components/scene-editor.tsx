@@ -4,7 +4,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { ErrorState, LoadingState } from "@/components/ui/feedback";
+import { SceneLocalPlaceholder } from "@/features/workspace/components/workspace-local-placeholder";
 import { deleteScene, getScene, restoreSceneVersion, updateScene, updateSceneContent } from "@/features/scenes/api/scenes-api";
 import {
   SceneAiAnalysisPanel,
@@ -20,6 +20,7 @@ import { applySceneMutationResponse, updateSceneProjection } from "@/features/sc
 import type { Scene, SceneStatus, SceneVersionSource } from "@/features/scenes/types";
 import { trackEvent } from "@/lib/analytics/analytics";
 import { queryKeys } from "@/lib/query/keys";
+import { useSceneScrollRestoration } from "@/features/workspace/scene-scroll";
 
 const SCENE_STATUSES: SceneStatus[] = ["IDEA", "PLANNED", "DRAFT", "WRITTEN", "REVISED", "FINAL"];
 const METADATA_FORM_ID = "scene-metadata-form";
@@ -118,6 +119,12 @@ export function SceneEditor({
   const [editorContentVersion, setEditorContentVersion] = useState(0);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreWorkflowPending, setRestoreWorkflowPending] = useState(false);
+  const shellScroll = useSceneScrollRestoration<HTMLElement>(
+    bookId,
+    sceneId,
+    "scene-shell",
+    loadedSceneId === sceneId && acceptedContentRevision !== null ? sceneId : null
+  );
 
   const sceneQuery = useQuery({
     queryKey: sceneId ? queryKeys.scene(sceneId) : ["scenes", "empty"],
@@ -697,30 +704,23 @@ export function SceneEditor({
     );
   }
 
+  // First load and permission errors replace only the scene pane, never the entire workspace.
+  // Refetches with a currently valid projection leave the mounted editor intact (caret, drafts,
+  // scroll); an error must withhold cached scene content until the server confirms access again.
   if (sceneQuery.isLoading) {
-    return (
-      <section className="p-6">
-        <LoadingState label="Carregando cena..." />
-      </section>
-    );
+    return <SceneLocalPlaceholder state="loading" />;
   }
 
   if (sceneQuery.isError) {
-    return (
-      <section className="p-6">
-        <ErrorState message="Não foi possível carregar a cena. Verifique se o backend está rodando e tente novamente." />
-      </section>
-    );
+    return <SceneLocalPlaceholder state="error" onRetry={() => void sceneQuery.refetch()} />;
   }
 
   const scene = sceneQuery.data?.id === sceneId ? sceneQuery.data : null;
 
   if (!scene) {
-    return (
-      <section className="p-6">
-        <LoadingState label="Carregando cena..." />
-      </section>
-    );
+    return sceneQuery.isFetching
+      ? <SceneLocalPlaceholder state="loading" />
+      : <SceneLocalPlaceholder state="empty" onRetry={() => void sceneQuery.refetch()} />;
   }
 
   const activeContentMutationSceneId = contentMutation.variables?.targetSceneId;
@@ -742,11 +742,7 @@ export function SceneEditor({
                 : "empty";
 
   if (contentSyncState === "loading" || acceptedContentRevision === null) {
-    return (
-      <section className="p-6">
-        <LoadingState label="Preparando editor..." />
-      </section>
-    );
+    return <SceneLocalPlaceholder state="loading" label="Preparando editor..." />;
   }
 
   const contentSaveStatus: ContentSaveStatus =
@@ -757,12 +753,12 @@ export function SceneEditor({
         : contentSyncState;
 
   return (
-    <section className={`h-full overflow-y-auto bg-zinc-100/70 ${isFocusMode ? "p-2 md:p-4 lg:p-6" : "p-4 md:p-6 lg:p-8"}`}>
+    <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain bg-zinc-100/70 ${isFocusMode ? "p-2 md:p-4 lg:p-6" : "p-4 md:p-6 lg:p-8"}`}>
       <Card
         className={`mx-auto grid min-h-full border-zinc-200 bg-white ${
           isFocusMode
-            ? "max-w-6xl grid-rows-[auto_auto_minmax(0,1fr)] shadow-sm shadow-zinc-200/70"
-            : "max-w-7xl grid-rows-[auto_auto_auto_auto_minmax(0,1fr)] shadow-xl shadow-zinc-200/70"
+            ? "max-w-6xl grid-rows-[auto_auto_auto] shadow-sm shadow-zinc-200/70"
+            : "max-w-7xl grid-rows-[auto_auto_auto_auto_auto] shadow-xl shadow-zinc-200/70"
         }`}
       >
         <SceneEditorHeader
@@ -861,7 +857,7 @@ export function SceneEditor({
           />
         </div>
 
-        <div className="min-h-0 bg-white lg:h-full">
+        <div className="min-w-0 bg-white">
           <SceneContentEditor
             contentKey={`${scene.id}:${editorContentVersion}`}
             sourceSceneId={scene.id}
