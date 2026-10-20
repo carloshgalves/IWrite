@@ -98,21 +98,11 @@ test("restores tabs and the selected scene through reload and back/forward", asy
   // overflows depends on the responsive layout, viewport and the expanded panels.
   // Select a *genuinely scrollable* surface rather than assuming the inner editor
   // always has a fixed height (it can legitimately expand to its full content height).
-  const surfaces = [
-    { name: "scene-shell-scrollport", storageSuffix: "scene-shell" },
-    { name: "scene-content-scrollport", storageSuffix: "scene-content" },
-  ] as const;
-  const ranges = await Promise.all(
-    surfaces.map(async (surface) => ({
-      ...surface,
-      max: await page.getByTestId(surface.name).evaluate((element) =>
-        Math.max(0, element.scrollHeight - element.clientHeight)
-      ),
-    }))
-  );
-  const chosen = ranges.sort((a, b) => b.max - a.max)[0];
-  expect(chosen.max, "the persisted manuscript must offer a real scrollable reading surface").toBeGreaterThan(30);
-  const readingScrollport = page.getByTestId(chosen.name);
+  // #251: the Scene has exactly one reading scrollport; the outline scrolls separately.
+  const readingScrollport = page.getByTestId("scene-scrollport");
+  await expect.poll(() => readingScrollport.evaluate((el) =>
+    Math.max(0, el.scrollHeight - el.clientHeight)
+  )).toBeGreaterThan(30);
   const observedScroll = await readingScrollport.evaluate((element) => {
     element.scrollTop = 220;
     element.dispatchEvent(new Event("scroll"));
@@ -121,7 +111,7 @@ test("restores tabs and the selected scene through reload and back/forward", asy
   expect(observedScroll, "reading position must actually move").toBeGreaterThan(30);
 
   const bookId = new URL(page.url()).pathname.split("/").pop()!;
-  const scrollStorageKey = `iwrite.sceneScroll.v1:${encodeURIComponent(bookId)}:${encodeURIComponent(sceneId!)}:${chosen.storageSuffix}`;
+  const scrollStorageKey = `iwrite.sceneScroll.v1:${encodeURIComponent(bookId)}:${encodeURIComponent(sceneId!)}:scene-shell`;
   await expect.poll(
     () => page.evaluate((key) => window.sessionStorage.getItem(key), scrollStorageKey)
   ).toBe(String(Math.round(observedScroll)));
