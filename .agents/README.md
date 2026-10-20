@@ -33,7 +33,7 @@ Project-specific engineering skills live in `.agents/skills/` and are versioned 
 
 Claude Code discovers project skills under `.claude/skills/`, while the repository keeps provider-neutral procedures under `.agents/skills/`.
 
-Each `.claude/skills/<name>/SKILL.md` is therefore a thin bridge: it tells Claude Code to read `AGENTS.md` and then load the matching canonical `.agents/skills/<name>/SKILL.md` in full. The bridge must not copy or independently evolve the procedure.
+Each `.claude/skills/<name>/SKILL.md` is therefore a thin bridge: it tells Claude Code to read `AGENTS.md` and then load the matching canonical `.agents/skills/<name>/SKILL.md` in full. The bridge must not copy or independently evolve the procedure. Claude-only invocation metadata (`disable-model-invocation: true`) is mirrored where the canonical skill requires manual initiation.
 
 When adding or renaming a canonical skill, add or rename the matching Claude bridge in the same change. If a bridge and the canonical skill ever conflict, `.agents/skills/` is authoritative.
 

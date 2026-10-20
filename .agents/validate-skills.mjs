@@ -34,6 +34,10 @@ const required = new Set([
   "frontend-a11y",
   "marketing-campaign"
 ]);
+// Preserve manual invocation for the seven pre-existing workflow skills that can
+// create or mutate durable project state. This is a policy invariant, not just
+// a mirror of current frontmatter.
+const manuallyInvoked = new Set(["grill-with-docs","handoff","implement","to-spec","to-tickets","triage","wayfinder"]);
 const errors = [];
 
 const namesIn = (directory) => {
@@ -77,10 +81,17 @@ for (const skill of new Set([...originals, ...bridges])) {
     if (kind === "bridge") {
       // A substring check can be satisfied by a misleading comment; enforce
       // the exact executable-free template for each project bridge instead.
+      const canonicalMeta = readFileSync(canonPath, "utf8")
+        .match(/^---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n/)?.[1] || "";
+      const manualOnly = /^disable-model-invocation:\\s*true\\s*$/m.test(canonicalMeta);
+      if (manuallyInvoked.has(skill) && !manualOnly) {
+        errors.push("Missing manual-only policy in canonical skill: " + skill);
+      }
       const expected = [
         "---",
         "name: " + skill,
         "description: Claude Code bridge to the canonical IWrite " + skill + " skill.",
+        ...(manualOnly ? ["disable-model-invocation: true"] : []),
         "---",
         "",
         "# IWrite skill bridge",

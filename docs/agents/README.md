@@ -141,7 +141,7 @@ The eight additions are selective adaptations of ECC, **not** a plugin installat
 
 ### Agent skill contract check
 
-Run `node .agents/validate-skills.mjs` locally after adding or renaming a skill. The same command is included in the existing frontend CI job. It checks directory parity, frontmatter, bridge targets and the required original 16 plus eight adapted ECC skills without running the skills.
+Run `node .agents/validate-skills.mjs` locally after adding or renaming a skill. The same command is included in the existing frontend CI job. It checks directory parity, frontmatter, strict bridge templates, manual-only invocation parity and the required original 16 plus eight adapted ECC skills without running the skills.
 
 ## Skill policy
 

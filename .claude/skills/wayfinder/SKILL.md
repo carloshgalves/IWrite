@@ -1,6 +1,7 @@
 ---
 name: wayfinder
 description: Claude Code bridge to the canonical IWrite wayfinder skill.
+disable-model-invocation: true
 ---
 
 # IWrite skill bridge

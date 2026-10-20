@@ -1,6 +1,7 @@
 ---
 name: handoff
 description: Claude Code bridge to the canonical IWrite handoff skill.
+disable-model-invocation: true
 ---
 
 # IWrite skill bridge
