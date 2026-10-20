@@ -11,7 +11,7 @@
 services:
   otel-lgtm:
     # Versão/digest validados em 2026-08-01; ver docs/opentelemetry-implementation.md.
-    image: grafana/otel-lgtm:0.36.0@sha256:57c04cbd8e7022f32bb84c4ac005d79baf8b08e2c5be44facf11f5f1f9944ba2
+    image: grafana/otel-lgtm:0.37.0@sha256:57b5ab1ca6619beb180174e2fccce04762470750669d043f544b4726d0582d07
     container_name: iwrite-otel-lgtm
     ports:
       - "3001:3000"
