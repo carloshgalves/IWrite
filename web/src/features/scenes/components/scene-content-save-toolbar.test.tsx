@@ -81,10 +81,10 @@ describe("SceneContentEditor nearby save actions (#252)", () => {
 
   test("editor grid tracks allow toolbar save actions to remain within a narrow scene pane", () => {
     const { container } = render(contentEditor("editing", { onSave: vi.fn() }));
-    const grids = container.querySelectorAll(".grid-cols-\\[minmax\\(0\\,1fr\\)\\]");
-    expect(grids.length).toBe(2);
-    expect(grids[0]).toHaveClass("min-w-0", "w-full");
-    expect(grids[1]).toHaveClass("min-w-0", "w-full");
+    const outerGrid = container.firstElementChild;
+    const innerGrid = outerGrid?.firstElementChild;
+    expect(outerGrid).toHaveClass("min-w-0", "w-full", "grid-cols-[minmax(0,1fr)]");
+    expect(innerGrid).toHaveClass("min-w-0", "w-full", "grid-cols-[minmax(0,1fr)]");
   });
 
   test("read-only content offers neither save action nor keyboard save callback", () => {
