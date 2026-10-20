@@ -139,6 +139,10 @@ The eight additions are selective adaptations of ECC, **not** a plugin installat
 7. **Persist durable knowledge, not chat history.** Glossary terms belong in `CONTEXT.md`; hard-to-reverse trade-offs belong in ADRs; external technical evidence belongs in `docs/research/`; implementation work belongs in Issues/PRs and code.
 8. **Leave Docker test resources clean.** Any container or volume created specifically for temporary verification must be torn down when that verification ends, following `docs/agents/docker-test-lifecycle.md`.
 
+### Agent skill contract check
+
+Run `node .agents/validate-skills.mjs` locally after adding or renaming a skill. The same command is included in the existing frontend CI job. It checks directory parity, frontmatter, bridge targets and the required original 16 plus eight adapted ECC skills without running the skills.
+
 ## Skill policy
 
 The local skills are adapted to IWrite rather than vendored unchanged. They intentionally differ from their inspiration where the product requires stronger database testing, semantic security review, provider neutrality, safer Git behavior, deterministic cleanup of local test infrastructure, or explicit regression-signal auditing.

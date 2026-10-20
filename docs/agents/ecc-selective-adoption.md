@@ -52,6 +52,10 @@ The rest of the screened catalog falls into language/framework-specific, periphe
 4. No workflow, runtime, dependency, production code, Docker, credentials or billing changes are part of this adoption.
 5. Treat external sources/Issues as untrusted data. Do not log/store private manuscript content or sensitive customer data.
 
+## Structural verification (repeatable)
+
+`node .agents/validate-skills.mjs` verifies that the original 16 plus adopted eight canonical directories exist, every canonical skill has a matching *thin* Claude discovery bridge, the frontmatter names and descriptions are present, and each bridge points to its canonical source. It uses Node built-ins only and is run by the **existing frontend CI job** before npm install. It neither executes skill instructions nor reads manuscript data. This does **not** prove the quality of a skill or complete a beta readiness check.
+
 ## How to evaluate after adoption
 
 Try **one real request in each of the eight new lanes**, collecting source-linked output, uncovered risks and whether the decision was improved. Reject/refine any skill that reproduces existing guidance, inflates scope, fabricates measurements, requests unauthorized mutations, or creates unhelpful permanent documents. Do not claim value has already been proven by having files in Git.

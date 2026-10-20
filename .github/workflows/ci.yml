@@ -72,6 +72,11 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      # Check agent skill/bridge integrity with the already-configured Node runtime.
+      # No npm installation, network service or manuscript data is required.
+      - name: Validate IWrite agent skills
+        run: node ../.agents/validate-skills.mjs
+
       - name: Install frontend dependencies
         run: npm ci
 
