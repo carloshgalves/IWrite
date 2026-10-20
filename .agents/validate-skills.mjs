@@ -82,8 +82,8 @@ for (const skill of new Set([...originals, ...bridges])) {
       // A substring check can be satisfied by a misleading comment; enforce
       // the exact executable-free template for each project bridge instead.
       const canonicalMeta = readFileSync(canonPath, "utf8")
-        .match(/^---\\r?\\n([\\s\\S]*?)\\r?\\n---\\r?\\n/)?.[1] || "";
-      const manualOnly = /^disable-model-invocation:\\s*true\\s*$/m.test(canonicalMeta);
+        .match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1] || "";
+      const manualOnly = /^disable-model-invocation:\s*true\s*$/m.test(canonicalMeta);
       if (manuallyInvoked.has(skill) && !manualOnly) {
         errors.push("Missing manual-only policy in canonical skill: " + skill);
       }
