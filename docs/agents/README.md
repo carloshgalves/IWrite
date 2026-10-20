@@ -100,7 +100,33 @@ change-impact (source-linked before editing)
 browser-qa -> observed evidence / NOT RUN / failures -> #276 and human release gate
 ```
 
-The four additions are selective adaptations of ECC, **not** a plugin installation; the rationale and evidence scenarios are in `docs/agents/ecc-selective-adoption.md`.
+### Before a private-beta release
+
+```text
+production-audit -> enumerate evidence for each blocker -> GO CANDIDATE / NO GO
+    -> human release decision (never autonomous deploy)
+```
+
+### After an authorized deploy
+
+```text
+canary-watch -> read-only health/assets/error evidence -> INVESTIGATE or STABLE OBSERVED
+```
+
+### Accessibility work
+
+```text
+frontend-a11y -> focused unit/keyboard/focus tests -> browser-qa when deployed
+```
+
+### Recruitment and early distribution
+
+```text
+market-research -> product-lens -> marketing-campaign
+    -> consented invitation/onboarding -> measured feedback -> product-lens
+```
+
+The eight additions are selective adaptations of ECC, **not** a plugin installation; the rationale and evidence scenarios are in `docs/agents/ecc-selective-adoption.md`.
 
 ## Principles
 

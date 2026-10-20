@@ -41,9 +41,13 @@ Selective conceptual/procedural adaptations from Affaan Mustafa's original **[EC
 - [`product-lens`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/product-lens/SKILL.md);
 - [`market-research`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/market-research/SKILL.md);
 - [`change-impact`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/change-impact/SKILL.md);
-- [`browser-qa`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/browser-qa/SKILL.md).
+- [`browser-qa`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/browser-qa/SKILL.md);
+- [`production-audit`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/production-audit/SKILL.md);
+- [`canary-watch`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/canary-watch/SKILL.md);
+- [`frontend-a11y`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/frontend-a11y/SKILL.md);
+- [`marketing-campaign`](https://github.com/affaan-m/ECC/blob/30b68924ae9729159f44326aa3134b1d9d67c0e2/skills/marketing-campaign/SKILL.md).
 
-These four IWrite files are rewritten around the IWrite architecture, Issues, 10-author solo beta and data privacy rules. They do not vendor the ECC plugin, hook scripts, MCP configuration, general-purpose agent fleet or runtime. See `docs/agents/ecc-selective-adoption.md` for exclusions and acceptance scenarios.
+These eight IWrite files are rewritten around the IWrite architecture, Issues, 10-author solo beta and data privacy rules. They do not vendor the ECC plugin, hook scripts, MCP configuration, general-purpose agent fleet or runtime. See `docs/agents/ecc-selective-adoption.md` for exclusions and acceptance scenarios.
 
 ECC's MIT license notice (retained to satisfy upstream attribution requirements):
 

@@ -123,7 +123,11 @@ session handoff -> handoff
 product/10-author beta scope -> product-lens -> to-spec (if approved)
 market/customers/pricing -> market-research -> product-lens
 cross-module risky change -> change-impact -> implement -> iwrite-review
+frontend interaction/a11y -> frontend-a11y -> tests -> browser-qa
+private beta go/no-go -> production-audit -> human release gate
 post-deploy private-beta UX -> browser-qa -> human release gate
+post-deploy smoke -> canary-watch -> production-audit (if major risk)
+first-author outreach -> market-research -> marketing-campaign -> product-lens
 ```
 
 These skills are guidance for engineering work. They do not replace the architecture, GitHub Issues, tests, ADRs, or human product decisions.
