@@ -39,7 +39,7 @@ When adding or renaming a canonical skill, add or rename the matching Claude bri
 
 ## Not vendored intentionally
 
-The repository does not copy the full upstream `mattpocock/skills` catalog. Vendor-specific, TypeScript-only, exercise-authoring, beta orchestration, and unrelated productivity skills are excluded until a concrete IWrite need justifies them.
+The repository does not copy entire upstream skill catalogs. The eight selected ECC workflows now cover concrete beta and startup needs, while broad provider-specific installations, autonomous production hooks, unrelated frameworks, paid billing operations, and speculative agent orchestration remain excluded until a justified, separately reviewed requirement exists.
 
 ## Workflow entry point
 

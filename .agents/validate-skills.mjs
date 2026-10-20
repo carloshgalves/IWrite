@@ -75,10 +75,28 @@ for (const skill of new Set([...originals, ...bridges])) {
     if (foundName !== skill) errors.push("Frontmatter name mismatch: " + kind + "/" + skill);
     if (!/^description:\s*\S/m.test(front[1])) errors.push("Missing description: " + kind + "/" + skill);
     if (kind === "bridge") {
-      const target = ".agents/skills/" + skill + "/SKILL.md";
-      if (!data.includes(target)) errors.push("Claude bridge missing canonical target: " + skill);
-      if (!data.includes("AGENTS.md")) errors.push("Claude bridge missing root instructions: " + skill);
-      if (data.length > 1600) errors.push("Claude bridge is not thin (<1600 chars): " + skill);
+      // A substring check can be satisfied by a misleading comment; enforce
+      // the exact executable-free template for each project bridge instead.
+      const expected = [
+        "---",
+        "name: " + skill,
+        "description: Claude Code bridge to the canonical IWrite " + skill + " skill.",
+        "---",
+        "",
+        "# IWrite skill bridge",
+        "",
+        "This file exists only so Claude Code can discover the project skill.",
+        "",
+        "1. Read `AGENTS.md`.",
+        "2. Read `.agents/skills/" + skill + "/SKILL.md` in full.",
+        "3. Follow that canonical skill for this invocation.",
+        "",
+        "Do not duplicate or override the procedure here. If this bridge and the canonical skill ever differ, `.agents/skills/" + skill + "/SKILL.md` wins.",
+        ""
+      ].join("\n");
+      if (data.replace(/\r\n/g, "\n") !== expected) {
+        errors.push("Claude bridge differs from the canonical-only template: " + skill);
+      }
     }
   }
 }
@@ -87,5 +105,5 @@ if (errors.length) {
   for (const message of errors) console.error("[skill-validator] FAIL " + message);
   process.exitCode = 1;
 } else {
-  console.log("[skill-validator] PASS " + originals.length + " canonical skills / " + bridges.length + " Claude bridges; original 16 + 8 ECC adaptations preserved");
+  console.log("[skill-validator] PASS " + originals.length + " canonical skills / " + bridges.length + " Claude bridges; all 24 required names and exact bridge templates present");
 }
