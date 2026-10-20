@@ -20,6 +20,10 @@ Project-specific engineering skills live in `.agents/skills/` and are versioned 
 - `codebase-design` — module/seam design guidance adapted to Spring/Next conventions;
 - `wayfinder` — decision mapping for large uncertain initiatives;
 - `triage` — Issue/PR triage that preserves the repository's current label taxonomy.
+- `product-lens` — evidence-based product scope, 10-author journey and go/no-go recommendations;
+- `market-research` — dated competitor/customer evidence and testable pricing hypotheses;
+- `change-impact` — pre-change blast-radius ledger and post-diff reconciliation;
+- `browser-qa` — controlled browser evidence for private-beta UI, save/recovery and accessibility.
 
 ## Claude Code discovery bridges
 
@@ -37,4 +41,4 @@ The repository does not copy the full upstream `mattpocock/skills` catalog. Vend
 
 Agents should start with `/AGENTS.md` and use `docs/agents/README.md` for the default flows.
 
-Attribution for adapted upstream ideas is recorded in `docs/agents/skills-attribution.md`.
+Attribution for adapted upstream ideas is recorded in `docs/agents/skills-attribution.md`. The selective ECC rationale and validation scenarios are in `docs/agents/ecc-selective-adoption.md`. No global ECC plugin, hooks or MCP configuration is installed.

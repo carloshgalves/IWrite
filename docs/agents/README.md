@@ -76,6 +76,32 @@ handoff
     -> next session reloads issue + CONTEXT + ADRs + checkpoint
 ```
 
+### Product/market decision (not yet a feature spec)
+
+```text
+market-research (when external customer/competitor evidence is needed)
+    -> product-lens
+    -> decide scope against docs/beta-10-authors-release.md
+    -> to-spec/to-tickets only after a product decision
+```
+
+### Risky cross-module change
+
+```text
+change-impact (source-linked before editing)
+    -> implement
+    -> compare actual diff with the declared impact
+    -> iwrite-review (+ regression-audit where warranted)
+```
+
+### Controlled private-beta browser check
+
+```text
+browser-qa -> observed evidence / NOT RUN / failures -> #276 and human release gate
+```
+
+The four additions are selective adaptations of ECC, **not** a plugin installation; the rationale and evidence scenarios are in `docs/agents/ecc-selective-adoption.md`.
+
 ## Principles
 
 1. **Do not automate ambiguity.** Resolve domain/product decisions before asking an agent to implement them.

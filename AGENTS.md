@@ -120,6 +120,10 @@ bug            -> diagnosing-bugs -> implement/fix -> iwrite-review
 external fact  -> research -> decision/spec
 uncertain UI   -> prototype -> spec/tickets
 session handoff -> handoff
+product/10-author beta scope -> product-lens -> to-spec (if approved)
+market/customers/pricing -> market-research -> product-lens
+cross-module risky change -> change-impact -> implement -> iwrite-review
+post-deploy private-beta UX -> browser-qa -> human release gate
 ```
 
 These skills are guidance for engineering work. They do not replace the architecture, GitHub Issues, tests, ADRs, or human product decisions.
