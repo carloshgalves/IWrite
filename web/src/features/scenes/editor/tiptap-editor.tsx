@@ -123,7 +123,7 @@ function AlignIcon({ align }: AlignIconProps) {
 
 function TiptapToolbar({ editor, actions }: { editor: Editor | null; actions?: ReactNode }) {
   return (
-    <div role="toolbar" aria-label="Ferramentas de escrita" className="sticky top-0 z-20 flex min-w-0 items-center gap-1 rounded-t-lg border border-b-0 border-zinc-200 bg-zinc-50/95 p-2 shadow-sm backdrop-blur-sm">
+    <div role="toolbar" aria-label="Ferramentas de escrita" className="sticky top-0 z-20 flex w-full min-w-0 max-w-full items-center gap-1 rounded-t-lg border border-b-0 border-zinc-200 bg-zinc-50/95 p-2 shadow-sm backdrop-blur-sm">
       <div role="group" aria-label="Formatação" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain pb-1">
       <ToolbarButton label="B" active={editor?.isActive("bold")} disabled={!editor} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).toggleBold().run()} />
       <ToolbarButton label="I" active={editor?.isActive("italic")} disabled={!editor} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).toggleItalic().run()} />
@@ -236,7 +236,7 @@ export function TiptapEditor({
   }, [editor, readOnly]);
 
   return (
-    <div>
+    <div className="min-w-0 w-full">
       {readOnly ? null : <TiptapToolbar editor={editor} actions={toolbarActions} />}
       <EditorContent editor={editor} />
     </div>
