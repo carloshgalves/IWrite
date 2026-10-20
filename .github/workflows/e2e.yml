@@ -1,6 +1,10 @@
 name: Playwright E2E
 
 on:
+  # Isolated QA-only trigger; this workflow-file change exists only on qa/integrated-e2e-20261020.
+  push:
+    branches:
+      - qa/integrated-e2e-20261020
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * 0"
