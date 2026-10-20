@@ -54,7 +54,7 @@ The rest of the screened catalog falls into language/framework-specific, periphe
 
 ## Structural verification (repeatable)
 
-`node .agents/validate-skills.mjs` verifies that the original 16 plus adopted eight canonical directories exist, every canonical skill has a matching *thin* Claude discovery bridge, the frontmatter names and descriptions are present, and each bridge points to its canonical source. It uses Node built-ins only and is run by the **existing frontend CI job** before npm install. It neither executes skill instructions nor reads manuscript data. This does **not** prove the quality of a skill or complete a beta readiness check.
+`node .agents/validate-skills.mjs` verifies that the original 16 plus adopted eight canonical directories exist, every canonical skill has a matching *thin* Claude discovery bridge, the frontmatter names and descriptions are present, and each bridge points to its canonical source. It uses Node built-ins only, requires each Claude bridge to match the complete canonical-only template (not just mention its source path), and runs in the **existing frontend CI job** before npm install. It neither executes skill instructions nor reads manuscript data. It verifies required names and structure, **not** whether the 16 original files remain content-identical to earlier revisions; the PR diff establishes that. This does **not** prove the quality of a skill or complete a beta readiness check.
 
 ## How to evaluate after adoption
 
