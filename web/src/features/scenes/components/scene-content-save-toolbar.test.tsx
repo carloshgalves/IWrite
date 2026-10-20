@@ -79,6 +79,14 @@ describe("SceneContentEditor nearby save actions (#252)", () => {
     expect(screen.getByRole("status", { name: "Estado do salvamento" })).toHaveTextContent("Erro ao salvar");
   });
 
+  test("editor grid tracks allow toolbar save actions to remain within a narrow scene pane", () => {
+    const { container } = render(contentEditor("editing", { onSave: vi.fn() }));
+    const outerGrid = container.firstElementChild;
+    const innerGrid = outerGrid?.firstElementChild;
+    expect(outerGrid).toHaveClass("min-w-0", "w-full", "grid-cols-[minmax(0,1fr)]");
+    expect(innerGrid).toHaveClass("min-w-0", "w-full", "grid-cols-[minmax(0,1fr)]");
+  });
+
   test("read-only content offers neither save action nor keyboard save callback", () => {
     const onSave = vi.fn();
     render(contentEditor("saved", { readOnly: true, onSave }));
