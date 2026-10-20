@@ -13,7 +13,7 @@ Next.js 15 / React 19 / TypeScript
    |
    | proxy/rewrite server-side
    v
-Spring Boot 3.4.1 / Java 21
+Spring Boot 3.4.13 / Java 21
    |
    +----> PostgreSQL 16 / Flyway
    |
@@ -217,7 +217,7 @@ O workspace atual possui modos de visão separados para overview, storyboard, ka
 
 ## Banco e migrations
 
-Flyway é a única forma aceita para evolução do schema. O head atual é **V37**.
+Flyway é a única forma aceita para evolução do schema. O head atual é **V38**.
 
 Migrations críticas são verificadas em PostgreSQL real, inclusive cenários de backfill, constraints, concorrência e migração a partir de versão anterior relevante.
 
