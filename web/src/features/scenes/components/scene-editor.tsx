@@ -521,7 +521,16 @@ export function SceneEditor({
   }
 
   function handleSaveContent(targetSceneId: string) {
-    if (!canEditContent || !hasCurrentContentAuthority(targetSceneId)) {
+    // Toolbar, header and Ctrl/Cmd+S converge here. A keyboard shortcut can repeat while
+    // a save is still pending, even before React disables the visible buttons. Never start
+    // concurrent manual saves against the same content revision.
+    if (
+      !canEditContent ||
+      !hasCurrentContentAuthority(targetSceneId) ||
+      contentMutation.isPending ||
+      contentSavePendingRef.current ||
+      contentSavePromiseRef.current !== null
+    ) {
       return;
     }
 
@@ -746,7 +755,7 @@ export function SceneEditor({
   return (
     <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain bg-zinc-100/70 ${isFocusMode ? "p-2 md:p-4 lg:p-6" : "p-4 md:p-6 lg:p-8"}`}>
       <Card
-        className={`mx-auto grid min-h-full overflow-hidden border-zinc-200 bg-white ${
+        className={`mx-auto grid min-h-full border-zinc-200 bg-white ${
           isFocusMode
             ? "max-w-6xl grid-rows-[auto_auto_auto] shadow-sm shadow-zinc-200/70"
             : "max-w-7xl grid-rows-[auto_auto_auto_auto_auto] shadow-xl shadow-zinc-200/70"
@@ -860,6 +869,7 @@ export function SceneEditor({
             isError={contentMutation.isError}
             saveStatus={contentSaveStatus}
             isFocusMode={isFocusMode}
+            onSaveContent={() => handleSaveContent(scene.id)}
             onContentChange={(sourceSceneId, nextContentJson, nextContentText) => {
               if (sourceSceneId !== activeSceneIdRef.current) {
                 return;
