@@ -76,6 +76,58 @@ handoff
     -> next session reloads issue + CONTEXT + ADRs + checkpoint
 ```
 
+### Product/market decision (not yet a feature spec)
+
+```text
+market-research (when external customer/competitor evidence is needed)
+    -> product-lens
+    -> decide scope against docs/beta-10-authors-release.md
+    -> to-spec/to-tickets only after a product decision
+```
+
+### Risky cross-module change
+
+```text
+change-impact (source-linked before editing)
+    -> implement
+    -> compare actual diff with the declared impact
+    -> iwrite-review (+ regression-audit where warranted)
+```
+
+### Controlled private-beta browser check
+
+```text
+browser-qa -> observed evidence / NOT RUN / failures -> #276 and human release gate
+```
+
+### Before a private-beta release
+
+```text
+production-audit -> enumerate evidence for each blocker -> GO CANDIDATE / NO GO
+    -> human release decision (never autonomous deploy)
+```
+
+### After an authorized deploy
+
+```text
+canary-watch -> read-only health/assets/error evidence -> INVESTIGATE or STABLE OBSERVED
+```
+
+### Accessibility work
+
+```text
+frontend-a11y -> focused unit/keyboard/focus tests -> browser-qa when deployed
+```
+
+### Recruitment and early distribution
+
+```text
+market-research -> product-lens -> marketing-campaign
+    -> consented invitation/onboarding -> measured feedback -> product-lens
+```
+
+The eight additions are selective adaptations of ECC, **not** a plugin installation; the rationale and evidence scenarios are in `docs/agents/ecc-selective-adoption.md`.
+
 ## Principles
 
 1. **Do not automate ambiguity.** Resolve domain/product decisions before asking an agent to implement them.
@@ -86,6 +138,10 @@ handoff
 6. **Keep provider choice outside the domain.** Agent tooling may vary; repository guidance should remain useful across Codex, Claude, and other compatible coding agents. Provider-native discovery files are adapters only; they must defer to the canonical `.agents/skills/` procedures.
 7. **Persist durable knowledge, not chat history.** Glossary terms belong in `CONTEXT.md`; hard-to-reverse trade-offs belong in ADRs; external technical evidence belongs in `docs/research/`; implementation work belongs in Issues/PRs and code.
 8. **Leave Docker test resources clean.** Any container or volume created specifically for temporary verification must be torn down when that verification ends, following `docs/agents/docker-test-lifecycle.md`.
+
+### Agent skill contract check
+
+Run `node .agents/validate-skills.mjs` locally after adding or renaming a skill. The same command is included in the existing frontend CI job. It checks directory parity, frontmatter, bridge targets and the required original 16 plus eight adapted ECC skills without running the skills.
 
 ## Skill policy
 
