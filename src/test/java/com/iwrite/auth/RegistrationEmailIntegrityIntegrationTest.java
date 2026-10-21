@@ -11,6 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * level (see {@code RegistrationServiceTest}).
  */
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "iwrite.auth.beta-admission.required=false")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class RegistrationEmailIntegrityIntegrationTest extends PostgresIntegrationTest {
 
