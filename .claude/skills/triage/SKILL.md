@@ -1,6 +1,7 @@
 ---
 name: triage
 description: Claude Code bridge to the canonical IWrite triage skill.
+disable-model-invocation: true
 ---
 
 # IWrite skill bridge

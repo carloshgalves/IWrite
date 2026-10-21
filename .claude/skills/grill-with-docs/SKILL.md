@@ -1,6 +1,7 @@
 ---
 name: grill-with-docs
 description: Claude Code bridge to the canonical IWrite grill-with-docs skill.
+disable-model-invocation: true
 ---
 
 # IWrite skill bridge

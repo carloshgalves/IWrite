@@ -34,6 +34,10 @@ const required = new Set([
   "frontend-a11y",
   "marketing-campaign"
 ]);
+// Preserve manual invocation for the seven pre-existing workflow skills that can
+// create or mutate durable project state. This is a policy invariant, not just
+// a mirror of current frontmatter.
+const manuallyInvoked = new Set(["grill-with-docs","handoff","implement","to-spec","to-tickets","triage","wayfinder"]);
 const errors = [];
 
 const namesIn = (directory) => {
@@ -75,10 +79,35 @@ for (const skill of new Set([...originals, ...bridges])) {
     if (foundName !== skill) errors.push("Frontmatter name mismatch: " + kind + "/" + skill);
     if (!/^description:\s*\S/m.test(front[1])) errors.push("Missing description: " + kind + "/" + skill);
     if (kind === "bridge") {
-      const target = ".agents/skills/" + skill + "/SKILL.md";
-      if (!data.includes(target)) errors.push("Claude bridge missing canonical target: " + skill);
-      if (!data.includes("AGENTS.md")) errors.push("Claude bridge missing root instructions: " + skill);
-      if (data.length > 1600) errors.push("Claude bridge is not thin (<1600 chars): " + skill);
+      // A substring check can be satisfied by a misleading comment; enforce
+      // the exact executable-free template for each project bridge instead.
+      const canonicalMeta = readFileSync(canonPath, "utf8")
+        .match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/)?.[1] || "";
+      const manualOnly = /^disable-model-invocation:\s*true\s*$/m.test(canonicalMeta);
+      if (manuallyInvoked.has(skill) && !manualOnly) {
+        errors.push("Missing manual-only policy in canonical skill: " + skill);
+      }
+      const expected = [
+        "---",
+        "name: " + skill,
+        "description: Claude Code bridge to the canonical IWrite " + skill + " skill.",
+        ...(manualOnly ? ["disable-model-invocation: true"] : []),
+        "---",
+        "",
+        "# IWrite skill bridge",
+        "",
+        "This file exists only so Claude Code can discover the project skill.",
+        "",
+        "1. Read `AGENTS.md`.",
+        "2. Read `.agents/skills/" + skill + "/SKILL.md` in full.",
+        "3. Follow that canonical skill for this invocation.",
+        "",
+        "Do not duplicate or override the procedure here. If this bridge and the canonical skill ever differ, `.agents/skills/" + skill + "/SKILL.md` wins.",
+        ""
+      ].join("\n");
+      if (data.replace(/\r\n/g, "\n") !== expected) {
+        errors.push("Claude bridge differs from the canonical-only template: " + skill);
+      }
     }
   }
 }
@@ -87,5 +116,5 @@ if (errors.length) {
   for (const message of errors) console.error("[skill-validator] FAIL " + message);
   process.exitCode = 1;
 } else {
-  console.log("[skill-validator] PASS " + originals.length + " canonical skills / " + bridges.length + " Claude bridges; original 16 + 8 ECC adaptations preserved");
+  console.log("[skill-validator] PASS " + originals.length + " canonical skills / " + bridges.length + " Claude bridges; all 24 required names and exact bridge templates present");
 }
