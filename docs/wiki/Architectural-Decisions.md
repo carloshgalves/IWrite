@@ -121,11 +121,13 @@ Convites de colaboração usam token aleatório de alta entropia. O token bruto 
 
 Lifecycle, unicidade, expiração e concorrência também são protegidos por constraints/índices do PostgreSQL.
 
-## ADR-020 — Cadastro público cria conta e workspace pessoal de forma transacional
+## ADR-020 — Cadastro cria conta e workspace pessoal de forma transacional
 
 O registro cria User, UserCredential, Tenant pessoal, TenantMembership OWNER e persona principal dentro de uma fronteira transacional, e estabelece a sessão pelo mesmo mecanismo de autenticação do login.
 
 **Motivo:** evitar contas parcialmente provisionadas e contratos divergentes entre cadastro e login.
+
+**Evolução #275:** no beta privado, autorização de admissão e consumo de uma das dez vagas participam da mesma transação. Inscrições fecham por padrão; login de contas existentes permanece independente desse gate. Convites de admissão são distintos dos de colaboração e persistem somente hash.
 
 ## ADR-021 — Execuções de IA passam por gateway auditável e provider-neutral
 

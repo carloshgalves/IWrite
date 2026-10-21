@@ -52,6 +52,12 @@ A category of editorial work requested for a Scene, such as orthographic review,
 ### Collaboration Invitation
 A pending offer from an authorized sender to a specific recipient to receive a Book Role. An invitation does not grant access until the required acceptance flow succeeds.
 
+### Beta Participant
+A User explicitly admitted to the private pilot. At most ten participants may be admitted over the pilot lifetime. Existing admin/test accounts are not inferred as participants. Persona never decides admission.
+
+### Beta Admission Grant
+A private, expiring authorization to register a specific normalized email, either through an allowlist entry or a personal one-use invitation code. Admission creates a new personal Workspace; it grants no access to existing Books. This is distinct from a Collaboration Invitation.
+
 ## Writing domain
 
 ### Book
