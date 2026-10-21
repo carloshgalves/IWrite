@@ -680,3 +680,29 @@ describe("RegisterForm", () => {
     );
   });
 });
+
+describe("private beta admission", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  test("sends a personal invitation only in the request body", async () => {
+    authApi.register.mockResolvedValue(session);
+    renderWithClient(<RegisterForm />);
+    fillForm();
+    const invitation = screen.getByLabelText("Código do convite (se recebido)");
+    expect(invitation).toHaveAttribute("type", "password");
+    expect(invitation).toHaveAttribute("autocomplete", "off");
+    fireEvent.change(invitation, { target: { value: "synthetic-invitation" } });
+    submit();
+    await waitFor(() => expect(authApi.register).toHaveBeenCalledWith(expect.objectContaining({ invitationToken: "synthetic-invitation" })));
+  });
+
+  test("generic denial gives no account or invitation detail", async () => {
+    authApi.register.mockRejectedValue(new ApiError("private-account-and-invitation-detail", 403));
+    renderWithClient(<RegisterForm />);
+    fillForm();
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Inscrição indisponível. Verifique seu convite ou entre em contato com o suporte do beta.");
+    expect(screen.queryByText("private-account-and-invitation-detail")).not.toBeInTheDocument();
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+});
