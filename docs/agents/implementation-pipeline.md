@@ -54,7 +54,7 @@
 - Identidade/Workspace/Book Role, autorização, isolamento multi-tenant, autosave, histórico, concorrência e idempotência são invariantes de release.
 - Migrações exigem Flyway e testes com PostgreSQL isolado; testes Docker criam e removem somente recursos próprios.
 - UI: Playwright/browser QA para jornada; testes de contrato/serviço/banco no maior seam estável que realmente prova cada invariante.
-- Beta de 10 autores exige gate operacional humano, recuperação de rascunhos e verificação de dados sintéticos; `prodution-audit`/`browser-qa` são referências, não uma autorização de deploy.
+- Beta de 10 autores exige gate operacional humano, recuperação de rascunhos e verificação de dados sintéticos; `production-audit`/`browser-qa` são referências, não uma autorização de deploy.
 
 ### Limite entre fases deste repositório
 
