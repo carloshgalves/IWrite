@@ -26,6 +26,15 @@ on:
         options:
           - openai/gpt-oss-20b
           - openai/gpt-oss-120b
+          - qwen/qwen3.8-27b
+      fallback_mode:
+        description: "Rotate once per alternate model only on explicit Groq 429; no extra key"
+        required: true
+        type: choice
+        default: "on-quota"
+        options:
+          - on-quota
+          - off
 permissions:
   contents: read
 concurrency:
@@ -111,6 +120,7 @@ jobs:
           (tmp/"fleet-prompt.txt").write_text(text,encoding="utf-8")
           PY
           cp scripts/agents/fleet_snapshot.py "$RUNNER_TEMP/trusted-fleet-snapshot.py"
+          cp scripts/agents/groq_fallback.py "$RUNNER_TEMP/trusted-groq-fallback.py"
           branch="agent/fleet/issue-$ISSUE"
           worktree="$RUNNER_TEMP/fleet-worktree-$ISSUE"
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent >/dev/null 2>&1; then
@@ -130,15 +140,25 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           ISSUE: ${{ steps.select.outputs.issue }}
           FLEET_MODEL: ${{ inputs.model }}
+          FLEET_FALLBACK: ${{ inputs.fallback_mode }}
           OPENCODE_CONFIG_CONTENT: '{"$schema":"https://opencode.ai/config.json","permission":{"external_directory":"deny","bash":{"*":"allow","git push*":"deny","git commit*":"deny","gh *":"deny"},"read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"}}}'
         run: |
           set -euo pipefail
           : "${GROQ_API_KEY:?Missing GROQ_API_KEY}"
           cd "$RUNNER_TEMP/fleet-worktree-$ISSUE"
-          timeout --signal=TERM --kill-after=15s 6m \
-            opencode run --agent build --model "groq/$FLEET_MODEL" \
-            "$(cat "$RUNNER_TEMP/fleet-prompt.txt")" \
-            > "$RUNNER_TEMP/fleet-opencode.log" 2>&1
+          fallback_args=()
+          if [[ "$FLEET_FALLBACK" == on-quota ]]; then
+            fallback_args+=(--enable-fallback)
+          elif [[ "$FLEET_FALLBACK" != off ]]; then
+            echo "::error::Unrecognized fallback mode"
+            exit 2
+          fi
+          python3 "$RUNNER_TEMP/trusted-groq-fallback.py" \
+            --model "$FLEET_MODEL" "${fallback_args[@]}" \
+            --budget-seconds 360 --attempt-seconds 110 \
+            --worktree "$PWD" \
+            --prompt-file "$RUNNER_TEMP/fleet-prompt.txt" \
+            --log-dir "$RUNNER_TEMP/fleet-model-attempts"
       - name: Export source-only checkpoint data (NO GitHub write token)
         id: snapshot
         if: always() && steps.setup.outcome == 'success'
