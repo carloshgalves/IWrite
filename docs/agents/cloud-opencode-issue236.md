@@ -7,11 +7,15 @@ local (127.0.0.1).
 ## Provedor
 
 - Provedor: [Groq Cloud](https://console.groq.com/).
-- Modelo: `groq/openai/gpt-oss-120b`, recomendado pela própria Groq para
-  programação com OpenCode.
-- Cotas gratuitas publicadas para o modelo: até 1.000 chamadas/dia, 30/min,
-  8.000 tokens/min e 200.000 tokens/dia. Esses valores são limites máximos
-  sujeitos à organização/conta e podem mudar. Particularmente, o limite de
+- Ordem de modelos: `groq/openai/gpt-oss-120b` (preferido para raciocínio),
+  `groq/openai/gpt-oss-20b` e `groq/qwen/qwen3.8-27b`. A API Groq é consultada
+  antes de iniciar; o fluxo considera somente modelos disponíveis na conta.
+  Os modelos secundários são opções de contingência, não equivalentes em qualidade.
+- As três alternativas da tabela gratuita publicada têm teto de até 1.000
+  requisições/dia e 8.000 tokens/minuto **por modelo**, além de outras cotas.
+  A quantidade real de chamadas depende de tokens/minuto, tokens/dia e dos
+  limites atribuídos à organização. Consultar
+  https://console.groq.com/settings/limits para os valores da sua conta. Particularmente, o limite de
   tokens/min **pode bloquear leitura de contextos extensos** e tarefas grandes.
 - Crie a chave em https://console.groq.com/keys e salve em
   **IWrite → Settings → Secrets and variables → Actions → New repository secret**,
@@ -21,6 +25,13 @@ local (127.0.0.1).
   sem registrar a credencial no log.
 - A chave original do Google AI Studio e a chave unificada do FreeLLMAPI não
   são intercambiáveis com `GROQ_API_KEY`.
+- Se o modelo principal falhar por HTTP 429/cota ou encerrar pelo prazo de
+  11 minutos, o script tenta o próximo modelo habilitado, mantendo as alterações
+  no diretório temporário. Erros comuns de execução não acionam o failover.
+  Todos os checkpoints permanecem independentes do processo de inferência.
+- Esse mecanismo não multiplica a capacidade indiscriminadamente: modelos
+  podem compartilhar limites da organização, e contextos extensos ainda podem
+  atingir o teto de tokens/minuto no primeiro pedido.
 
 ## Como acionar
 
@@ -87,6 +98,12 @@ ser validada na nuvem**.
   tarefas de código com contexto amplo.
 - A execução falha de forma explícita sem `GROQ_API_KEY`; não volta
   silenciosamente ao Gemini 3.8 Flash que esgotou sua cota.
+- Modelos como `llama-3.1-8b-instant` já tiveram limites anunciados de 14.400
+  chamadas/dia, mas constam como Enterprise no catálogo atual da Groq.
+  Modelos de moderação não são substitutos de agentes de programação.
+- Para controle de custo e diagnóstico, o shell guarda logs de cada tentativa
+  em `$RUNNER_TEMP` do runner (descartados ao fim). Nenhuma credencial é
+  escrita no repositório.
 
 ## Referências
 
