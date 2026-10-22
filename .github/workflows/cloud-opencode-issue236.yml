@@ -1,4 +1,4 @@
-# Owner-triggered cloud agent with checkpointed Draft PR for issue #236.
+# Owner-only pilot. Runs FreeLLMAPI on the ephemeral GitHub runner itself.
 name: OpenCode cloud pilot — Issue 236
 on:
   issue_comment:
@@ -18,7 +18,7 @@ jobs:
       github.event.comment.user.login == 'carloshgalves' &&
       startsWith(github.event.comment.body, '/opencode ')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 38
     permissions:
       contents: write
       pull-requests: write
@@ -29,91 +29,119 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Check Groq credential
+      - name: Prepare private ephemeral gateway configuration
+        id: provision
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
         shell: bash
         run: |
-          if [[ -z "$GROQ_API_KEY" ]]; then
-            echo "::error::Create Actions secret GROQ_API_KEY from console.groq.com/keys."
-            exit 1
-          fi
-          curl --fail --silent --show-error --max-time 20 \
-            -H "Authorization: Bearer $GROQ_API_KEY" \
-            https://api.groq.com/openai/v1/models |
-            python3 -c '
-          import json, os, pathlib, sys
-          supported = {m["id"] for m in json.load(sys.stdin)["data"]}
-          preferred = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
-          selected = [m for m in preferred if m in supported]
-          if not selected:
-              raise SystemExit("No supported Groq coding model available on this account")
-          path = pathlib.Path(os.environ["RUNNER_TEMP"], "issue236-groq-models.txt")
-          path.write_text(chr(10).join(selected) + chr(10))
-          print("Groq authentication passed. Available coding models:", ", ".join(selected))
-          '
-      - name: Restore earlier checkpoint, if present
+          python3 .github/scripts/cloud-agent-freellmapi-236.py build
+          test -s "$RUNNER_TEMP/iwrite-freeapi-236/config.json"
+      - name: Start FreeLLMAPI isolated on runner loopback
+        id: gateway
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull ghcr.io/tashfeenahmed/freellmapi:v0.16.7
+          key="$(cat "$RUNNER_TEMP/iwrite-freeapi-236/encryption.key")"
+          docker run --detach --rm --name iwrite-freeapi-236 \
+            --publish 127.0.0.1:3001:3001 \
+            --security-opt no-new-privileges \
+            --env NODE_ENV=production \
+            --env PORT=3001 \
+            --env ENCRYPTION_KEY="$key" \
+            --env FREEAPI_CONFIG_PATH=/run/secrets/freeapi.json \
+            --env FREELLMAPI_COMPRESSION=standard \
+            --env FREELLMAPI_UPDATE_CHECK=off \
+            --mount "type=bind,src=$RUNNER_TEMP/iwrite-freeapi-236/config.json,dst=/run/secrets/freeapi.json,readonly" \
+            ghcr.io/tashfeenahmed/freellmapi:v0.16.7 >/dev/null
+          unset key
+          python3 .github/scripts/cloud-agent-freellmapi-236.py ready
+          python3 .github/scripts/cloud-agent-freellmapi-236.py probe
+      - name: Recover earlier Draft PR source checkpoint
+        id: restore
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
+          set -euo pipefail
           branch=agent/issue-236-groq-checkpoints
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" --silent >/dev/null 2>&1; then
             git -c credential.helper='!gh auth git-credential' fetch --no-tags origin \
               "+refs/heads/$branch:refs/remotes/origin/$branch"
             git switch -c agent-issue236-run "refs/remotes/origin/$branch"
-            echo "Restored previous checkpoint branch."
+            echo "Recovered checkpoint branch."
           else
             git switch -c agent-issue236-run
-            echo "Starting new checkpoint branch from master."
+            echo "No prior source changes saved; new branch from master."
           fi
       - name: Install pinned OpenCode and frontend dependencies
+        id: deps
         shell: bash
         run: |
           npm install --global opencode-ai@1.19.3 --allow-scripts=opencode-ai
           opencode --version
           npm ci --prefix web
-      - name: Prepare prompt and trusted checkpoint process
+      - name: Prepare trusted checkpoint and bounded agent tools
         id: prepare
         shell: bash
         run: |
           cp .github/scripts/cloud-agent-checkpoint-236.sh "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh"
-          cp .github/scripts/cloud-agent-run-groq-236.sh "$RUNNER_TEMP/cloud-agent-run-groq-236.sh"
-          chmod 700 "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" "$RUNNER_TEMP/cloud-agent-run-groq-236.sh"
-          python3 - <<'PY'
-          import json, os, pathlib
-          event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
-          issue = event['issue']
-          comment = event['comment']['body']
-          prompt = '''You are implementing IWrite Issue #236. Read AGENTS.md and relevant portions of CONTEXT.md, architecture and ADRs. Focus only on the specific scenes/editor source files; avoid reading huge files in one call because the provider has a strict token-per-minute cap. Implement a correct, narrow, testable slice with tests. Maintain hierarchy order, pending autosave, authorization and accessibility. Do not modify .github, AGENTS.md, credentials, manifests or dependencies. Do not run git commit/push or gh commands: a separate trusted checkpoint process creates the Draft PR. Do not merge. If quota becomes tight, prioritize a coherent increment and tests.\n\nIssue title: ''' + issue['title'] + '\nIssue body:\n' + (issue['body'] or '') + '\n\nOwner request:\n' + comment
-          pathlib.Path(os.environ['RUNNER_TEMP'], 'issue236-agent-prompt.txt').write_text(prompt)
-          PY
+          cp .github/scripts/cloud-agent-run-bounded-236.sh "$RUNNER_TEMP/cloud-agent-run-bounded-236.sh"
+          chmod 700 "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" "$RUNNER_TEMP/cloud-agent-run-bounded-236.sh"
           "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" init
-      - name: Start periodic Draft PR checkpoints
-        shell: bash
+      - name: Start asynchronous incremental Draft PR checkpoints
+        id: checkpoint_loop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
           (
             while true; do
               sleep 75
-              "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" sync || echo "::warning::Periodic checkpoint failed. Final checkpoint will retry."
+              "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" sync || echo "::warning::Periodic checkpoint failed; later trusted steps will retry."
             done
           ) >"$RUNNER_TEMP/issue236-checkpoint-loop.log" 2>&1 </dev/null &
           echo "$!" >"$RUNNER_TEMP/issue236-checkpoint-loop.pid"
-          echo "Periodic checkpoints started."
-      - name: Implement Issue 236 with quota-aware Groq model failover
-        id: agent
+      - name: Short agent session — core navigation
+        id: core
         continue-on-error: true
         shell: bash
-        env:
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          OPENCODE_CONFIG_CONTENT: >-
-            {"$schema":"https://opencode.ai/config.json","permission":{"external_directory":"deny","bash":{"*":"allow","git push*":"deny","git commit*":"deny","gh *":"deny"},"read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"}}}
         run: |
-          "$RUNNER_TEMP/cloud-agent-run-groq-236.sh"
-      - name: Save final checkpoint even if agent fails
-        id: final_checkpoint
+          "$RUNNER_TEMP/cloud-agent-run-bounded-236.sh" core
+      - name: Checkpoint after core session even on failure
+        id: checkpoint_core
+        if: always() && steps.prepare.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" sync
+      - name: Short agent session — autosave and accessibility
+        id: safety
+        if: steps.core.outcome == 'success' && steps.checkpoint_core.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/cloud-agent-run-bounded-236.sh" safety
+      - name: Checkpoint after safety session even on failure
+        id: checkpoint_safety
+        if: always() && steps.prepare.outcome == 'success' && steps.safety.outcome != 'skipped'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" sync
+      - name: Short agent session — focused tests
+        id: agent_tests
+        if: steps.safety.outcome == 'success' && steps.checkpoint_safety.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/cloud-agent-run-bounded-236.sh" tests
+      - name: Final source checkpoint even after agent failure
+        id: checkpoint_final
         if: always() && steps.prepare.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -124,37 +152,56 @@ jobs:
           fi
           "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" sync
           if [[ -f "$RUNNER_TEMP/issue236-checkpoint-loop.log" ]]; then
-            tail -n 30 "$RUNNER_TEMP/issue236-checkpoint-loop.log"
+            tail -n 25 "$RUNNER_TEMP/issue236-checkpoint-loop.log"
           fi
-      - name: Run frontend regression checks
-        id: tests
-        if: always() && steps.agent.outcome != 'skipped' && steps.prepare.outcome == 'success'
+      - name: Frontend tests lint and build
+        id: validation
+        if: always() && steps.deps.outcome == 'success'
         continue-on-error: true
         shell: bash
         run: |
+          set -euo pipefail
           npm test --prefix web
           npm run lint --prefix web
           npm run build --prefix web
-      - name: Report results and preserve failures
+      - name: Report model limitations and run outcome
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          AGENT_OUTCOME: ${{ steps.agent.outcome }}
-          TEST_OUTCOME: ${{ steps.tests.outcome }}
-          CHECKPOINT_OUTCOME: ${{ steps.final_checkpoint.outcome }}
+          CORE: ${{ steps.core.outcome }}
+          SAFETY: ${{ steps.safety.outcome }}
+          AGENT_TESTS: ${{ steps.agent_tests.outcome }}
+          CHECKPOINT: ${{ steps.checkpoint_final.outcome }}
+          VALIDATION: ${{ steps.validation.outcome }}
+          GATEWAY: ${{ steps.gateway.outcome }}
         shell: bash
         run: |
-          echo "## Cloud agent Issue #236" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Agent: $AGENT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Frontend tests: $TEST_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Final checkpoint: $CHECKPOINT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## FreeLLMAPI cloud pilot #236"
+            echo "- Gateway: $GATEWAY"
+            echo "- Fresh session core: $CORE"
+            echo "- Fresh session autosave/accessibility: $SAFETY"
+            echo "- Fresh session tests: $AGENT_TESTS"
+            echo "- Final checkpoint: $CHECKPOINT"
+            echo "- Frontend validation: $VALIDATION"
+            echo "- Model selection: FreeLLMAPI auto (Google + Groq when Secrets are present)"
+            echo "- Limits: Groq free 8,000 TPM for GPT-OSS; Gemini 3.8 Flash previously returned 20 free requests/day in this project. Real-time remaining limits are not guaranteed."
+          } >> "$GITHUB_STEP_SUMMARY"
           pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --head agent/issue-236-groq-checkpoints --json url --jq '.[0].url // empty' || true)"
           if [[ -n "$pr" ]]; then
-            echo "- Draft PR: $pr" >> "$GITHUB_STEP_SUMMARY"
+            echo "- Checkpoint Draft PR: $pr" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "- No changes checkpointed, so no Draft PR yet." >> "$GITHUB_STEP_SUMMARY"
+            echo "- No source changes checkpointed; no Draft PR created." >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [[ "$AGENT_OUTCOME" == 'failure' || "$TEST_OUTCOME" == 'failure' || "$CHECKPOINT_OUTCOME" == 'failure' ]]; then
-            echo "::error::Agent/checkpoint/tests failed; inspect logs. Checkpointed code remains in Draft PR if any source change was saved."
+          if [[ "$GATEWAY" != success || "$CORE" != success || "$SAFETY" != success || "$AGENT_TESTS" != success || "$CHECKPOINT" != success || "$VALIDATION" != success ]]; then
+            echo "::error::Pilot incomplete; check logs and Draft PR. Never merge WIP automatically."
             exit 1
+          fi
+      - name: Remove ephemeral router, credentials and local state
+        if: always()
+        shell: bash
+        run: |
+          docker rm --force iwrite-freeapi-236 >/dev/null 2>&1 || true
+          if [[ -d "$RUNNER_TEMP/iwrite-freeapi-236" ]]; then
+            rm -rf -- "$RUNNER_TEMP/iwrite-freeapi-236"
           fi
