@@ -78,6 +78,19 @@ jobs:
           docker compose -f docker-compose.e2e.yml logs frontend
           exit 1
 
+      - name: Prove beta E2E seed fails closed on other databases
+        shell: bash
+        run: |
+          set -euo pipefail
+          if output=$(docker compose -f docker-compose.e2e.yml exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tools/seed-beta-e2e.sql 2>&1); then
+            echo "Unsafe test fixture: synthetic invites accepted in a non-E2E database" >&2
+            exit 1
+          fi
+          if ! grep -q 'Synthetic beta E2E seed requires iwrite_e2e database' <<< "$output"; then
+            echo "Synthetic invitation fixture failed for an unexpected reason" >&2
+            exit 1
+          fi
+
       - name: Provision synthetic private-beta invitations
         run: docker compose -f docker-compose.e2e.yml exec -T db psql -U postgres -d iwrite_e2e -v ON_ERROR_STOP=1 < tools/seed-beta-e2e.sql
 
