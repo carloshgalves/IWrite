@@ -1,112 +1,74 @@
-# Piloto: OpenCode na nuvem com Groq e checkpoints — Issue #236
+# OpenCode na nuvem — FreeLLMAPI efêmero e checkpoints (#236)
 
-O código é processado num runner descartável do GitHub Actions, sem Docker ou WSL
-no computador do escritório. Este piloto **não usa** a instância FreeLLMAPI
-local (127.0.0.1).
+## Objetivo e ambiente
 
-## Provedor
+O workflow `.github/workflows/cloud-opencode-issue236.yml` executa OpenCode num runner Ubuntu do GitHub Actions. Durante a execução, inicia **um FreeLLMAPI isolado e temporário** usando a imagem oficial `ghcr.io/tashfeenahmed/freellmapi:v0.16.7`, publicada em 21/10/2026. A porta do roteador está vinculada somente ao loopback do runner (`127.0.0.1:3001`); nenhum serviço do computador do escritório é acessado.
 
-- Provedor: [Groq Cloud](https://console.groq.com/).
-- Ordem de modelos: `groq/openai/gpt-oss-120b` (preferido para raciocínio),
-  `groq/openai/gpt-oss-20b` e `groq/qwen/qwen3.8-27b`. A API Groq é consultada
-  antes de iniciar; o fluxo considera somente modelos disponíveis na conta.
-  Os modelos secundários são opções de contingência, não equivalentes em qualidade.
-- As três alternativas da tabela gratuita publicada têm teto de até 1.000
-  requisições/dia e 8.000 tokens/minuto **por modelo**, além de outras cotas.
-  A quantidade real de chamadas depende de tokens/minuto, tokens/dia e dos
-  limites atribuídos à organização. Consultar
-  https://console.groq.com/settings/limits para os valores da sua conta. Particularmente, o limite de
-  tokens/min **pode bloquear leitura de contextos extensos** e tarefas grandes.
-- Crie a chave em https://console.groq.com/keys e salve em
-  **IWrite → Settings → Secrets and variables → Actions → New repository secret**,
-  usando o nome exato `GROQ_API_KEY`. Jamais adicione uma chave à issue, PR
-  ou arquivos de código.
-- O workflow faz uma pré-verificação da chave e da disponibilidade do modelo
-  sem registrar a credencial no log.
-- A chave original do Google AI Studio e a chave unificada do FreeLLMAPI não
-  são intercambiáveis com `GROQ_API_KEY`.
-- Se o modelo principal falhar por HTTP 429/cota ou encerrar pelo prazo de
-  11 minutos, o script tenta o próximo modelo habilitado, mantendo as alterações
-  no diretório temporário. Erros comuns de execução não acionam o failover.
-  Todos os checkpoints permanecem independentes do processo de inferência.
-- Esse mecanismo não multiplica a capacidade indiscriminadamente: modelos
-  podem compartilhar limites da organização, e contextos extensos ainda podem
-  atingir o teto de tokens/minuto no primeiro pedido.
+O FreeLLMAPI tem configuração declarativa de inicialização. O workflow cria uma senha administrativa aleatória e uma chave AES aleatória **por execução** e injeta as chaves de Groq e Google AI Studio recebidas diretamente dos GitHub Secrets. A senha administrativa, a configuração em claro e a chave unificada são guardadas em arquivos privados sob `$RUNNER_TEMP`, não versionados. Após iniciar o serviço, o workflow autentica no dashboard local e recupera a chave unificada via `GET /api/settings/api-key`, sem imprimi-la no log; OpenCode conecta via adaptador OpenAI-compatible usando `FREELLMAPI_API_KEY`.
 
-## Como acionar
+O contêiner é removido no final e os arquivos privados são apagados por `if: always()`. Uma interrupção abrupta do runner pode impedir essa etapa, mas a VM descartável é liberada pelo GitHub. Não há banco nem configurações do roteador persistidos entre runs.
 
-1. Integre a PR de infraestrutura, se ainda não estiver na `master`.
-2. Configure `GROQ_API_KEY` em Actions Secrets.
-3. Confirme em **Settings → Actions → General → Workflow permissions** que
-   `Allow GitHub Actions to create and approve pull requests` está habilitado.
-4. Na [Issue #236](https://github.com/carloshgalves/IWrite/issues/236),
-   a conta `carloshgalves` publica um novo comentário iniciado exatamente por:
+## Credenciais necessárias
+
+Em [IWrite → Settings → Secrets and variables → Actions](https://github.com/carloshgalves/IWrite/settings/secrets/actions), use:
+
+- `GROQ_API_KEY`: chave de API da Groq Cloud
+- `GOOGLE_GENERATIVE_AI_API_KEY`: chave original do Google AI Studio, **não** a chave unificada do FreeLLMAPI do computador do escritório
+
+O workflow exige ao menos um dos dois segredos. A configuração foi pensada para ambos. Nunca copie segredos para issues, PRs, arquivos do repositório ou logs.
+
+## Verificação real de modelos e cotas
+
+A cada inicialização, o workflow:
+1. Verifica a saúde do contêiner e autentica na API administrativa local.
+2. Consulta `GET /v1/models?execution_status=ready` e registra apenas identificadores de alguns modelos prontos. Esse catálogo **não prova quota futura**.
+3. Faz uma chamada pequena via `auto` para verificar se o roteador consegue transportar uma `tool_call`, necessária ao OpenCode. A chamada consome quota.
+4. Consulta separadamente o catálogo Groq para saber quais GPT-OSS/Qwen são anunciados para **esta chave**. Faz uma chamada mínima ao GPT-OSS 120B e, se a API fornecer, registra os cabeçalhos `x-ratelimit-limit-tokens`, `x-ratelimit-remaining-tokens`, `x-ratelimit-limit-requests` e `x-ratelimit-remaining-requests`. Esses valores são da requisição e **não garantem disponibilidade durante todo o job**. Requisição mínima também consome quota.
+5. Consulta o catálogo da Google e registra limite de janela de contexto do Gemini 3.8 Flash, quando publicado. Isso é diferente de TPM/RPD.
+
+**Evidências prévias:**
+- Em 22/10/2026 o Google recusou `gemini-3.8-flash` com HTTP 429 e teto de 20 requests/dia para o projeto configurado.
+- O GPT-OSS 120B da Groq recusou uma solicitação com 11.472 tokens, excedendo o teto gratuito de 8.000 tokens/minuto. Os demais modelos gratuitos de programação da tabela Groq também publicam 8.000 TPM; trocar entre eles não aumenta esse teto.
+- Portanto o roteamento FreeLLMAPI **não supera quotas comerciais**. Pode tentar provedores independentes, mas só um modelo realmente disponível e com capacidade suficiente aceitará a solicitação.
+
+Fontes:
+- https://console.groq.com/docs/rate-limits
+- https://github.com/tashfeenahmed/freellmapi/blob/main/docs/en/install/01-install.md
+- https://github.com/tashfeenahmed/freellmapi/blob/main/docs/en/api/01-rest-api.md
+
+## Sessões curtas
+
+O OpenCode usa `freellmapi/auto`, com `FREELLMAPI_COMPRESSION=standard` no gateway. Há três **sessões independentes, de até cinco minutos**, com prompts delimitados e sem reutilização do histórico da sessão anterior:
+
+1. `core`: navegação entre cenas seguindo a ordem da hierarquia e limites.
+2. `safety`: autosave pendente, conflitos, autorização e acessibilidade.
+3. `tests`: testes de regressão da navegação e suas condições adversas.
+
+Se uma sessão falhar, as seguintes não prosseguem; os checkpoints e testes externos ainda são executados. O modelo pode falhar mesmo com sessões curtas, inclusive por contexto de ferramentas superior ao limite de TPM. Não há retries infinitos nem mudanças automáticas de plano/pagamento.
+
+O OpenCode não recebe o token de escrita do GitHub nem autorização para executar comandos shell. Apenas arquivos de frontend/testes podem ser editados por suas ferramentas. Os testes via `npm` são executados em passos separados do GitHub Actions.
+
+## Persistência e Draft PR
+
+O mecanismo de checkpoint pré-existente (`.github/scripts/cloud-agent-checkpoint-236.sh`) continua ativo. Um worktree de confiança sincroniza alterações de `web/src`, `web/tests`, `web/e2e`, `src/main`, `src/test` quando existirem. Não sincroniza diretórios administrativos, segredos, manifests ou arquivos de ambiente.
+
+- Checkpoint de fundo a cada 75 segundos.
+- Checkpoint explícito **entre as sessões** (inclusive após falha).
+- Checkpoint final (`if: always()`) antes de encerrar.
+- A primeira alteração permitida é salva na branch `agent/issue-236-groq-checkpoints` e gera uma **Draft PR** para `master`. O nome da branch histórica foi preservado para evitar perder trabalhos anteriores.
+- Uma nova execução recupera essa branch de checkpoint e cria conversas novas, não uma continuação infinita da mesma janela de contexto.
+
+A Draft PR não deve ser mesclada antes de revisão independente e testes de integração. Checkpoints não são prova de aceite da issue. Se não houver arquivos alterados, não há PR. Uma falha abrupta da VM no intervalo entre snapshots ainda pode perder o intervalo mais recente.
+
+## Acionamento
+
+O workflow só responde a um comentário novo feito por `carloshgalves` na issue aberta #236, começando por `/opencode `. Exemplo:
 
 ```text
-/opencode Implemente esta issue em uma branch separada e deixe uma Draft PR de checkpoints. Leia AGENTS.md, CONTEXT.md e os ADRs relevantes. Garanta a ordem canônica, autosave pendente e em conflito, autorização, navegação acessível e testes. Não faça merge.
+/opencode Implemente a issue #236 em etapas curtas, salvando o progresso numa Draft PR. Respeite autosave/contentRevision, hierarquia canônica, autorização, acessibilidade e testes. Não faça merge.
 ```
 
-A execução aparecerá em **Actions → OpenCode cloud pilot — Issue 236**.
-Não reutilize comentários antigos: o gatilho aceita apenas novos comentários.
-Não há disparo automático após o merge.
+- Issue: https://github.com/carloshgalves/IWrite/issues/236
+- Actions: https://github.com/carloshgalves/IWrite/actions
 
-## Checkpoints e retomada
-
-- O agente é executado via `opencode run` num checkout temporário.
-- Um processo separado, preparado a partir do código confiável **antes da
-  execução do agente**, verifica mudanças a cada **75 segundos**.
-- O checkpoint ocorre num worktree Git distinto, que não interfere no index
-  usado pelo agente. Usa `rsync --checksum`, trava `flock` e commits de WIP.
-- A branch de progresso é `agent/issue-236-groq-checkpoints`. A primeira
-  alteração de código autorizada cria uma **Draft PR** para `master`;
-  checkpoints seguintes atualizam a mesma PR.
-- O salvamento final usa `if: always()` e roda mesmo se `opencode run`
-  falhar por cota/erro. O job preserva sua condição de falha; não mascara
-  defeitos só porque parte do código foi salva.
-- Se um novo comentário iniciar outra execução, o workspace começa na
-  branch de checkpoint existente, permitindo continuar os trabalhos.
-- O salvamento preserva somente `web/src`, `web/tests`, `web/e2e`,
-  `src/main` e `src/test` quando presentes. Outros diretórios, incluindo
-  `.github`, manifests, segredos e arquivos de configuração, não são
-  copiados para a Draft PR.
-- Nenhuma Draft PR é criada se o agente não modificar arquivos permitidos.
-  Uma parada abrupta do runner entre checkpoints ainda pode perder o último
-  intervalo de trabalho; `always()` não executa se a VM inteira cair.
-- A branch e a Draft PR não devem ser integradas sem revisão independente.
-
-## Validação
-
-O workflow instala uma versão específica do OpenCode e dependências do
-frontend. Após a etapa do agente, tenta executar `npm test`, `npm run lint`
-e `npm run build` em `web`. Os resultados são exibidos no resumo do job.
-A integração do checkpoint foi testada localmente com repositório Git bare
-temporário, mock de `gh`, alterações repetidas e tentativas de incluir
-`.env` e `.github`; a execução com Groq e GitHub Secrets **ainda precisa
-ser validada na nuvem**.
-
-## Segurança e limites
-
-- Apenas o dono do repositório, comentando na issue aberta #236, dispara
-  esta automação. A ação tem timeout de 45 minutos e não faz merge.
-- O token GitHub tem acesso de escrita para branch/PR dentro do job; o
-  `GROQ_API_KEY` é fornecido ao processo OpenCode. Restrições de comandos
-  do agente não são um sandbox de segurança. A aprovação da PR é humana.
-- O código lido e os prompts são encaminhados ao serviço da Groq.
-  Não exponha manuscritos privados, dados reais de clientes ou credenciais.
-- A Groq não garante 1.000 chamadas *utilizáveis* para qualquer workload:
-  o teto de tokens por minuto e chamadas simultâneas pode limitar bastante
-  tarefas de código com contexto amplo.
-- A execução falha de forma explícita sem `GROQ_API_KEY`; não volta
-  silenciosamente ao Gemini 3.8 Flash que esgotou sua cota.
-- Modelos como `llama-3.1-8b-instant` já tiveram limites anunciados de 14.400
-  chamadas/dia, mas constam como Enterprise no catálogo atual da Groq.
-  Modelos de moderação não são substitutos de agentes de programação.
-- Para controle de custo e diagnóstico, o shell guarda logs de cada tentativa
-  em `$RUNNER_TEMP` do runner (descartados ao fim). Nenhuma credencial é
-  escrita no repositório.
-
-## Referências
-
-- [Limites oficiais da Groq](https://console.groq.com/docs/rate-limits)
-- [Groq + OpenCode](https://console.groq.com/docs/coding-with-groq/opencode)
-- [Documentação OpenCode GitHub](https://opencode.ai/docs/github/)
+Existe um grupo de concorrência `opencode-cloud-issue-236`: não inicie um novo run enquanto um anterior estiver em progresso. O workflow em `master` é acionado por comentários **novos**, nunca por merge sozinho.
