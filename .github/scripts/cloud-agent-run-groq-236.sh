@@ -38,8 +38,12 @@ while IFS= read -r model; do
   failed=$code
   if (( code == 124 || code == 137 )); then
     echo "::warning::Attempt timed out; preserving edited files and trying another available model."
-  elif grep -Eiq '(^|[^0-9])(429|413)([^0-9]|$)|rate.?limit|quota|resource_exhausted|tokens per minute|token budget|request.?too.?large|too many requests' "$log"; then
-    echo "::warning::Groq quota/rate or request-size limit detected. Trying next available model."
+  elif grep -Eiq '(^|[^0-9])429([^0-9]|$)|rate.?limit|quota|resource_exhausted|tokens per minute|token budget|too many requests' "$log"; then
+    echo "::warning::Groq rate/quota limit detected. Trying next available model."
+  elif grep -Eiq '(^|[^0-9])413([^0-9]|$)|request.?too.?large' "$log"; then
+    echo "::error::Request is larger than the provider limit. Switching between models with the same token budget will not resolve this; reduce prompt/context size."
+    echo "::endgroup::"
+    exit "$code"
   else
     echo "::error::Non-rate-limit error with $model (exit $code); refusing unrelated retries."
     echo "::endgroup::"
