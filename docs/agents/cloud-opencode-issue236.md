@@ -48,7 +48,7 @@ Se funcionar, a PR deverá surgir em **Pull requests**; revise o diff e os teste
   binários na execução e utiliza dependências próprias: o pin não elimina todo o risco
   da cadeia de suprimentos.
 - O compartilhamento público da sessão foi desabilitado explicitamente.
-- O modelo configurado é `google/gemini-2.5-flash`, com chave privada em GitHub Secrets.
+- O modelo configurado é `google/gemini-3.8-flash`, com chave privada em GitHub Secrets.
   O código consultado pelo agente é enviado ao provedor de IA: não forneça dados reais
   de clientes, manuscritos privados ou segredos.
 - A execução tem teto de 45 minutos; pode terminar antes por falha, cota do Gemini
