@@ -1,5 +1,5 @@
 # Pilot: run OpenCode inside GitHub-hosted Actions for Issue #236 only.
-# The workflow is inert until merged into the default branch and a Gemini secret is set.
+# Only the repository owner may trigger it, on Issue #236, after the workflow reaches default branch.
 name: OpenCode cloud pilot — Issue 236
 
 on:
@@ -16,21 +16,22 @@ concurrency:
 jobs:
   implement:
     if: >-
+      github.repository == 'carloshgalves/IWrite' &&
       github.event.issue.number == 236 &&
+      github.event.issue.state == 'open' &&
       github.event.issue.pull_request == null &&
       github.event.comment.user.login == 'carloshgalves' &&
-      startsWith(github.event.comment.body, '/opencode')
+      startsWith(github.event.comment.body, '/opencode ')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      id-token: write
       contents: write
       pull-requests: write
       issues: write
 
     steps:
       - name: Check out IWrite
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           fetch-depth: 1
@@ -46,7 +47,7 @@ jobs:
           fi
 
       - name: Implement Issue 236 using OpenCode
-        uses: anomalyco/opencode/github@latest
+        uses: anomalyco/opencode/github@77fc88c8ade8e5a620ebbe1197f3a572d29ae91a # github-v1.2.19
         env:
           GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
           GEMINI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
@@ -54,4 +55,5 @@ jobs:
         with:
           model: google/gemini-2.5-flash
           agent: build
+          share: 'false'
           use_github_token: true
