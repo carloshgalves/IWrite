@@ -41,7 +41,17 @@ jobs:
           curl --fail --silent --show-error --max-time 20 \
             -H "Authorization: Bearer $GROQ_API_KEY" \
             https://api.groq.com/openai/v1/models |
-            python3 -c 'import json,sys; models={m["id"] for m in json.load(sys.stdin)["data"]}; assert "openai/gpt-oss-120b" in models, "Required model unavailable"; print("Groq credential and model available")'
+            python3 -c '
+          import json, os, pathlib, sys
+          supported = {m["id"] for m in json.load(sys.stdin)["data"]}
+          preferred = ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b")
+          selected = [m for m in preferred if m in supported]
+          if not selected:
+              raise SystemExit("No supported Groq coding model available on this account")
+          path = pathlib.Path(os.environ["RUNNER_TEMP"], "issue236-groq-models.txt")
+          path.write_text("\\n".join(selected) + "\\n")
+          print("Groq authentication passed. Available coding models:", ", ".join(selected))
+          '
       - name: Restore earlier checkpoint, if present
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -68,7 +78,8 @@ jobs:
         shell: bash
         run: |
           cp .github/scripts/cloud-agent-checkpoint-236.sh "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh"
-          chmod 700 "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh"
+          cp .github/scripts/cloud-agent-run-groq-236.sh "$RUNNER_TEMP/cloud-agent-run-groq-236.sh"
+          chmod 700 "$RUNNER_TEMP/cloud-agent-checkpoint-236.sh" "$RUNNER_TEMP/cloud-agent-run-groq-236.sh"
           python3 - <<'PY'
           import json, os, pathlib
           event = json.loads(pathlib.Path(os.environ['GITHUB_EVENT_PATH']).read_text())
@@ -91,7 +102,7 @@ jobs:
           ) >"$RUNNER_TEMP/issue236-checkpoint-loop.log" 2>&1 </dev/null &
           echo "$!" >"$RUNNER_TEMP/issue236-checkpoint-loop.pid"
           echo "Periodic checkpoints started."
-      - name: Implement Issue 236 with Groq GPT-OSS 120B
+      - name: Implement Issue 236 with quota-aware Groq model failover
         id: agent
         continue-on-error: true
         shell: bash
@@ -100,8 +111,7 @@ jobs:
           OPENCODE_CONFIG_CONTENT: >-
             {"$schema":"https://opencode.ai/config.json","permission":{"external_directory":"deny","bash":{"*":"allow","git push*":"deny","git commit*":"deny","gh *":"deny"},"read":{"*":"allow","*.env":"deny","*.env.*":"deny","*.env.example":"allow"}}}
         run: |
-          opencode run --agent build --model groq/openai/gpt-oss-120b \
-            "$(cat "$RUNNER_TEMP/issue236-agent-prompt.txt")"
+          "$RUNNER_TEMP/cloud-agent-run-groq-236.sh"
       - name: Save final checkpoint even if agent fails
         id: final_checkpoint
         if: always() && steps.prepare.outcome == 'success'
