@@ -20,6 +20,15 @@ on:
         options:
           - openai/gpt-oss-20b
           - openai/gpt-oss-120b
+          - qwen/qwen3.8-27b
+      fallback_mode:
+        description: "Use next allowlisted Groq model if review API returns HTTP 429"
+        required: true
+        type: choice
+        default: "on-quota"
+        options:
+          - on-quota
+          - off
 permissions:
   contents: read
 concurrency:
@@ -75,6 +84,7 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           REVIEW_MODEL: ${{ inputs.model }}
+          REVIEW_FALLBACK: ${{ inputs.fallback_mode }}
           REVIEW_CONTEXT: ${{ runner.temp }}/review-context.json
           REVIEW_OUTPUT: ${{ runner.temp }}/review.md
         run: python3 scripts/agents/headless_review.py
