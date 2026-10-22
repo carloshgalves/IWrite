@@ -59,6 +59,16 @@ jobs:
           unset key
           python3 .github/scripts/cloud-agent-freellmapi-236.py ready
           python3 .github/scripts/cloud-agent-freellmapi-236.py probe
+      - name: Audit connected model availability and real quota headers
+        id: limits
+        if: steps.gateway.outcome == 'success'
+        continue-on-error: true
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+        shell: bash
+        run: |
+          python3 .github/scripts/cloud-agent-freellmapi-236.py audit
       - name: Recover earlier Draft PR source checkpoint
         id: restore
         env:
