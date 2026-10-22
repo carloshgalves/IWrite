@@ -231,10 +231,16 @@ class BetaAdmissionIntegrationTest {
                 jdbc.queryForObject("SELECT id FROM beta_admission_policy WHERE id = 1 FOR UPDATE", Integer.class);
                 var pending = executor.submit(() -> register(email, null));
                 long deadline = System.nanoTime() + Duration.ofSeconds(15).toNanos();
-                while (jdbc.queryForObject("""
-                        SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'
-                        AND query LIKE 'SELECT registration_open FROM beta_admission_policy%'
-                        """, Integer.class) == 0) {
+                while (true) {
+                    // pg_stat_activity otherwise reuses the first snapshot for this entire
+                    // transaction, so a first poll before the request blocks can never see it.
+                    jdbc.execute("SELECT pg_stat_clear_snapshot()");
+                    if (jdbc.queryForObject("""
+                            SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'
+                            AND query LIKE 'SELECT registration_open FROM beta_admission_policy%'
+                            """, Integer.class) > 0) {
+                        break;
+                    }
                     if (System.nanoTime() > deadline) throw new AssertionError("Registration did not wait for the policy lock");
                     try { Thread.sleep(10); } catch (InterruptedException interrupted) { throw new AssertionError(interrupted); }
                 }
