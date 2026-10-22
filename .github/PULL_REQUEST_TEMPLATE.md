@@ -58,6 +58,21 @@
 
 -
 
+## Pipeline de evidências
+
+- Issue/spec e ADRs aceitos:
+- Base/HEAD e escopo fechado:
+- RED reproduzido (ou N/A justificado):
+- Testes focais e suite relevante (comandos, contagem, exit codes):
+- PostgreSQL real em stack **isolada** e limpeza comprovada, quando aplicável:
+- Controles negativos/regression-audit e mutantes detectados, quando o risco justificar:
+- Revisão independente (`iwrite-review`: spec, engenharia, invariantes) e findings OPEN:
+- Browser QA/export/autosave/offline/migrações reais: PASSOU / NÃO EXECUTADO / MANUAL PENDENTE:
+- Privacidade/tenant/role/idempotência/concorrência auditadas:
+- Gate humano do beta/release: GO / NO-GO / PENDENTE:
+
+> Siga `docs/agents/implementation-pipeline.md`. Evidências faltantes não equivalem a aprovação de merge/deploy.
+
 ## Notes
 
-- GitHub Actions workflows are not currently configured unless `.github/workflows/` is added later.
+- Considere os resultados efetivos dos workflows em `.github/workflows/`; a presença do YAML não comprova execução green.
