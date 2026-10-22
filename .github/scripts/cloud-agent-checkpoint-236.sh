@@ -14,6 +14,7 @@ case "$MODE" in
     git -C "$WORKSPACE" worktree add --detach "$SNAPSHOT" HEAD
     git -C "$SNAPSHOT" config user.name "github-actions[bot]"
     git -C "$SNAPSHOT" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+    git -C "$SNAPSHOT" rev-parse HEAD > "$RUNNER_TEMP/iwrite-issue236-checkpoint-base.sha"
     echo "Checkpoint snapshot prepared."
     ;;
   sync)
@@ -46,11 +47,17 @@ case "$MODE" in
     fi
     git -C "$SNAPSHOT" add -A -- "${present[@]}"
     if git -C "$SNAPSHOT" diff --cached --quiet; then
-      echo "No new source changes for checkpoint."
-      exit 0
+      if [[ "$(git -C "$SNAPSHOT" rev-parse HEAD)" == "$(cat "$RUNNER_TEMP/iwrite-issue236-checkpoint-base.sha")" ]]; then
+        echo "No source changes for checkpoint."
+        exit 0
+      fi
+      # A prior push/PR creation might have failed: retry it even without new diffs.
+      echo "Retrying publication of existing checkpoint commit."
+    else
+      # Work-in-progress must be preserved even with trailing whitespace defects.
+      git -C "$SNAPSHOT" diff --cached --check || echo "::warning::Checkpoint has whitespace findings (saved anyway)."
+      git -C "$SNAPSHOT" commit -m "wip(agent): issue #236 checkpoint from run $GITHUB_RUN_ID"
     fi
-    git -C "$SNAPSHOT" diff --cached --check
-    git -C "$SNAPSHOT" commit -m "wip(agent): issue #236 checkpoint from run $GITHUB_RUN_ID"
 
     # GitHub credential is only supplied to this helper's process.
     git -C "$SNAPSHOT" -c credential.helper='!gh auth git-credential' \
