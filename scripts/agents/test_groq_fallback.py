@@ -11,6 +11,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from groq_fallback import MODELS, classification, execute, model_order, run_once
+from headless_review import review_with_fallback
+from urllib.error import HTTPError
 
 
 class FallbackTests(unittest.TestCase):
@@ -104,6 +106,28 @@ class FallbackTests(unittest.TestCase):
             self.assertEqual(second[0], "success")
             self.assertEqual(first[1], 1)
             self.assertEqual(second[1], 0)
+
+
+    def test_headless_review_rotates_only_on_http_429(self):
+        data = {"diff": "diff --git a/a b/a\\n+foo"}
+        with mock.patch("headless_review.review", side_effect=[
+                HTTPError("https://api.groq.com", 429, "Too Many Requests", None, None),
+                {"findings": []}]) as run:
+            result, model = review_with_fallback(data, "fake", MODELS[0], True)
+            self.assertEqual(result, {"findings": []})
+            self.assertEqual(model, MODELS[1])
+            self.assertEqual(run.call_count, 2)
+        with mock.patch("headless_review.review", side_effect=HTTPError(
+                "https://api.groq.com", 401, "Unauthorized", None, None)) as run:
+            with self.assertRaises(HTTPError):
+                review_with_fallback(data, "fake", MODELS[0], True)
+            self.assertEqual(run.call_count, 1)
+        with mock.patch("headless_review.review", side_effect=HTTPError(
+                "https://api.groq.com", 429, "Too Many Requests", None, None)) as run:
+            with self.assertRaisesRegex(ValueError, "BLOCKED_QUOTA"):
+                review_with_fallback(data, "fake", MODELS[0], True)
+            self.assertEqual(run.call_count, 3)
+
 
 
 if __name__ == "__main__":
