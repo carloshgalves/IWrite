@@ -114,6 +114,7 @@ Claude Code discovers thin provider-native bridges under `.claude/skills/`. Thos
 Recommended flows:
 
 ```text
+orchestrate delivery/handoff -> delivery-pipeline (does not replace canonical implementation, review or release skills)
 unclear design -> grill-with-docs -> to-spec -> to-tickets -> implement -> iwrite-review
 clear issue    -> to-tickets (if too large) -> implement -> iwrite-review
 bug            -> diagnosing-bugs -> implement/fix -> iwrite-review
