@@ -25,6 +25,7 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s scripts/agents -p 'test_*.py' -v
           bash -n scripts/agents/fleet_checkpoint.sh
+          bash -n scripts/agents/oci_preflight.sh
           git diff --check
       - name: Validate GitHub Actions semantics with actionlint
         shell: bash
