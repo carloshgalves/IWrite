@@ -49,7 +49,7 @@ jobs:
           if not selected:
               raise SystemExit("No supported Groq coding model available on this account")
           path = pathlib.Path(os.environ["RUNNER_TEMP"], "issue236-groq-models.txt")
-          path.write_text("\\n".join(selected) + "\\n")
+          path.write_text(chr(10).join(selected) + chr(10))
           print("Groq authentication passed. Available coding models:", ", ".join(selected))
           '
       - name: Restore earlier checkpoint, if present
