@@ -115,9 +115,64 @@ def probe():
         raise
 
 
+def audit():
+    """Read supported model IDs and, when returned, real provider rate-limit headers."""
+    groq = os.getenv("GROQ_API_KEY", "").strip()
+    google = os.getenv("GOOGLE_GENERATIVE_AI_API_KEY", "").strip()
+    if groq:
+        try:
+            req = urllib.request.Request(
+                "https://api.groq.com/openai/v1/models",
+                headers={"Authorization": "Bearer " + groq}
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.load(resp)
+            known = {x.get("id") for x in data.get("data", [])}
+            for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"):
+                print("Groq model listed by this key:", model, model in known)
+            # Provider request-time headers, if provided, are more meaningful than catalog windows.
+            if "openai/gpt-oss-120b" in known:
+                req = urllib.request.Request(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={"Authorization": "Bearer " + groq, "Content-Type": "application/json"},
+                    data=json.dumps({
+                        "model": "openai/gpt-oss-120b",
+                        "messages": [{"role": "user", "content": "Reply OK."}],
+                        "max_completion_tokens": 35
+                    }).encode()
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=25) as resp:
+                        for key in ("x-ratelimit-limit-tokens", "x-ratelimit-remaining-tokens",
+                                    "x-ratelimit-limit-requests", "x-ratelimit-remaining-requests"):
+                            value = resp.headers.get(key)
+                            if value:
+                                print("Groq account header", key, value[:64])
+                except urllib.error.HTTPError as e:
+                    print("Groq tiny limit probe HTTP", e.code, "(no credential or body logged)")
+        except (OSError, ValueError, urllib.error.URLError) as e:
+            print("Groq model-limit audit unavailable:", type(e).__name__)
+    if google:
+        try:
+            req = urllib.request.Request(
+                "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+                headers={"x-goog-api-key": google}
+            )
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                data = json.load(resp)
+            matches = [m for m in data.get("models", []) if "gemini-3.8-flash" in m.get("name", "")]
+            for m in matches[:2]:
+                print("Google available model:", m.get("name"),
+                      "input context max:", m.get("inputTokenLimit"),
+                      "output max:", m.get("outputTokenLimit"))
+            print("Google model context windows are NOT request/minute quotas.")
+        except (OSError, ValueError, urllib.error.URLError) as e:
+            print("Google model audit unavailable:", type(e).__name__)
+
+
 if __name__ == "__main__":
     try:
-        {"build": build, "ready": ready, "probe": probe}[sys.argv[1]]()
+        {"build": build, "ready": ready, "probe": probe, "audit": audit}[sys.argv[1]]()
     except Exception as exc:
         # HTTP exceptions may include upstream request bodies. Print only the category.
         print("FreeLLMAPI bootstrap failed:", type(exc).__name__, file=sys.stderr)
