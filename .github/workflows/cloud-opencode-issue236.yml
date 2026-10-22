@@ -53,7 +53,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          model: google/gemini-2.5-flash
+          model: google/gemini-3.8-flash
           agent: build
           share: 'false'
           use_github_token: true
