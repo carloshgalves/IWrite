@@ -11,9 +11,10 @@ import os
 from pathlib import Path
 import sys
 from urllib import request, error
+from groq_fallback import MODELS as MODEL_ORDER, model_order
 
 
-MODELS = {"openai/gpt-oss-20b", "openai/gpt-oss-120b"}
+MODELS = set(MODEL_ORDER)
 MAX_DIFF = 12_000
 MAX_SPEC = 4_000
 MAX_FINDINGS = 5
@@ -73,6 +74,18 @@ def review(data: dict, api_key: str, model: str) -> dict:
     return result
 
 
+def review_with_fallback(data: dict, api_key: str, primary: str, fallback: bool) -> tuple[dict, str]:
+    """Never retry a model; only explicit provider HTTP 429 permits a different one."""
+    for model in model_order(primary, fallback):
+        try:
+            return review(data, api_key, model), model
+        except error.HTTPError as exc:
+            if exc.code != 429:
+                raise
+            print(f"Provider quota for {model}; checking one alternative", file=sys.stderr)
+    raise ValueError("BLOCKED_QUOTA: exhausted all allowed review models")
+
+
 def safe_text(value: str) -> str:
     """Prevent model-produced review markup from forging canonical finding markers."""
     return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", " ").replace("\n", " ")
@@ -86,12 +99,15 @@ def main() -> int:
         model = os.environ.get("REVIEW_MODEL", "openai/gpt-oss-20b")
         if not key or model not in MODELS:
             raise ValueError("Missing GROQ_API_KEY or disallowed model")
-        result = review(data, key, model)
+        fallback = os.environ.get("REVIEW_FALLBACK", "on-quota")
+        if fallback not in {"on-quota", "off"}:
+            raise ValueError("Unknown review fallback mode")
+        result, used_model = review_with_fallback(data, key, model, fallback == "on-quota")
         lines = [
             "<!-- ai-headless-review:v1 -->",
             "### AI headless review — UNVERIFIED candidates",
             "",
-            f"Commit: `{data['pr_head']}` | Model: `{model}`",
+            f"Commit: `{data['pr_head']}` | Model: `{used_model}`",
             "",
             "**Not a canonical code-review or release approval.** Suggestions below "
             "require independent validation against the code and full applicable spec. "
@@ -110,7 +126,7 @@ def main() -> int:
                 ""
             ])
         Path(os.environ["REVIEW_OUTPUT"]).write_text("\n".join(lines) + "\n", encoding="utf-8")
-        print(f"Produced {len(result['findings'])} UNVERIFIED review candidates for HEAD {data['pr_head']}")
+        print(f"Produced {len(result['findings'])} UNVERIFIED review candidates for HEAD {data['pr_head']} using {used_model}")
         return 0
     except (KeyError, ValueError, OSError, error.URLError, json.JSONDecodeError) as exc:
         print(f"NO-GO: headless review failed closed: {type(exc).__name__}: {str(exc)[:300]}", file=sys.stderr)
