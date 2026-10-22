@@ -71,7 +71,7 @@ test("denies an uninvited author in the browser and via direct API without creat
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByLabel("Confirme a senha").fill(password);
   await page.getByRole("button", { name: "Criar conta" }).click();
-  await expect(page.getByRole("alert")).toHaveText(/Inscrição indisponível/);
+  await expect(page.locator("form").getByRole("alert")).toHaveText(/Inscrição indisponível/);
   await expect(page).toHaveURL(/\/register/);
 
   await page.request.get("/api/auth/csrf");
