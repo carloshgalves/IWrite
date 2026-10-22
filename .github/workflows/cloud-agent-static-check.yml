@@ -1,0 +1,35 @@
+name: Cloud agent static checks
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/cloud-agent-*.sh'
+      - '.github/scripts/cloud-agent-*.py'
+      - '.github/tests/test_cloud_agent_*.py'
+      - '.github/workflows/cloud-opencode-issue236.yml'
+      - '.github/workflows/cloud-agent-static-check.yml'
+  push:
+    paths:
+      - '.github/scripts/cloud-agent-*.sh'
+      - '.github/scripts/cloud-agent-*.py'
+      - '.github/tests/test_cloud_agent_*.py'
+      - '.github/workflows/cloud-opencode-issue236.yml'
+      - '.github/workflows/cloud-agent-static-check.yml'
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check shell syntax
+        run: |
+          bash -n .github/scripts/cloud-agent-checkpoint-236.sh
+          bash -n .github/scripts/cloud-agent-run-bounded-236.sh
+          bash -n .github/scripts/cloud-agent-run-groq-236.sh
+      - name: Check Python syntax and security-focused bootstrap unit tests
+        run: |
+          python3 -m py_compile .github/scripts/cloud-agent-freellmapi-236.py
+          python3 -m unittest discover -s .github/tests -p 'test_cloud_agent_*.py' -v
