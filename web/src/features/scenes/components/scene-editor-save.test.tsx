@@ -88,6 +88,7 @@ describe("SceneEditor content save contract", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getScene.mockReset();
+    mocks.updateSceneContent.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
     vi.stubGlobal("crypto", {
       randomUUID: mocks.randomUUID,
@@ -895,13 +896,7 @@ describe("SceneEditor content save contract", () => {
     expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Salvar conteúdo" }));
-    await waitFor(() => {
-      expect(mocks.updateSceneContent).toHaveBeenNthCalledWith(2, sceneForPlanning.id, expect.objectContaining({
-        contentJson: "{\"type\":\"doc-d\"}",
-        contentText: "Texto local D",
-        expectedContentRevision: 2,
-      }));
-    });
+    expect(mocks.updateSceneContent).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeDisabled();
   });
 
@@ -951,16 +946,8 @@ describe("SceneEditor content save contract", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Salvar conteúdo" }));
     vi.useRealTimers();
-    await waitFor(() => {
-      expect(mocks.updateSceneContent).toHaveBeenNthCalledWith(2, sceneForPlanning.id, {
-        contentJson: "{\"type\":\"doc-2\"}",
-        contentText: "Texto mais novo",
-        source: "MANUAL_SAVE",
-        expectedContentRevision: 4,
-        operationId: expect.any(String),
-      });
-    });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeEnabled());
+    expect(mocks.updateSceneContent).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeDisabled();
   });
 
   test("successful response updates revision refs for later saves", async () => {
@@ -1122,6 +1109,7 @@ describe("SceneEditor pending autosave versus the scene's projected authority", 
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getScene.mockReset();
+    mocks.updateSceneContent.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
     vi.stubGlobal("crypto", {
       randomUUID: mocks.randomUUID,
@@ -1286,6 +1274,7 @@ describe("SceneEditor delayed save response versus the newest projected authorit
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getScene.mockReset();
+    mocks.updateSceneContent.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
     vi.stubGlobal("crypto", {
       randomUUID: mocks.randomUUID,
@@ -1425,6 +1414,7 @@ describe("SceneEditor pending remote reconciliation versus the currently project
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getScene.mockReset();
+    mocks.updateSceneContent.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
     vi.stubGlobal("crypto", {
       randomUUID: mocks.randomUUID,

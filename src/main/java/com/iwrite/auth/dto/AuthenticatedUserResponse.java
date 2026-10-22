@@ -3,10 +3,10 @@ package com.iwrite.auth.dto;
 /**
  * Session payload for {@code /api/auth/login} and {@code /api/auth/me}.
  *
- * <p>Carries no identifiers: the browser never learns a userId or tenantId, and therefore can
- * never send one back as a claim of identity.
+ * <p>Carries no raw userId or tenantId. draftScope is an opaque device-storage namespace,
+ * never accepted as identity, workspace selection or authorization by any endpoint.
  */
-public record AuthenticatedUserResponse(User user, ActiveWorkspace activeWorkspace) {
+public record AuthenticatedUserResponse(User user, ActiveWorkspace activeWorkspace, String draftScope) {
 
     public record User(String displayName, String email) {
     }

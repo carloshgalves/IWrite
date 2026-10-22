@@ -40,6 +40,7 @@ vi.mock("@/features/scenes/components/scene-content-editor", () => ({
   }) => (
     <div>
       <p data-testid="editor-content">{contentText}</p>
+      <button type="button" onClick={() => onContentChange(sourceSceneId, "{\"type\":\"doc-2\"}", "Texto mais novo")}>Alterar novamente</button>
       <button type="button" onClick={() => onContentChange(sourceSceneId, "{\"type\":\"doc\"}", "Novo texto")}>
         Alterar conteudo
       </button>
@@ -72,6 +73,8 @@ vi.mock("@/features/scenes/components/scene-version-history-panel", () => ({
 describe("SceneEditor restore orchestration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.randomUUID.mockReset();
+    mocks.updateSceneContent.mockReset();
     mocks.randomUUID
       .mockReturnValueOnce("save-operation")
       .mockReturnValueOnce("restore-operation")
@@ -97,6 +100,24 @@ describe("SceneEditor restore orchestration", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  test("save and restore preserves text typed while its save is in flight", async () => {
+    const saving = createDeferred<typeof sceneForPlanning>();
+    mocks.updateSceneContent.mockReturnValueOnce(saving.promise);
+    renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Alterar conteudo" }));
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Save and restore" }));
+    await waitFor(() => expect(mocks.updateSceneContent).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Alterar novamente" }));
+    await act(async () => {
+      saving.resolve({ ...sceneForPlanning, contentText: "Novo texto", contentRevision: 4 });
+      await saving.promise;
+    });
+    expect(mocks.restoreSceneVersion).not.toHaveBeenCalled();
+    expect(screen.getByTestId("editor-content")).toHaveTextContent("Texto mais novo");
   });
 
   test("discard and restore is allowed when only a queued autosave exists and cancels it", async () => {

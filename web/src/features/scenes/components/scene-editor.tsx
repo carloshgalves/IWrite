@@ -18,6 +18,11 @@ import { ScenePlanningPanel } from "@/features/scenes/components/scene-planning-
 import { SceneVersionHistoryPanel, type SceneVersionRestoreMode } from "@/features/scenes/components/scene-version-history-panel";
 import { applySceneMutationResponse, updateSceneProjection } from "@/features/scenes/cache/apply-scene-mutation-response";
 import type { Scene, SceneStatus, SceneVersionSource } from "@/features/scenes/types";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
+import { ApiError } from "@/lib/api/client";
+import { clearSceneDrafts, draftEpoch, listDrafts, removeDraft, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
+import { DraftRecoveryPanel } from "@/features/scenes/drafts/draft-recovery-panel";
 import { trackEvent } from "@/lib/analytics/analytics";
 import { queryKeys } from "@/lib/query/keys";
 import { useSceneScrollRestoration } from "@/features/workspace/scene-scroll";
@@ -91,6 +96,12 @@ export function SceneEditor({
   planningPanelOpenIntent = null,
 }: SceneEditorProps) {
   const queryClient = useQueryClient();
+  const draftScope = queryClient.getQueryData<AuthenticatedSession>(SESSION_QUERY_KEY)?.draftScope;
+  const activeDraftRef = useRef<LocalDraft | null>(null);
+  const recoveredSourceRef = useRef<LocalDraft | null>(null);
+  const draftEpochRef = useRef(draftEpoch());
+  const [recoverableDrafts, setRecoverableDrafts] = useState<LocalDraft[]>([]);
+  const [localStorageFailed, setLocalStorageFailed] = useState(false);
   const activeSceneIdRef = useRef<string | null>(sceneId);
   const loadedSceneIdRef = useRef<string | null>(null);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -280,6 +291,9 @@ export function SceneEditor({
 
     cancelQueuedAutosaves();
     if (pendingMatchesVisibleContent) {
+      if (activeDraftRef.current) removeDraft(activeDraftRef.current);
+      activeDraftRef.current = null;
+      setLocalStorageFailed(false);
       lastSavedContentJsonRef.current = pendingSnapshot.contentJson;
       lastSavedContentTextRef.current = pendingSnapshot.contentText;
       setLastSavedContentJson(pendingSnapshot.contentJson);
@@ -358,6 +372,26 @@ export function SceneEditor({
 
   useEffect(() => clearPendingAutosave, [clearPendingAutosave]);
 
+  useEffect(() => {
+    function warnBeforeUnload(event: BeforeUnloadEvent) {
+      if (activeDraftRef.current || recoverableDrafts.length) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    }
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [recoverableDrafts.length]);
+
+  useEffect(() => {
+    const denied = sceneQuery.error instanceof ApiError && [401, 403, 404].includes(sceneQuery.error.status);
+    if (draftScope && sceneId && (denied || (projectedScene?.id === sceneId && !projectedScene.canEditContent))) {
+      clearSceneDrafts(draftScope, bookId, sceneId);
+      activeDraftRef.current = null;
+      setRecoverableDrafts([]);
+    }
+  }, [draftScope, bookId, sceneId, projectedScene, sceneQuery.error]);
+
   /**
    * Losing the projected authority invalidates whatever was scheduled under it. A timer armed while
    * the user could still write would otherwise outlive the permission and dispatch the save anyway.
@@ -370,6 +404,11 @@ export function SceneEditor({
 
   useEffect(() => {
     cancelQueuedAutosaves();
+    activeDraftRef.current = null;
+    recoveredSourceRef.current = null;
+    draftEpochRef.current = draftEpoch();
+    setRecoverableDrafts([]);
+    setLocalStorageFailed(false);
     activeSceneIdRef.current = sceneId;
     loadedSceneIdRef.current = null;
     contentSavePromiseRef.current = null;
@@ -436,6 +475,9 @@ export function SceneEditor({
       return;
     }
 
+    if (draftScope && queriedScene.canEditContent && sceneQuery.isSuccess) {
+      setRecoverableDrafts(listDrafts(draftScope, bookId, queriedScene.id));
+    }
     clearPendingRemoteContent();
     setContentJson(incomingSnapshot.contentJson);
     setContentText(incomingSnapshot.contentText);
@@ -448,7 +490,75 @@ export function SceneEditor({
     acceptContentRevision(incomingSnapshot.contentRevision);
     loadedSceneIdRef.current = queriedScene.id;
     setLoadedSceneId(queriedScene.id);
-  }, [acceptContentRevision, cancelQueuedAutosaves, clearPendingRemoteContent, reconcilePendingRemoteContent, sceneId, sceneQuery.data]);
+  }, [acceptContentRevision, cancelQueuedAutosaves, clearPendingRemoteContent, reconcilePendingRemoteContent, sceneId, sceneQuery.data, sceneQuery.isSuccess, draftScope, bookId]);
+
+  function persistLocalDraft(json: string, text: string, pending = activeDraftRef.current?.pending ?? null) {
+    if (!draftScope) {
+      setLocalStorageFailed(true);
+      return;
+    }
+    if (!sceneId || !hasCurrentContentAuthority(sceneId) || draftEpochRef.current !== draftEpoch()) return;
+    if (!pending && json === lastSavedContentJsonRef.current && text === lastSavedContentTextRef.current) {
+      if (activeDraftRef.current) removeDraft(activeDraftRef.current);
+      activeDraftRef.current = null;
+      setLocalStorageFailed(false);
+      return;
+    }
+    const draft: LocalDraft = {
+      // Every stored snapshot gets a new key. A recovering tab may remove an acknowledged old
+      // snapshot without racing a new edit that its original tab is currently persisting.
+      id: crypto.randomUUID(), scope: draftScope, bookId, sceneId,
+      baseRevision: contentRevisionRef.current, contentJson: json, contentText: text,
+      updatedAt: Date.now(), pending,
+    };
+    const previous = activeDraftRef.current;
+    const stored = writeDraft(draft, previous);
+    activeDraftRef.current = draft;
+    setLocalStorageFailed(!stored);
+  }
+
+  function recoverDraft(draft: LocalDraft) {
+    if (!canEditContent || draftEpochRef.current !== draftEpoch()) return;
+    cancelQueuedAutosaves();
+    recoveredSourceRef.current = draft;
+    const recovered = { ...draft, id: crypto.randomUUID() };
+    activeDraftRef.current = recovered;
+    setLocalStorageFailed(!writeDraft(recovered));
+    setRecoverableDrafts(previous => previous.filter(item => item.id !== draft.id));
+    currentContentJsonRef.current = draft.contentJson;
+    currentContentTextRef.current = draft.contentText;
+    setContentJson(draft.contentJson);
+    setContentText(draft.contentText);
+    // Preserve the revision from which this draft originated, even across reload.
+    contentRevisionRef.current = draft.baseRevision;
+    setAcceptedContentRevision(draft.baseRevision);
+    if (sceneQuery.data && sceneQuery.data.contentRevision > draft.baseRevision) {
+      pendingRemoteContentRef.current = {
+        sceneId: sceneQuery.data.id, contentJson: sceneQuery.data.contentJson ?? "",
+        contentText: sceneQuery.data.contentText ?? "", contentRevision: sceneQuery.data.contentRevision,
+        wordCount: sceneQuery.data.wordCount, updatedAt: sceneQuery.data.updatedAt, sourceScene: sceneQuery.data,
+      };
+      setPendingRemoteContentRevision(sceneQuery.data.contentRevision);
+    }
+    setEditorContentVersion(version => version + 1);
+    resetContentMutation();
+  }
+
+  async function handleRebaseDraft() {
+    const targetSceneId = activeSceneIdRef.current;
+    cancelQueuedAutosaves();
+    // Revalidate access and revision at the explicit conflict resolution action too.
+    const result = await sceneQuery.refetch();
+    if (!result.isSuccess || result.data.id !== targetSceneId || activeSceneIdRef.current !== targetSceneId || !result.data.canEditContent || draftEpochRef.current !== draftEpoch()) return;
+    acceptContentRevision(result.data.contentRevision);
+    lastSavedContentJsonRef.current = result.data.contentJson ?? "";
+    lastSavedContentTextRef.current = result.data.contentText ?? "";
+    setLastSavedContentJson(lastSavedContentJsonRef.current);
+    setLastSavedContentText(lastSavedContentTextRef.current);
+    clearPendingRemoteContent();
+    persistLocalDraft(currentContentJsonRef.current, currentContentTextRef.current, null);
+    resetContentMutation();
+  }
 
   function handleMetadataSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -469,19 +579,24 @@ export function SceneEditor({
       return null;
     }
 
-    const savePromise = contentMutation.mutateAsync({
-        targetSceneId,
-        contentJson: nextContentJson,
-        contentText: nextContentText,
-        source,
-        expectedContentRevision: contentRevisionRef.current,
-        operationId: crypto.randomUUID(),
-      });
+    if (draftEpochRef.current !== draftEpoch() || recoverableDrafts.length) return null;
+    const pending = activeDraftRef.current?.pending;
+    if (hasPendingNewerRemoteContent(targetSceneId) && !pending) return null;
+    const request = pending ?? {
+      contentJson: nextContentJson, contentText: nextContentText, source,
+      expectedContentRevision: contentRevisionRef.current, operationId: crypto.randomUUID(),
+    };
+    persistLocalDraft(currentContentJsonRef.current, currentContentTextRef.current, request);
+    const requestEpoch = draftEpochRef.current;
+    const savePromise = contentMutation.mutateAsync({ targetSceneId, ...request,
+      contentJson: request.contentJson ?? "", contentText: request.contentText ?? "", source: request.source ?? source,
+    });
     contentSavePromiseRef.current = savePromise;
 
     try {
       const savedScene = await savePromise;
-      trackEvent({ name: "scene_saved", data: { source: source === "AUTO_SAVE" ? "AUTO_SAVE" : "MANUAL_SAVE" } });
+      if (requestEpoch !== draftEpoch()) return null;
+      trackEvent({ name: "scene_saved", data: { source: request.source === "AUTO_SAVE" ? "AUTO_SAVE" : "MANUAL_SAVE" } });
       applyMutationResponse(savedScene);
       void queryClient.invalidateQueries({ queryKey: queryKeys.outline(bookId) });
 
@@ -495,7 +610,7 @@ export function SceneEditor({
         return savedScene;
       }
       const currentContentMatchesSavedRequest =
-        currentContentJsonRef.current === nextContentJson && currentContentTextRef.current === nextContentText;
+        currentContentJsonRef.current === request.contentJson && currentContentTextRef.current === request.contentText;
 
       if (currentContentMatchesSavedRequest) {
         currentContentJsonRef.current = savedContentJson;
@@ -508,10 +623,37 @@ export function SceneEditor({
       lastSavedContentTextRef.current = savedContentText;
       setLastSavedContentJson(savedContentJson);
       setLastSavedContentText(savedContentText);
+      const recoveredSource = recoveredSourceRef.current;
+      if (recoveredSource && draftScope) {
+        // A recovered copy can belong to a still-open tab. Delete it only if its current stored
+        // text is exactly what the server just confirmed, never merely because we recovered it.
+        const sourceNow = listDrafts(draftScope, bookId, targetSceneId).find(draft => draft.id === recoveredSource.id);
+        if (sourceNow?.contentJson === savedContentJson && sourceNow.contentText === savedContentText) {
+          removeDraft(sourceNow);
+          recoveredSourceRef.current = null;
+        }
+      }
+      if (currentContentMatchesSavedRequest) {
+        if (activeDraftRef.current) removeDraft(activeDraftRef.current);
+        activeDraftRef.current = null;
+        setLocalStorageFailed(false);
+      } else {
+        persistLocalDraft(currentContentJsonRef.current, currentContentTextRef.current, null);
+      }
       return savedScene;
-    } catch {
+    } catch (error) {
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status) && draftScope) {
+        clearSceneDrafts(draftScope, bookId, targetSceneId);
+        if (activeSceneIdRef.current === targetSceneId) {
+          activeDraftRef.current = null;
+          setRecoverableDrafts([]);
+          void sceneQuery.refetch();
+        }
+      } else if (error instanceof ApiError && error.status === 409) {
+        // Refetch compares revisions; it never replaces the dirty local text.
+        void sceneQuery.refetch();
+      }
       return null;
-      // A mutation mantém o estado de erro para a UI; o conteúdo local fica preservado.
     } finally {
       if (contentSavePromiseRef.current === savePromise) {
         contentSavePromiseRef.current = null;
@@ -525,6 +667,7 @@ export function SceneEditor({
     // a save is still pending, even before React disables the visible buttons. Never start
     // concurrent manual saves against the same content revision.
     if (
+      recoverableDrafts.length > 0 ||
       !canEditContent ||
       !hasCurrentContentAuthority(targetSceneId) ||
       contentMutation.isPending ||
@@ -540,6 +683,7 @@ export function SceneEditor({
 
   function scheduleAutosave(targetSceneId: string, nextContentJson: string, nextContentText: string) {
     if (
+      recoverableDrafts.length > 0 ||
       !canEditContent ||
       !targetSceneId ||
       targetSceneId !== activeSceneIdRef.current ||
@@ -580,7 +724,7 @@ export function SceneEditor({
         return;
       }
 
-      if (contentSavePendingRef.current) {
+      if (contentSavePendingRef.current || contentSavePromiseRef.current !== null) {
         scheduleAutosave(targetSceneId, nextContentJson, nextContentText);
         return;
       }
@@ -630,7 +774,9 @@ export function SceneEditor({
           currentContentTextRef.current,
           "MANUAL_SAVE"
         );
-        if (!savedScene || activeSceneIdRef.current !== targetSceneId) {
+        if (!savedScene || activeSceneIdRef.current !== targetSceneId ||
+            currentContentJsonRef.current !== (savedScene.contentJson ?? "") ||
+            currentContentTextRef.current !== (savedScene.contentText ?? "")) {
           setRestoreError("Nao foi possivel salvar as alteracoes locais antes de restaurar.");
           return;
         }
@@ -661,6 +807,9 @@ export function SceneEditor({
     if (!acceptContentRevision(restoredScene.contentRevision)) {
       return;
     }
+    if (activeDraftRef.current) removeDraft(activeDraftRef.current);
+    activeDraftRef.current = null;
+    setLocalStorageFailed(false);
     clearPendingRemoteContent();
     currentContentJsonRef.current = restoredContentJson;
     currentContentTextRef.current = restoredContentText;
@@ -735,7 +884,7 @@ export function SceneEditor({
           ? "error"
           : pendingRemoteContentRevision !== null
             ? "outdated"
-            : hasUnsavedContent
+            : hasUnsavedContent || recoverableDrafts.length > 0
               ? "dirty"
               : hasAcceptedSavedContent
                 ? "saved"
@@ -858,26 +1007,39 @@ export function SceneEditor({
         </div>
 
         <div className="min-w-0 bg-white">
+          {canEditContent ? <DraftRecoveryPanel
+            drafts={recoverableDrafts}
+            localText={contentText}
+            remoteText={pendingRemoteContentRef.current?.contentText ?? scene.contentText ?? ""}
+            conflict={pendingRemoteContentRevision !== null}
+            dirty={hasUnsavedContent || recoverableDrafts.length > 0}
+            storageFailed={localStorageFailed}
+            onRecover={recoverDraft}
+            onDiscard={(draft) => { removeDraft(draft); setRecoverableDrafts(items => items.filter(item => item.id !== draft.id)); }}
+            onUseLocal={() => void handleRebaseDraft()}
+          /> : null}
           <SceneContentEditor
             contentKey={`${scene.id}:${editorContentVersion}`}
             sourceSceneId={scene.id}
             contentJson={contentJson}
             contentText={contentText}
-            readOnly={!canEditContent}
+            readOnly={!canEditContent || recoverableDrafts.length > 0}
             wordCount={scene.wordCount}
-            isSuccess={contentMutation.isSuccess}
+            isSuccess={contentMutation.isSuccess && !hasUnsavedContent && recoverableDrafts.length === 0}
             isError={contentMutation.isError}
             saveStatus={contentSaveStatus}
             isFocusMode={isFocusMode}
             onSaveContent={() => handleSaveContent(scene.id)}
             onContentChange={(sourceSceneId, nextContentJson, nextContentText) => {
-              if (sourceSceneId !== activeSceneIdRef.current) {
+              if (sourceSceneId !== activeSceneIdRef.current || !hasCurrentContentAuthority(sourceSceneId) || recoverableDrafts.length) {
                 return;
               }
 
               if (!contentMutation.isPending) {
                 contentMutation.reset();
               }
+              // Synchronous persistence precedes React state and the debounce, including while saving.
+              persistLocalDraft(nextContentJson, nextContentText);
               currentContentJsonRef.current = nextContentJson;
               currentContentTextRef.current = nextContentText;
               setContentJson(nextContentJson);

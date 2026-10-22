@@ -15,6 +15,10 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -83,8 +87,19 @@ public class AuthSessionService implements UserDetailsService {
                         new AuthenticatedUserResponse.ActiveWorkspace(
                                 membership.getTenant().getName(),
                                 membership.getRole().name()
-                        )
+                        ),
+                        draftScope(principal.userId(), principal.tenantId())
                 ));
+    }
+
+    // Random UUID inputs make the namespace opaque; the client cannot select an identity with it.
+    private static String draftScope(UUID userId, UUID tenantId) {
+        try {
+            byte[] input = ("iwrite-draft-v1:" + userId + ":" + tenantId).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 unavailable", impossible);
+        }
     }
 
     /**

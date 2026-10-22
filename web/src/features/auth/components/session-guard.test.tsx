@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { SessionGuard } from "@/features/auth/components/session-guard";
 import { renderWithClient } from "@/test/test-utils";
+import { adoptDraftScope, listDrafts, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
 import { ApiError } from "@/lib/api/client";
 
 /** Stands in for any authenticated screen whose data call is the one that finds the session gone. */
@@ -26,6 +27,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const session = {
+  draftScope: "synthetic-account-workspace-a",
   user: { displayName: "Autor A", email: "autor-a@iwrite.local" },
   activeWorkspace: { name: "Espaço do Autor A", role: "OWNER" },
 };
@@ -33,8 +35,41 @@ const session = {
 describe("SessionGuard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     navigation.pathname = "/library";
     authApi.logout.mockResolvedValue(undefined);
+  });
+
+  const localDraft: LocalDraft = {
+    id: "synthetic-draft", scope: session.draftScope, bookId: "book", sceneId: "scene",
+    contentJson: "{}", contentText: "Synthetic private text", baseRevision: 1, pending: null, updatedAt: Date.now(),
+  };
+  function seedDraft() { adoptDraftScope(session.draftScope); writeDraft(localDraft); }
+  function drafts() { return listDrafts(session.draftScope, "book", "scene"); }
+
+  test("session restoration preserves drafts in the confirmed account and workspace", async () => {
+    seedDraft(); authApi.fetchSession.mockResolvedValue(session);
+    renderWithClient(<SessionGuard><p>Restored session</p></SessionGuard>);
+    await screen.findByText("Restored session");
+    expect(drafts()).toEqual([localDraft]);
+  });
+
+  test("another backend draft scope cleans residues even when display names are identical", async () => {
+    seedDraft(); authApi.fetchSession.mockResolvedValue({ ...session, draftScope: "synthetic-workspace-b" });
+    renderWithClient(<SessionGuard><p>New workspace</p></SessionGuard>);
+    await screen.findByText("New workspace");
+    expect(drafts()).toEqual([]);
+  });
+
+  test("a transient session failure retains recovery but an accepted revoked session clears it", async () => {
+    seedDraft(); authApi.fetchSession.mockRejectedValueOnce(new ApiError("Synthetic outage", 500));
+    authApi.fetchSession.mockResolvedValue(null);
+    renderWithClient(<SessionGuard><p>Protected</p></SessionGuard>);
+    const retry = await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(drafts()).toEqual([localDraft]);
+    fireEvent.click(retry);
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalled());
+    expect(drafts()).toEqual([]);
   });
 
   test("restaura a sessão e mostra usuário e workspace resolvidos pelo backend", async () => {

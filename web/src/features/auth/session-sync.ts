@@ -68,16 +68,9 @@ async function refetchSession(client: QueryClient) {
 }
 
 /**
- * The one reaction every trigger below performs — a remote tab's opaque announcement and this tab
- * regaining focus alike. `AuthenticatedSession` deliberately carries no stable tenant identity (no
- * userId, no tenantId — the browser is never told either), so email + workspace name was the only
- * thing ever available to compare on focus, and workspace names are not unique: the same person
- * moved to a different tenant that happens to share a display name with the old one would compare
- * equal, leaving the old tenant's cache intact while every new request already runs under the new
- * one. There is no field or combination of fields in this payload that makes "did the identity
- * change" a safe question to answer client-side, so this purges unconditionally on every call
- * instead of trying to answer it — the same eager reaction a remote announcement already required,
- * since it too cannot tell what changed from the trigger alone.
+ * Both remote announcements and focus revalidate the session and purge domain caches
+ * unconditionally. The opaque draft namespace is reserved for local recovery; it never relaxes
+ * cache or authorization checks. Email and workspace display names remain unsuitable identities.
  */
 async function reconcile(queryClient: QueryClient): Promise<void> {
   await queryClient.cancelQueries();

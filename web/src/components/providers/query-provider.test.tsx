@@ -33,7 +33,7 @@ vi.mock("@/features/auth/session-sync", async (importOriginal) => {
 
 /** Stands in for the library screen: one query, keyed exactly like the real one, scoped server-side. */
 function Library() {
-  const { data } = useQuery({ queryKey: ["books"], queryFn: () => booksApi.fetchBooks() });
+  const { data } = useQuery<string[]>({ queryKey: ["books"], queryFn: () => booksApi.fetchBooks() });
   return <ul>{(data ?? []).map((title) => <li key={title}>{title}</li>)}</ul>;
 }
 

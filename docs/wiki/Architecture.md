@@ -129,6 +129,8 @@ Aceite transacional e UX ponta a ponta permanecem na #147.
 
 A cena possui conteúdo estruturado TipTap e texto normalizado para contagem de palavras.
 
+A recuperação mínima de rascunhos (#278) conserva texto pendente no dispositivo por conta/workspace e cena, usa `draftScope` opaco fornecido pelo backend e revalida sessão/acesso antes de oferecer recuperação. Repetições preservam a requisição idempotente; conflitos exigem comparação e escolha explícita. Limites, limpeza e alternativa de exportação estão em [Recuperação local](../draft-recovery.md).
+
 Mecanismos principais:
 
 - `contentRevision` para optimistic concurrency;

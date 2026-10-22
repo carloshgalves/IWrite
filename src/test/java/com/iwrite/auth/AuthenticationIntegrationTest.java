@@ -102,6 +102,31 @@ class AuthenticationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void draftNamespaceSurvivesLoginButSeparatesUsersAndWorkspacesWithIdenticalNames() throws Exception {
+        MvcResult firstLogin = draftLogin(email, PASSWORD).andExpect(status().isOk()).andReturn();
+        String scope = objectMapper.readTree(firstLogin.getResponse().getContentAsString()).path("draftScope").asText();
+        assertThat(scope).matches("[a-f0-9]{64}").doesNotContain(userId.toString(), tenantId.toString(), email);
+        mockMvc.perform(get("/api/auth/me").session(sessionOf(firstLogin)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.draftScope").value(scope));
+        MvcResult repeat = draftLogin(email, PASSWORD).andExpect(status().isOk()).andReturn();
+        assertThat(objectMapper.readTree(repeat.getResponse().getContentAsString()).path("draftScope").asText()).isEqualTo(scope);
+
+        UUID otherTenant = createTenant("Espaço do Autor A").getId();
+        membershipRepository.deleteAll(membershipRepository.findByUser_Id(userId));
+        entityManager.flush();
+        addMembership(userId, otherTenant);
+        MvcResult moved = draftLogin(email, PASSWORD).andExpect(status().isOk()).andReturn();
+        String movedScope = objectMapper.readTree(moved.getResponse().getContentAsString()).path("draftScope").asText();
+        assertThat(movedScope).isNotEqualTo(scope);
+
+        String otherEmail = "draft-other-" + UUID.randomUUID() + "@iwrite.local";
+        addMembership(createUser(otherEmail, "Autor A", PASSWORD), otherTenant);
+        MvcResult otherLogin = draftLogin(otherEmail, PASSWORD).andExpect(status().isOk()).andReturn();
+        assertThat(objectMapper.readTree(otherLogin.getResponse().getContentAsString()).path("draftScope").asText())
+                .isNotEqualTo(scope).isNotEqualTo(movedScope);
+    }
+
+    @Test
     void unknownEmailAndWrongPasswordAreIndistinguishable() throws Exception {
         String unknownEmail = messagesOf(login("nao-existe@iwrite.local", PASSWORD)
                 .andExpect(status().isUnauthorized())
@@ -314,6 +339,15 @@ class AuthenticationIntegrationTest extends PostgresIntegrationTest {
         assertThat(storedHash).doesNotContain(PASSWORD);
         assertThat(storedHash).startsWith("{bcrypt}$2");
         assertThat(passwordEncoder.matches(PASSWORD, storedHash)).isTrue();
+    }
+
+    private org.springframework.test.web.servlet.ResultActions draftLogin(String loginEmail, String password)
+            throws Exception {
+        // Namespace assertions must not consume other tests' origin rate-limit budget.
+        return mockMvc.perform(withCsrf(post("/api/auth/login"))
+                .with(request -> { request.setRemoteAddr("203.0.113.78"); return request; })
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(credentialsJson(loginEmail, password)));
     }
 
     private org.springframework.test.web.servlet.ResultActions login(String loginEmail, String password)

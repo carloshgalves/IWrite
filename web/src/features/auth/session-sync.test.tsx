@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { SessionGuard } from "@/features/auth/components/session-guard";
+import { adoptDraftScope, listDrafts, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
 import { announceSessionChanged } from "@/features/auth/session-sync";
 
 const SYNC_KEY = "iwrite-session-sync";
@@ -58,17 +59,19 @@ vi.mock("next/navigation", () => ({
 }));
 
 const sessionA = {
+  draftScope: "synthetic-scope-a",
   user: { displayName: "Autor A", email: "autor-a@iwrite.local" },
   activeWorkspace: { name: "Espaço do Autor A", role: "OWNER" },
 };
 const sessionB = {
+  draftScope: "synthetic-scope-b",
   user: { displayName: "Autor B", email: "autor-b@iwrite.local" },
   activeWorkspace: { name: "Espaço do Autor B", role: "OWNER" },
 };
 
 /** Stands in for the library screen: one query, keyed exactly like the real one, scoped server-side. */
 function Library() {
-  const { data } = useQuery({ queryKey: ["books"], queryFn: () => booksApi.fetchBooks() });
+  const { data } = useQuery<string[]>({ queryKey: ["books"], queryFn: () => booksApi.fetchBooks() });
   return <ul>{(data ?? []).map((title) => <li key={title}>{title}</li>)}</ul>;
 }
 
@@ -162,16 +165,26 @@ describe("sincronização de sessão entre abas", () => {
     );
     booksApi.fetchBooks.mockResolvedValue(["Livro do Autor B"]);
 
+    // B has already accepted login in its own tab and written a new draft before A receives
+    // the opaque announcement. A must revalidate without deleting B's newly created copy.
+    adoptDraftScope(sessionB.draftScope);
+    const bDraft: LocalDraft = {
+      id: "new-b-draft", scope: sessionB.draftScope, bookId: "b-book", sceneId: "b-scene",
+      contentJson: "{}", contentText: "Synthetic B draft", baseRevision: 1, pending: null, updatedAt: Date.now(),
+    };
+    writeDraft(bDraft);
     act(() => simulateOtherTabAnnouncement());
 
     // Mid-flight: the broadcast is opaque, so the cache is purged before /api/auth/me even answers.
     await screen.findByText("Verificando sessão…");
     expect(getClient().getQueryData(["books"])).toBeUndefined();
+    expect(listDrafts(sessionB.draftScope, "b-book", "b-scene")).toEqual([bDraft]);
     expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
 
     resolveFetchSession(sessionB);
 
     await screen.findByText("Livro do Autor B");
+    expect(listDrafts(sessionB.draftScope, "b-book", "b-scene")).toEqual([bDraft]);
     expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
     expect(navigation.replace).not.toHaveBeenCalledWith(expect.stringContaining("/login"));
   });
