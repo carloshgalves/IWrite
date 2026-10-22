@@ -8,7 +8,6 @@ Nothing is committed or published here; a separate trusted job does that.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 from pathlib import Path
 import re
@@ -20,10 +19,11 @@ import time
 # Exactly these currently supported Groq model IDs; no user-supplied shell text.
 MODELS = ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b")
 QUOTA = re.compile(
-    r'(?i)(?:\b(?:status|status code|http|http status|code)\s*[:=]?\s*429\b'
+    r'(?i)(?:\b(?:status|statuscode|status code|http|http status|code)\s*[:=]?\s*429\b'
     r'|\b429\s+(?:too many requests|rate limit)\b'
     r'|["\x27]status["\x27]\s*:\s*429\b'
-    r'|\brate[ -]?limit\s+(?:exceeded|reached)\b'
+    r'|\brate[_ -]?limit(?:[_ -]?(?:exceeded|reached|error))\b'
+    r'|\b(?:too many requests|ratelimiterror)\b'
     r'|\b(?:token|request|daily|organization|org)\s+quota\s+(?:exceeded|reached)\b'
     r'|\b(?:tokens per minute|requests per day|tokens per day)\s+(?:exceeded|reached)\b)'
 )
@@ -66,7 +66,11 @@ def run_once(binary: str, model: str, prompt: str, log_path: Path,
                 result = proc.wait()
     elapsed = int(time.monotonic() - start)
     # Only the runner reads these logs. They are not uploaded as artifacts.
-    body = log_path.read_text(encoding="utf-8", errors="replace")
+    # Read only the tail: provider/agent output is untrusted and may be enormous.
+    with log_path.open("rb") as stream:
+        stream.seek(0, 2)
+        stream.seek(max(0, stream.tell() - 180_000))
+        body = stream.read().decode("utf-8", errors="replace")
     return classification(body, result, timed_out), result, elapsed
 
 
@@ -85,7 +89,6 @@ def execute(args: argparse.Namespace) -> int:
         raise ValueError("Not a Git worktree")
     args.log_dir.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + args.budget_seconds
-    history = []
     for i, model in enumerate(model_order(args.model, args.enable_fallback), 1):
         left = int(deadline - time.monotonic())
         if left < 1:
@@ -104,7 +107,6 @@ def execute(args: argparse.Namespace) -> int:
             args.opencode, model, effective_prompt,
             args.log_dir / f"groq-attempt-{i}.log", allotted, worktree,
         )
-        history.append({"model": model, "status": status, "elapsed_s": elapsed})
         print(f"Groq attempt {i}/{len(model_order(args.model, args.enable_fallback))}: "
               f"{model} -> {status}; {elapsed}s", flush=True)
         if status == "success":
