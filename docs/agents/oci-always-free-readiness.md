@@ -67,8 +67,13 @@ as etiquetas reais criadas pelo GitHub, inclusive case.
 
 ## Pré-provisionamento (fazer antes do cartão)
 
-1. Groq: criar projeto de inferência isolado do IWrite e sua chave; manter os
-   limites efetivos observáveis, sem presumir que projetos multiplicam TPM/RPM.
+1. Groq: **reutilizar o GitHub Actions Secret GROQ_API_KEY já configurado**,
+   sem criar uma chave adicional. A implementação e revisão headless suportam
+   fallback bounded entre GPT-OSS 20B, GPT-OSS 120B e Qwen 3.8 27B, apenas
+   diante de limite 429/quota explícita. Cada modelo tem no máximo uma tentativa
+   dentro do limite de tempo; cotas organizacionais podem bloquear todos eles.
+   Verificar quais modelos estão realmente habilitados antes do primeiro piloto
+   na Oracle. Não usar upgrade de plano ou retries infinitos.
 2. GitHub: guardar `GROQ_API_KEY` **apenas** em Settings > Secrets and
    variables > Actions do IWrite; nunca enviar chave no chat, em Issue, PR,
    logs, arquivos ou screenshot.
