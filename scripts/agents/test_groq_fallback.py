@@ -24,8 +24,10 @@ class FallbackTests(unittest.TestCase):
             model_order("not/trusted", True)
 
     def test_429_must_be_real_failure_and_not_a_transient_success(self):
-        for log in ("HTTP 429 Too Many Requests", "status: 429", "Rate limit exceeded",
-                    '{"error": {"status": 429}}', "Tokens per minute exceeded"):
+        for log in ("HTTP 429 Too Many Requests", "status: 429", "statusCode: 429",
+                    "Rate limit exceeded", "rate_limit_exceeded", "RateLimitError",
+                    "Too many requests", '{"error": {"status": 429}}',
+                    "Tokens per minute exceeded"):
             self.assertEqual(classification(log, 1, False), "rate_limited", log)
         self.assertEqual(classification("HTTP 429 Too Many Requests", 0, False), "success")
         for log in ("auth failed 401", "failed compilation", "429 test cases passed"):
