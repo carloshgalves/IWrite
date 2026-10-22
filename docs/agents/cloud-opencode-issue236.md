@@ -6,13 +6,13 @@ GitHub Actions. A branch resultante e a Pull Request ficam no GitHub.
 
 ## Estado de ativação
 
-O workflow `.github/workflows/cloud-opencode-issue236.yml` está isolado numa PR de
-infraestrutura e **não executa enquanto não for integrado ao branch padrão**.
-A configuração do segredo e a execução piloto são passos manuais do proprietário.
+O workflow `.github/workflows/cloud-opencode-issue236.yml` é iniciado somente após
+estar no branch padrão e receber um comentário autorizado. A configuração do segredo
+e a execução piloto são passos manuais do proprietário.
 
 ## Pré-requisitos
 
-1. Revise e integre a PR que contém este workflow.
+1. Confirme que a PR que introduziu este workflow foi integrada à `master`.
 2. Vá a **Settings → Secrets and variables → Actions** e crie o segredo
    `GOOGLE_GENERATIVE_AI_API_KEY` com a chave pessoal do **Google AI Studio**.
    Não use a chave unificada do FreeLLMAPI. Não copie chaves em Issues ou PRs.
@@ -41,9 +41,13 @@ Se funcionar, a PR deverá surgir em **Pull requests**; revise o diff e os teste
 
 ## Limites e segurança
 
-- Apenas comentários iniciados por `/opencode`, feitos pelo proprietário
+- Apenas comentários iniciados por `/opencode ` (com espaço), feitos pelo proprietário
   `carloshgalves` na Issue #236, acionam esse piloto.
 - O token do GitHub recebe permissões de escrita apenas no job que precisa criar branch/PR.
+- Os dois workflows externos estão fixados por SHA. O action do OpenCode ainda instala
+  binários na execução e utiliza dependências próprias: o pin não elimina todo o risco
+  da cadeia de suprimentos.
+- O compartilhamento público da sessão foi desabilitado explicitamente.
 - O modelo configurado é `google/gemini-2.5-flash`, com chave privada em GitHub Secrets.
   O código consultado pelo agente é enviado ao provedor de IA: não forneça dados reais
   de clientes, manuscritos privados ou segredos.
