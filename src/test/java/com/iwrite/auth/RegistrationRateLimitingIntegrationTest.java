@@ -38,6 +38,7 @@ class RegistrationRateLimitingIntegrationTest {
     @DynamicPropertySource
     static void testDatasourceProperties(DynamicPropertyRegistry registry) {
         TestDatabaseInitializer.prepareDatabase();
+        registry.add("iwrite.auth.beta-admission.required", () -> "false");
         registry.add("spring.datasource.url", TestDatabaseInitializer::testDbUrl);
         registry.add("spring.datasource.username", TestDatabaseInitializer::username);
         registry.add("spring.datasource.password", TestDatabaseInitializer::password);

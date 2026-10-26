@@ -20,7 +20,7 @@ O `master` já possui:
 - ownership explícito e colaboração base por livro;
 - modelo seguro de convites com token de uso público não persistido em claro;
 - autenticação real por email/senha e sessão de servidor;
-- cadastro público com workspace pessoal;
+- cadastro restrito por allowlist ou convite pessoal, com workspace próprio;
 - fundação de personas declarativas de usuário;
 - auditoria de domínio e auditoria de execuções LLM;
 - análise opcional de cenas com OpenAI ou Anthropic via Spring AI;
@@ -39,7 +39,7 @@ O `master` já possui:
 
 O código de escrita e navegação passou CI de frontend/backend e **14/14 testes Playwright** na versão entregue ao `master@646449b`, com infraestrutura efêmera de teste. Isso **não significa que exista uma hospedagem pública, que dados externos tenham backup/restore testado ou que o beta esteja liberado**.
 
-- O acesso por `POST /api/auth/register` ainda é **público**, não está limitado a 10 autores por servidor; issue [#275](https://github.com/carloshgalves/IWrite/issues/275).
+- `POST /api/auth/register` fecha por padrão e exige allowlist ou convite pessoal no backend, com no máximo dez participantes no piloto. Antes de abrir inscrições, siga o [runbook de admissão](docs/private-beta-admission.md), incluindo o inventário privado das contas legadas. Login de contas existentes permanece disponível (#275).
 - O `docker-compose.yml` é de **desenvolvimento local**: usa senha PostgreSQL de exemplo, publica DB/API no host e configura origem `localhost`. **Não expor diretamente à internet.**
 - A experiência de escrita em caso de desconexão ainda necessita recuperação local/resiliência (#111); backup restaurável em produção (#85), separação de ambientes (#91), release/rollback (#92), monitoramento (#93), privacidade (#114) e revisão de CVEs (#254) seguem pendentes.
 - O beta privado de **10 autores com livros próprios**, sem colaboração editorial completa, está planejado no [release gate #274](https://github.com/carloshgalves/IWrite/issues/274), com [QA humano pós-build #276](https://github.com/carloshgalves/IWrite/issues/276). Não confundir com o beta público #119.
@@ -122,7 +122,7 @@ O projeto permanece um **monólito modular**. Não há motivo atual para dividir
 - Spring Security;
 - sessão de servidor e CSRF;
 - login, logout e restauração de sessão;
-- cadastro público;
+- cadastro autorizado e negado no beta privado;
 - workspace pessoal;
 - ownership do livro;
 - colaboradores;

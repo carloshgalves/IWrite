@@ -24,6 +24,7 @@ export type RegisterInput = {
   passwordConfirmation: string;
   primaryPersona: string;
   timeZone: string;
+  invitationToken?: string;
 };
 
 export function register(input: RegisterInput) {

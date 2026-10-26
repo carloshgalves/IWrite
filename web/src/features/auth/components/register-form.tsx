@@ -11,6 +11,7 @@ export const BACKEND_UNAVAILABLE_MESSAGE = "Não conseguimos acessar o IWrite ag
 // Matches AuthMessages/RegistrationMessages on the backend — a frontend constant instead of the
 // response body itself, so this stays independent of whatever the backend happens to send.
 export const RATE_LIMITED_MESSAGE = "Muitas tentativas de cadastro. Aguarde um momento e tente novamente.";
+export const ADMISSION_DENIED_MESSAGE = "Inscrição indisponível. Verifique seu convite ou entre em contato com o suporte do beta.";
 
 const PERSONAS: { value: string; label: string }[] = [
   { value: "WRITER", label: "Escritor(a)" },
@@ -40,6 +41,7 @@ export function RegisterForm() {
   const registerMutation = useRegister();
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
+  const [invitationToken, setInvitationToken] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [primaryPersona, setPrimaryPersona] = useState("WRITER");
@@ -71,6 +73,7 @@ export function RegisterForm() {
       passwordConfirmation,
       primaryPersona,
       timeZone,
+      ...(invitationToken ? { invitationToken } : {}),
     });
   }
 
@@ -78,6 +81,7 @@ export function RegisterForm() {
 
   return (
     <form className="grid gap-4" onSubmit={handleSubmit} noValidate>
+      <p className="text-sm text-zinc-600">Beta privado para até dez autores. Use o email autorizado ou seu convite pessoal.</p>
       <div className="grid gap-1 text-sm">
         <label className="font-medium text-zinc-700" htmlFor="displayName">
           Nome de exibição
@@ -108,6 +112,21 @@ export function RegisterForm() {
           autoComplete="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
+
+      <div className="grid gap-1 text-sm">
+        <label className="font-medium text-zinc-700" htmlFor="invitationToken">
+          Código do convite (se recebido)
+        </label>
+        <Input
+          id="invitationToken"
+          name="invitationToken"
+          type="password"
+          autoComplete="off"
+          maxLength={43}
+          value={invitationToken}
+          onChange={(event) => setInvitationToken(event.target.value)}
         />
       </div>
 
@@ -319,9 +338,8 @@ function validate(displayName: string, email: string, password: string, password
 
 /**
  * Unlike the login form, registration failures ARE shown as the backend reports them for 400/409:
- * distinguishing "email already used" from "weak password" helps someone fix their own input and
- * leaks nothing about anyone else's account. 429 and every other failure still collapse to fixed,
- * audited strings, exactly like the login form.
+ * Domain validation helps correct input. Restricted admission uses a single fixed 403 message,
+ * independent of email existence, invitation state, or remaining capacity.
  */
 function failureMessage(error: unknown) {
   if (!error) {
@@ -332,6 +350,9 @@ function failureMessage(error: unknown) {
   }
   if (error.status === 429) {
     return RATE_LIMITED_MESSAGE;
+  }
+  if (error.status === 403) {
+    return ADMISSION_DENIED_MESSAGE;
   }
   if (error.status === 400 || error.status === 409) {
     return error.message;

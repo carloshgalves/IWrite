@@ -1,6 +1,7 @@
 package com.iwrite.common.exception;
 
 import com.iwrite.auth.AuthMessages;
+import com.iwrite.auth.AdmissionDeniedException;
 import com.iwrite.auth.LoginRateLimitExceededException;
 import com.iwrite.auth.RegistrationMessages;
 import com.iwrite.auth.RegistrationRateLimitExceededException;
@@ -27,6 +28,11 @@ import java.util.Optional;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    @ExceptionHandler(AdmissionDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAdmissionDenied(AdmissionDeniedException exception) {
+        return buildResponse(HttpStatus.FORBIDDEN, List.of(AdmissionDeniedException.MESSAGE));
+    }
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleNotFound(ResourceNotFoundException exception) {

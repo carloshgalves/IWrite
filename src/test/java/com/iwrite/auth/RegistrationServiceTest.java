@@ -59,6 +59,8 @@ class RegistrationServiceTest {
     private PasswordEncoder passwordEncoder;
     @Mock
     private IanaZoneIdValidator timeZoneValidator;
+    @Mock
+    private BetaAdmissionService admissionService;
 
     private RegistrationService service;
 
@@ -66,7 +68,7 @@ class RegistrationServiceTest {
     void setUp() {
         service = new RegistrationService(
                 userRepository, credentialRepository, tenantRepository, membershipRepository,
-                personaRepository, passwordEncoder, timeZoneValidator);
+                personaRepository, passwordEncoder, timeZoneValidator, admissionService);
     }
 
     private RegisterRequest validRequest() {
