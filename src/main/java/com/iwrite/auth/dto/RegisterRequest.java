@@ -19,6 +19,16 @@ public record RegisterRequest(
         @NotBlank String password,
         @NotBlank String passwordConfirmation,
         @NotBlank String primaryPersona,
-        @NotBlank String timeZone
+        @NotBlank String timeZone,
+        String invitationToken
 ) {
+    public RegisterRequest(String displayName, String email, String password, String passwordConfirmation,
+                           String primaryPersona, String timeZone) {
+        this(displayName, email, password, passwordConfirmation, primaryPersona, timeZone, null);
+    }
+
+    @Override
+    public String toString() {
+        return "RegisterRequest[redacted]";
+    }
 }

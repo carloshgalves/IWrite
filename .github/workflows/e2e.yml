@@ -12,6 +12,8 @@ jobs:
   e2e:
     name: Playwright E2E
     runs-on: ubuntu-latest
+    env:
+      COMPOSE_PROJECT_NAME: iwrite-e2e-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -76,6 +78,22 @@ jobs:
           docker compose -f docker-compose.e2e.yml logs frontend
           exit 1
 
+      - name: Prove beta E2E seed fails closed on other databases
+        shell: bash
+        run: |
+          set -euo pipefail
+          if output=$(docker compose -f docker-compose.e2e.yml exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tools/seed-beta-e2e.sql 2>&1); then
+            echo "Unsafe test fixture: synthetic invites accepted in a non-E2E database" >&2
+            exit 1
+          fi
+          if ! grep -q 'Synthetic beta E2E seed requires iwrite_e2e database' <<< "$output"; then
+            echo "Synthetic invitation fixture failed for an unexpected reason" >&2
+            exit 1
+          fi
+
+      - name: Provision synthetic private-beta invitations
+        run: docker compose -f docker-compose.e2e.yml exec -T db psql -U postgres -d iwrite_e2e -v ON_ERROR_STOP=1 < tools/seed-beta-e2e.sql
+
       - name: Run Playwright E2E
         working-directory: web
         run: npm run e2e
@@ -93,4 +111,4 @@ jobs:
 
       - name: Stop E2E stack
         if: always()
-        run: docker compose -f docker-compose.e2e.yml down -v
+        run: docker compose -f docker-compose.e2e.yml down -v --remove-orphans

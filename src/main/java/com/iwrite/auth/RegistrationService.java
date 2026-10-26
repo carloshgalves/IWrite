@@ -53,6 +53,7 @@ public class RegistrationService {
     private final UserPersonaRepository personaRepository;
     private final PasswordEncoder passwordEncoder;
     private final IanaZoneIdValidator timeZoneValidator;
+    private final BetaAdmissionService admissionService;
 
     public RegistrationService(
             UserRepository userRepository,
@@ -61,7 +62,8 @@ public class RegistrationService {
             TenantMembershipRepository membershipRepository,
             UserPersonaRepository personaRepository,
             PasswordEncoder passwordEncoder,
-            IanaZoneIdValidator timeZoneValidator
+            IanaZoneIdValidator timeZoneValidator,
+            BetaAdmissionService admissionService
     ) {
         this.userRepository = userRepository;
         this.credentialRepository = credentialRepository;
@@ -70,6 +72,7 @@ public class RegistrationService {
         this.personaRepository = personaRepository;
         this.passwordEncoder = passwordEncoder;
         this.timeZoneValidator = timeZoneValidator;
+        this.admissionService = admissionService;
     }
 
     @Transactional
@@ -81,10 +84,14 @@ public class RegistrationService {
         validateDisplayName(displayName);
         UserPersonaType persona = parsePersona(request.primaryPersona());
         String timeZoneId = validateTimeZone(request.timeZone());
+        Integer admissionSlot = admissionService.authorize(email, request.invitationToken());
 
         // Fast, cheap precheck for the ordinary sequential-duplicate case: refuses before bcrypt
         // ever runs. The saveAndFlush below is what actually closes the concurrent race.
         if (userRepository.findByEmail(email).isPresent()) {
+            if (admissionService.required()) {
+                throw new AdmissionDeniedException();
+            }
             throw new ConflictException(RegistrationMessages.EMAIL_ALREADY_IN_USE);
         }
 
@@ -104,8 +111,13 @@ public class RegistrationService {
             if (!violatesEmailUniqueConstraint(exception)) {
                 throw exception;
             }
+            if (admissionService.required()) {
+                throw new AdmissionDeniedException();
+            }
             throw new ConflictException(RegistrationMessages.EMAIL_ALREADY_IN_USE);
         }
+
+        admissionService.consume(email, user.getId(), admissionSlot);
 
         UserCredential credential = new UserCredential();
         credential.setUserId(user.getId());

@@ -113,6 +113,9 @@ iwrite:
       autor-a-password: ${IWRITE_DEMO_AUTOR_A_PASSWORD:}
       autor-b-password: ${IWRITE_DEMO_AUTOR_B_PASSWORD:}
   auth:
+    beta-admission:
+      # Fail closed everywhere by default. The beta profile refuses the local-development opt-out.
+      required: ${IWRITE_BETA_ADMISSION_REQUIRED:true}
     # Off by default. Sets the login credential for one existing user (never creates one); used to
     # unlock the documented development workflow and to roll an existing installation forward past
     # V30. No default email or password: unset all three again once the credential is provisioned.
