@@ -26,6 +26,7 @@ ROUTES = {
     "escalate": ("gpt-6-astra", "high", 480, "read-only"),
 }
 BLOCKED_PATH_PARTS = {".env", "node_modules", "target", ".git", "secrets", ".codex", ".agents", ".claude", ".github"}
+PROTECTED_PREFIXES = ("scripts/agents/",)
 PROTECTED_FILES = {"AGENTS.md", "CONTEXT.md"}
 BLOCKED_SUFFIXES = (".pem", ".p12", ".pfx", ".key")
 MAX_TICKETS = 3
@@ -175,7 +176,7 @@ def safe_changes(worktree: Path) -> list[str]:
         if item[:2][0] == "R" or item[:2][1] == "R":
             i += 1
         parts = Path(path).parts
-        if path in PROTECTED_FILES or any(part in BLOCKED_PATH_PARTS or part.startswith(".env") for part in parts) or (
+        if path in PROTECTED_FILES or path.startswith(PROTECTED_PREFIXES) or any(part in BLOCKED_PATH_PARTS or part.startswith(".env") for part in parts) or (
             path.endswith(BLOCKED_SUFFIXES)
         ):
             raise RuntimeError(f"Sensitive/generated path in working tree: {path}")
@@ -301,8 +302,8 @@ def ensure_draft_pr(worktree: Path, issue: dict, branch: str, pr: dict | None) -
 
 def redact_finding(value: str) -> str:
     """Persist concrete review findings without obvious credentials or user emails."""
-    value = re.sub(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", "[redacted-email]", value)
-    value = re.sub(r"\\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,})\\b",
+    value = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "[redacted-email]", value)
+    value = re.sub(r"\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,})\b",
                    "[redacted-token]", value)
     return value[:1600]
 
