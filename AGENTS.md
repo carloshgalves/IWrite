@@ -131,3 +131,9 @@ first-author outreach -> market-research -> marketing-campaign -> product-lens
 ```
 
 These skills are guidance for engineering work. They do not replace the architecture, GitHub Issues, tests, ADRs, or human product decisions.
+
+
+## Issue-to-Draft multi-model delivery
+
+Explicit command `$orchestrate` invokes `.agents/skills/orchestrate/SKILL.md` and its local runner `scripts/agents/orchestrate.py`.
+It selects eligible GitHub Issues, reuses Draft PRs, splits oversized work into at most three vertical tickets, and routes each phase to Luna Medium, Sol Medium, Sol High or (only for exceptional architecture) Astra High. It checkpoints progress and stops before merge/deploy. Use the runner dry-run before allowing an unattended pilot; details in `docs/agents/model-orchestration.md`.
