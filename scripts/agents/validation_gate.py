@@ -23,8 +23,10 @@ def validation_decision(payload: dict[str, Any]) -> str:
     blockers = payload.get("blockers", [])
     if not isinstance(blockers, list) or any(not isinstance(item, str) for item in blockers):
         raise RuntimeError("Invalid validation blockers contract")
+    if not evidence:
+        raise RuntimeError("Every validation outcome requires concrete execution evidence")
     if result == "PASS":
-        if not evidence or blockers:
+        if blockers:
             raise RuntimeError("PASS requires executed evidence and zero blockers")
         return "PASS"
     if result == "FAIL":
