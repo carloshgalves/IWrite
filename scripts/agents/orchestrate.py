@@ -57,7 +57,7 @@ TESTS_SCHEMA = {
         "result": {"type": "string", "enum": [
             "PASS", "FAIL", "NOT_RUN", "BLOCKED_ENVIRONMENT", "BLOCKED_QUOTA",
         ]},
-        "evidence": {"type": "array", "items": {"type": "string"}},
+        "evidence": {"type": "array", "minItems": 1, "items": {"type": "string"}},
         "blockers": {"type": "array", "items": {"type": "string"}},
     },
 }
