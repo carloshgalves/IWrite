@@ -55,3 +55,7 @@ Investigations or approaches already disproven, with the evidence that ruled the
 - If temporary debug/prototype artifacts remain, identify them clearly and state whether they must be removed.
 
 Store a handoff only when persistence is useful. Prefer an Issue/PR comment or a clearly scoped repository note according to the active workflow; do not create permanent documents for every routine session.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

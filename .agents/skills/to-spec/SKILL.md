@@ -84,3 +84,7 @@ Anything durable that does not fit above.
 Publish as a GitHub Issue using the repository's current label taxonomy. Do not invent labels merely because an upstream workflow used them. If the work belongs under an existing roadmap/spec, link the parent.
 
 A spec may remain one Issue if it fits one focused implementation session. Otherwise feed it to `to-tickets`.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

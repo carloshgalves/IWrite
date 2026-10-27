@@ -134,3 +134,7 @@ For each finding include severity, location, evidence, impact, and the smallest 
 Do not merge the axes into a single vague score. A change can be well-written and still implement the wrong thing, or satisfy the Issue while violating tenant isolation.
 
 If no findings exist on an axis, state that explicitly and mention what was checked.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.
