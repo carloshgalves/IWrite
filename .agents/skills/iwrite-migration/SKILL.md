@@ -103,3 +103,7 @@ Before completion run `iwrite-review` with special attention to:
 - no Docker container or volume created for validation left behind.
 
 Document operationally significant migration behavior in the Issue/PR and update migration documentation/ADR only when the change introduces durable new rules.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.
