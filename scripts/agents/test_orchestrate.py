@@ -86,6 +86,7 @@ class RoutingTests(unittest.TestCase):
         with TemporaryDirectory() as d:
             root = Path(d)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "config", "core.excludesFile", "/dev/null"], check=True)
             (root / "nested").mkdir()
             (root / "nested" / "okay.txt").write_text("synthetic")
             (root / "nested" / ".env").write_text("synthetic")
@@ -102,6 +103,8 @@ class RoutingTests(unittest.TestCase):
             git("init", "-q")
             git("config", "user.name", "Synthetic")
             git("config", "user.email", "synthetic@example.invalid")
+            git("config", "commit.gpgsign", "false")
+            git("config", "core.hooksPath", str(root / ".git" / "hooks"))
             (root / "base.txt").write_text("base")
             git("add", "base.txt")
             git("commit", "-qm", "base")
