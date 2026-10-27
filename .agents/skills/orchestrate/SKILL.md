@@ -1,0 +1,50 @@
+---
+name: orchestrate
+description: Coordinate approved IWrite Issues through native Claude Code subagents and human-gated Draft PR delivery.
+disable-model-invocation: true
+---
+
+# /orchestrate — Claude Code multi-model delivery
+
+Manual invocation in Claude Code only. Read AGENTS.md, CONTEXT.md, relevant accepted ADRs and `docs/agents/ci-billing-fallback.md`. Reuse `to-tickets`, `implement`, `tdd`, `iwrite-review`, `regression-audit`, `handoff` and the repository human gate. This skill does **not** run a Python/Codex executor.
+
+## Select one eligible Issue or existing Draft PR
+
+- Respect an explicitly named Issue or PR; never replace it silently. Use live GitHub tracker and inspect full acceptance criteria, dependencies, review comments, worktree, branch, HEAD and outstanding findings.
+- Prefer resuming an approved Draft PR over a new task. Reject epics, unresolved blockers, unrelated feature expansion, unsupported environments, live data, or work that needs a product decision. An open Issue or high priority alone is not approval to mutate it.
+- When selection is unclear, present up to three candidates, then stop without mutations. For a large approved Issue, `to-tickets` may propose up to three narrow vertical tracer bullets and check for duplicates. New product choices and real operational scope require human consent.
+- One writer per exclusive worktree. Reconstruct work from Git/PR state after quota exhaustion; do not reimplement an already persisted slice or force-push history.
+
+## Model-aware delegation with Claude Code Agent tool
+
+The interactive parent uses the native Agent tool to delegate named phases to `.claude/agents/iwrite-*.md`, whose `model`, `effort`, `maxTurns` and tool allowlists are explicit. Parent model does not change. Check effective model/effort under `/tasks` during a supervised first run. If an agent/model/tool is unavailable, overridden or quota-blocked, STOP, checkpoint, and report the actual limitation.
+
+| Phase | Named agent | Model / effort |
+|---|---|---|
+| Issue/PR discovery, logs, status, handoff | `iwrite-route-status` | Haiku Medium |
+| Ticket analysis and small known integrations | `iwrite-ticket-planner` | Sonnet Medium |
+| Implementation and hard regressions | `iwrite-implementer` | Sonnet High |
+| Unit/integration/E2E tests and docs | `iwrite-validator` | Sonnet Medium |
+| Independent engineering/security review | `iwrite-review-standards` | Sonnet High |
+| Independent Issue/spec fidelity review | `iwrite-review-spec` | Sonnet High |
+| Verify closure of known findings on new HEAD | `iwrite-findings-closure` | Sonnet Medium |
+| Exceptional normative architecture spanning >=4 areas | `iwrite-architecture-escalation` | Opus High, read-only |
+
+Opus High requires a **concrete unresolved** cross-cutting architectural/ADR question, at least four independent affected areas and no acceptable existing decision; maximum one bounded read-only consultation. Never use it for ordinary logs, tests, implementation or review. Opus XHigh is NOT automatic and requires explicit human authorization.
+
+## Phase contracts and convergence
+
+1. Analyse the approved Issue and acceptance, plan narrow tests; do not invent missing business rules. Checkpoint Git-first, including current HEAD and tests.
+2. `implement` uses focused RED/GREEN and preserves authorization, tenant/book roles, autosave idempotency, session/draftScope isolation and Flyway constraints. Commit/push and open/update a **Draft PR** as a human review surface. Never touch the developer's persistent containers/volumes.
+3. Validator records real commands, exit codes, positive/negative controls and resource cleanup. If the runner cannot be allocated, classify `CI_NOT_RUN`, perform isolated local checks if possible and list evidence gaps. A passing old SHA is not proof for new HEAD.
+4. Pin HEAD and have **two independent read-only reviewers** check engineering/security and spec fidelity. Persist evidence-backed findings by severity and affected code. Reviewer never fixes code or issues unearned merge approval.
+5. On confirmed findings, implementer fixes a frozen batch using TDD, commits/pushes a new HEAD, validator reruns affected regressions, and read-only closure reviewer checks the original findings. Materially changed contracts get proportional independent re-review. Maximum two remediation cycles without new human direction. Never hide OPEN/UNVERIFIED findings.
+6. Final handoff: Issue, PR, HEAD/base, exact tests and exit codes, findings/resolutions, `CI_NOT_RUN`, blockers, remaining gates, next safe human decision. Stop at Draft PR. **Never merge, mark ready, deploy, close Issue or admit beta users automatically.**
+
+## Security and billing
+
+`docs/agents/ci-billing-fallback.md` applies to **every** skill, wrapper and subagent; runner_id=0 with zero steps is NOT RUN, not proof of billing. No fabricated PASS, no paid runners without permission, no external private manuscript content, invitation tokens or secret values in PR/log. Use only isolated test-owned resources and scoped teardown. Quota interruptions require WIP checkpoint and a truthful handoff, not an unapproved model downgrade.
+
+## First acceptance gate
+
+Run `python3 -m unittest discover -s scripts/agents -p test_claude_orchestrate.py` and `node .agents/validate-skills.mjs`, plus `git diff --check`. These validate structure, **not** actual account model access. Before unsupervised use, complete one supervised low-risk Issue pilot and confirm effective models under `/tasks`; approval remains human.

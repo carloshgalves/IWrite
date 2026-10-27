@@ -42,3 +42,7 @@ When relevant, probe:
 ## Output
 
 Do not implement. Produce a decision-ready conversation/state that can feed `to-spec`, a targeted `research` note, or a disposable `prototype`.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

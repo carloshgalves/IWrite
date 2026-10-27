@@ -131,3 +131,12 @@ first-author outreach -> market-research -> marketing-campaign -> product-lens
 ```
 
 These skills are guidance for engineering work. They do not replace the architecture, GitHub Issues, tests, ADRs, or human product decisions.
+
+
+## Claude Code multi-model delivery
+
+The explicit `/orchestrate` command uses `.agents/skills/orchestrate/SKILL.md` to delegate eligible approved Issues to native Claude Code subagents in `.claude/agents/iwrite-*.md`. It preserves TDD, independent review, issue/PR checkpoints, Draft PR handoff and human merge/deploy gates. Implementation never uses an autonomous Python executor in this branch. See `docs/agents/model-orchestration.md` and `docs/agents/ci-billing-fallback.md`.
+
+## Mandatory CI/billing fallback for every skill
+
+Every skill, wrapper, subagent and orchestration phase must apply `docs/agents/ci-billing-fallback.md` whenever CI is unavailable, including suspected billing/runner exhaustion. `runner_id=0` plus zero steps is **CI_NOT_RUN**, not a failed code test and not proof of a billing cause. Run proportionate local verification with exit codes in isolated resources, report gaps, and preserve human merge/release gates. This global rule applies even where a skill does not repeat its text.

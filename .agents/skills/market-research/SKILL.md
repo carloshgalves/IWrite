@@ -25,3 +25,7 @@ No real author manuscripts, personal contact lists, private book titles, invite 
 ## Deliverable
 
 Return: **question/segment -> observed facts with dated sources -> alternatives and contrary evidence -> assumptions/unknowns -> implications -> recommendation -> next validation**. Research may be persisted in the originating Issue or an authorized scoped note; do not generate a parallel product backlog or treat unverified pricing as a fact. If no verifiable source was available, explicitly report `INCONCLUSIVE`.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

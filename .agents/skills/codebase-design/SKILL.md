@@ -60,3 +60,7 @@ For hard-to-reverse interfaces, sketch at least two materially different designs
 - security/privacy implications.
 
 Do not refactor simply because one option looks more elegant. Prefer changes supported by active feature pressure, repeated bugs, or observed maintenance friction.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` if CI cannot allocate a runner or checks are unavailable. Record `CI_NOT_RUN` versus a real test failure; use safe isolated local validation with real exit codes, preserve human merge/release gates and never fabricate green checks.

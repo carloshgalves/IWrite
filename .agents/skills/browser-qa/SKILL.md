@@ -31,3 +31,7 @@ Record per scenario: environment URL **without tokens**, revision/commit, browse
 Use verdicts: `PASS` (executed and observed), `FAIL` (reproduced), `BLOCKED` (prerequisite absent), `NOT RUN` (no execution), or `INCONCLUSIVE` (evidence insufficient). Summarize release recommendation as `GO CANDIDATE` or `NO GO`; **only an authorized human can approve the pilot release**. Cite CI results only as prior automated evidence, never as substitute for post-deploy manual/browser verification.
 
 When a defect is found, use `diagnosing-bugs` -> `tdd` -> `iwrite-review`; new automated coverage should use the highest stable seam already adopted by the repo.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` if CI cannot allocate a runner or checks are unavailable. Record `CI_NOT_RUN` versus a real test failure; use safe isolated local validation with real exit codes, preserve human merge/release gates and never fabricate green checks.

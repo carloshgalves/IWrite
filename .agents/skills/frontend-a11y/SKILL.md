@@ -24,3 +24,7 @@ Read `AGENTS.md`, the Issue, current `web/src` components, relevant design/UX co
 Use focused React Testing Library/Vitest assertions for semantics and keyboard behavior; Playwright for cross-component focus, long scenes and modal flows when justified. Add regression tests to the *observable user behavior* seam. Include screen-reader and keyboard-only human check when claiming support. Automated axe/linters assist, but coverage is partial and **not proof of WCAG 2.2 AA compliance**.
 
 Report component/path, failure pattern, expected vs observed accessibility behavior, test command/result and any manual limitation. If never run, mark `NOT RUN`. Respect authorization, existing domain boundaries and synthetic manuscript data.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

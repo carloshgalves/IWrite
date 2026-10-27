@@ -93,3 +93,7 @@ Avoid brittle file paths and speculative code snippets.
 If the user is actively collaborating, show the proposed breakdown before publishing when meaningful judgment is involved. If the parent Issue already dictates the decomposition clearly, do not re-ask decisions that are settled.
 
 Publish GitHub Issues using existing repository label conventions. Do not modify or close the parent Issue as a side effect of decomposition.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.
