@@ -47,3 +47,26 @@ Astra is never used for routine code, logs, repeated tests or ordinary cross-fil
 ## First-run gate
 
 After this skill lands, test python3 -m unittest discover -s scripts/agents -p test_orchestrate.py and node .agents/validate-skills.mjs; run the dry-run selector and perform a supervised pilot with a noncritical Issue before enabling unattended use. The Draft PR's presence alone is not runtime validation.
+
+## Native Claude Code delegation (same skill)
+
+When invoked as `/orchestrate` in Claude Code, do **not** run `codex exec`: use the Claude Agent tool to delegate to the project subagents defined in `.claude/agents/iwrite-*.md`. The parent model does not change; subagents request models explicitly and remain subject to actual Claude Code account settings and quota. Inspect effective model/effort in `/tasks` on the supervised first run; a substituted model or unavailable Agent tool is a BLOCKER, not simulated routing.
+
+Reuse the SAME selection, worktree/Issue tracking and review/remediation limits described above, but let the parent coordinator persist commits/push/PR while workers operate on their assigned phase. Parent must follow `AGENTS.md`, `docs/agents/ci-billing-fallback.md` and human release policy. Distinct Claude roles:
+
+| Phase | Agent | Model/effort |
+|---|---|---|
+| Issue/PR discovery, logs and handoff | `iwrite-route-status` | Haiku Medium |
+| Ticketing/known integrations | `iwrite-ticket-planner` | Sonnet Medium |
+| Implementation, complicated regressions | `iwrite-implementer` | Sonnet High |
+| Tests, documentation, integration validation | `iwrite-validator` | Sonnet Medium |
+| Semantic/security/engineering read-only review | `iwrite-review-standards` | Sonnet High |
+| Independent spec/acceptance read-only review | `iwrite-review-spec` | Sonnet High |
+| Confirm closure of known findings | `iwrite-findings-closure` | Sonnet Medium |
+| Exceptional architecture issue across >=4 areas | `iwrite-architecture-escalation` | Opus High |
+
+Only an exceptional normative ADR decision justifies ONE Opus High read-only consultation per Issue. Never escalate for logs, routine coding or standard review. XHigh only with explicit user authorization and confirmed CLI support.
+
+An explicit `/orchestrate` invocation authorizes one Issue's internal ticket analysis, implementation, tests, two independent reviews and at most two scoped finding-remediation cycles; it does not authorize changing agreed product scope, registering new users, merging, deployment or payment. Prefer resuming an existing authorized Draft PR over opening duplicate work; don't treat any open Issue as implicitly approved. If only planning is requested, do not modify the repo.
+
+For CI failures from non-allocated runners, follow the universal `docs/agents/ci-billing-fallback.md`: local verification with real exit codes and scoped Docker cleanup, `CI_NOT_RUN` when jobs did not execute, and human gate regardless of passing local checks. The read-only agents are strictly non-mutating; never run concurrent writers in the same worktree.

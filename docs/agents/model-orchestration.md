@@ -38,3 +38,7 @@ The script does not provide a hard financial quota API, so elapsed time is bound
 Test phases are performed by the model within the Codex workspace-write sandbox; if Docker or networking is denied, record NOT RUN rather than escalating to dangerous full-access mode. The reporter cannot certify integration tests or release readiness without evidence. It never merges automatically and does not resolve the unrelated #295 privilege-isolation finding in older GitHub-hosted workflows.
 
 Before merging this tooling PR, run the unit/skill-validator suite locally and review the subprocess execution permissions on your installed Codex release. No unattended pilot is claimed in this PR.
+
+## Claude Code native orchestration
+
+The same `/orchestrate` command delegates phases to eight `.claude/agents/iwrite-*.md` roles (Haiku Medium, Sonnet Medium/High and, extremely rarely, Opus High). This coexists with the Python/Codex subprocess executor, but Claude must never invoke Codex as a fake model switch. An interactive parent delegates via Agent tool and must verify effective model/effort in `/tasks`. Applies `docs/agents/ci-billing-fallback.md`. Human merge gate unchanged.
