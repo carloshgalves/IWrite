@@ -1,0 +1,204 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import importlib.util
+
+SPEC = importlib.util.spec_from_file_location(
+    "orchestrate", Path(__file__).with_name("orchestrate.py"))
+mod = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(mod)
+
+def issue(n, *labels, title="Narrow task"):
+    return {"number": n, "title": title, "body": "", "labels": [{"name": x} for x in labels]}
+
+class RoutingTests(unittest.TestCase):
+    def test_model_routing_and_budgets(self):
+        self.assertEqual(mod.ROUTES["implement"][:2], ("gpt-6.1-sol", "high"))
+        self.assertEqual(mod.ROUTES["remediate"][:2], ("gpt-6.1-sol", "high"))
+        self.assertEqual(mod.ROUTES["tests"][:2], ("gpt-6.1-sol", "medium"))
+        self.assertEqual(mod.ROUTES["closure"][:2], ("gpt-6.1-sol", "medium"))
+        self.assertEqual(mod.ROUTES["report"][:2], ("gpt-6-luna", "medium"))
+        self.assertEqual(mod.ROUTES["escalate"][:2], ("gpt-6-astra", "high"))
+        self.assertEqual(mod.MAX_REVIEW_CYCLES, 2)
+        self.assertLessEqual(mod.ROUTES["escalate"][2], 480)
+
+    def test_resumable_pr_first_and_priority(self):
+        issues = [issue(10, "status:ready", "priority:P0"),
+                  issue(20, "status:in-progress", "priority:P0")]
+        prs = [{"number": 32, "headRefName": "feat/20-current", "body": "",
+                "isDraft": True}]
+        picked, pr = mod.pick_issue(issues, prs)
+        self.assertEqual((picked["number"], pr["number"]), (20, 32))
+
+    def test_does_not_take_epics_or_blocked(self):
+        ready = issue(5, "status:ready", "priority:P1")
+        picked, _ = mod.pick_issue([
+            issue(3, "status:ready", "priority:P0", "type:epic"),
+            issue(4, "status:ready", "priority:P0", "status:blocked"), ready], [])
+        self.assertEqual(picked, ready)
+
+    def test_no_ready_ticket_fails_closed(self):
+        with self.assertRaisesRegex(RuntimeError, "No ready"):
+            mod.pick_issue([issue(10, "priority:P0")], [])
+
+    def test_dependency_parses_only_declared_blocker_line(self):
+        self.assertEqual(mod.blocked_dependencies(
+            "Parent: #274\nBlocked by: #275, #278\nSee also #292"), [275, 278])
+
+    def test_scope_cannot_overwrite_other_identity(self):
+        prs = [{"number": 294, "headRefName": "feat/278-draft-recovery",
+                "body": "Part of #274", "isDraft": True}]
+        self.assertEqual(mod.linked_pr(278, prs)["number"], 294)
+        self.assertIsNone(mod.linked_pr(274, prs))
+
+    def test_sensitive_paths_refused_before_stage(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(mod.subprocess, "run") as run:
+                run.return_value.stdout = b"?? .env\0"
+                with self.assertRaisesRegex(RuntimeError, "Sensitive"):
+                    mod.safe_changes(root)
+                run.return_value.stdout = b"?? .github/workflows/evil.yml\0"
+                with self.assertRaisesRegex(RuntimeError, "Sensitive"):
+                    mod.safe_changes(root)
+                run.return_value.stdout = b" M AGENTS.md\0"
+                with self.assertRaisesRegex(RuntimeError, "Sensitive"):
+                    mod.safe_changes(root)
+
+    def test_tests_must_report_real_evidence(self):
+        self.assertEqual(mod.TESTS_SCHEMA["properties"]["result"]["enum"],
+                         ["PASS", "FAIL", "NOT_RUN"])
+
+    def test_closure_uses_known_findings_not_a_reinvented_spec(self):
+        msg = mod.prompt("closure", issue(278), None, Path("/tmp/log"),
+                         ["HIGH: stale 401 wipes account B drafts"])
+        self.assertIn("stale 401 wipes account B drafts", msg)
+
+    def test_ticket_and_review_contracts(self):
+        self.assertEqual(mod.TICKET_SCHEMA["properties"]["decision"]["enum"],
+                         ["READY", "SPLIT", "BLOCKED"])
+        self.assertIn("BLOCKED", mod.REVIEW_SCHEMA["properties"]["verdict"]["enum"])
+
+
+    def test_nested_untracked_secret_rejected_before_staging(self):
+        import subprocess
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "config", "core.excludesFile", "/dev/null"], check=True)
+            (root / "nested").mkdir()
+            (root / "nested" / "okay.txt").write_text("synthetic")
+            (root / "nested" / ".env").write_text("synthetic")
+            with self.assertRaisesRegex(RuntimeError, "Sensitive"):
+                mod.safe_changes(root)
+
+    def test_git_hooks_cannot_be_bypassed(self):
+        import subprocess
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            def git(*args):
+                return subprocess.run(["git", "-C", str(root), *args], check=True,
+                                      capture_output=True, text=True)
+            git("init", "-q")
+            git("config", "user.name", "Synthetic")
+            git("config", "user.email", "synthetic@example.invalid")
+            git("config", "commit.gpgsign", "false")
+            git("config", "core.hooksPath", str(root / ".git" / "hooks"))
+            (root / "base.txt").write_text("base")
+            git("add", "base.txt")
+            git("commit", "-qm", "base")
+            hook = root / ".git" / "hooks" / "pre-commit"
+            hook.write_text("#!/bin/sh\nexit 71\n")
+            hook.chmod(0o755)
+            (root / "feature.txt").write_text("new")
+            with self.assertRaisesRegex(RuntimeError, "Command failed"):
+                mod.checkpoint(root, 278, "implement")
+            self.assertEqual(git("log", "-1", "--pretty=%s").stdout.strip(), "base")
+
+    def execute_fake_pr(self, *, old_state=False, fail_post_tests=False):
+        import json
+        from argparse import Namespace
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            if old_state:
+                state_path = root / "target/model-orchestration/issue-278/state.json"
+                state_path.parent.mkdir(parents=True)
+                state_path.write_text(json.dumps({
+                    "parent": 278, "issue": 278,
+                    "completed": ["tickets", "implement", "tests"],
+                    "cycles": 0, "escalated": False, "tests_for_head": "abc123"
+                }))
+            target = issue(278, "status:ready")
+            pr = {"number": 294, "headRefName": "feat/278-draft-recovery",
+                  "body": "Fixes #278", "isDraft": True}
+            def fake_gh(args):
+                if args[:2] == ["issue", "list"]: return [target]
+                if args[:2] == ["pr", "list"]: return [pr]
+                if args[:2] == ["pr", "view"]:
+                    return {"headRefOid": "abc123", "isDraft": True}
+                raise AssertionError(args)
+            phases = []
+            def fake_model(name, *_args, **_kwargs):
+                phases.append(name)
+                if name == "review":
+                    if old_state:
+                        return {"verdict": "FINDINGS", "findings": ["stale 401"],
+                                "escalation_reason": "", "affected_areas": []}
+                    return {"verdict": "PASS", "findings": [],
+                            "escalation_reason": "", "affected_areas": []}
+                if name == "closure":
+                    return {"verdict": "PASS", "findings": [],
+                            "escalation_reason": "", "affected_areas": []}
+                if name == "tests":
+                    return {"result": "NOT_RUN" if fail_post_tests else "PASS",
+                            "evidence": [] if fail_post_tests else ["synthetic command exit 0"]}
+            from contextlib import ExitStack
+            with ExitStack() as stack:
+                mocks = [
+                    (mod, "repo_root", {"return_value": root}),
+                    (mod, "gh_json", {"side_effect": fake_gh}),
+                    (mod, "prepare_worktree", {"return_value": (root, pr["headRefName"])}),
+                    (mod, "safe_changes", {"return_value": []}),
+                    (mod, "git", {"return_value": "abc123"}),
+                    (mod, "checkpoint", {"return_value": False}),
+                    (mod, "persist_review", {}),
+                    (mod, "command", {"return_value": ""}),
+                    (mod.shutil, "which", {"return_value": "/usr/bin/codex"}),
+                    (mod, "codex_run", {"side_effect": fake_model}),
+                ]
+                for obj, name, kwargs in mocks:
+                    stack.enter_context(patch.object(obj, name, **kwargs))
+                args = Namespace(issue=278, execute=True, allow_astra_xhigh=False)
+                if fail_post_tests:
+                    with self.assertRaisesRegex(RuntimeError, "Post-remediation regression"):
+                        mod.run(args)
+                    result = 2
+                else:
+                    result = mod.run(args)
+            return result, phases
+
+    def test_resumed_draft_pr_never_reimplements(self):
+        result, phases = self.execute_fake_pr()
+        self.assertEqual(result, 0)
+        self.assertEqual(phases, ["tests", "review", "report"])
+
+    def test_review_closure_only_after_new_regressions(self):
+        result, phases = self.execute_fake_pr(old_state=True)
+        self.assertEqual(result, 0)
+        self.assertEqual(phases, ["review", "remediate", "tests", "closure", "report"])
+
+    def test_missing_post_remediation_evidence_blocks_closure(self):
+        result, phases = self.execute_fake_pr(old_state=True, fail_post_tests=True)
+        self.assertEqual(result, 2)
+        self.assertEqual(phases, ["review", "remediate", "tests"])
+
+    def test_prompts_prohibit_merging_and_recursive_calls(self):
+        sample = issue(278, "status:ready")
+        message = mod.prompt("implement", sample, None, Path("/tmp/evidence"))
+        self.assertIn("Never merge", message)
+        self.assertIn("Do not invoke the orchestrator recursively", message)
+        self.assertIn("Do not run git commit/push", message)
+
+if __name__ == "__main__":
+    unittest.main()

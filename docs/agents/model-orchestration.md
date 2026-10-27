@@ -24,3 +24,15 @@ git diff --check
 ```
 
 A first runtime pilot must be supervised on noncritical approved work; these structural tests do not verify the provider/Claude entitlement.
+
+## Codex CLI extension — PR B
+
+The Codex-specific `$orchestrate` path is implemented by `scripts/agents/orchestrate.py`. It runs separate `codex exec` sessions per bounded phase: Luna Medium for status/handoff, Sol Medium for tickets/tests/known-finding closure, Sol High for coding/reviews/remediation, and Astra High only for an exceptional normative cross-module ADR (xhigh explicit opt-in). It **does not** switch the interactive Codex parent itself and does not circumvent usage quotas.
+
+```bash
+python3 -m unittest discover -s scripts/agents -p test_orchestrate.py
+python3 scripts/agents/orchestrate.py                        # dry-run
+python3 scripts/agents/orchestrate.py --execute --issue 278 # supervised, only if Issue eligible
+```
+
+Safety rules: existing Draft PR resumes from validation, not implementation; dirty/stale worktrees stop instead of being overwritten; exact changed files are verified (including nested untracked files) before staging and ordinary Git hooks run; after a remediation commit, regression tests must pass again against the amended HEAD prior to finding closure. No merge, deployment or release authorization. All CI evidence uses `docs/agents/ci-billing-fallback.md`.

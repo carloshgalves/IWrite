@@ -48,3 +48,18 @@ Opus High requires a **concrete unresolved** cross-cutting architectural/ADR que
 ## First acceptance gate
 
 Run `python3 -m unittest discover -s scripts/agents -p test_claude_orchestrate.py` and `node .agents/validate-skills.mjs`, plus `git diff --check`. These validate structure, **not** actual account model access. Before unsupervised use, complete one supervised low-risk Issue pilot and confirm effective models under `/tasks`; approval remains human.
+
+## Codex CLI executor (separate PR B)
+
+When invoked as `$orchestrate` in Codex, the actual process router is `scripts/agents/orchestrate.py`, never the Claude Agent tool. Run `python3 scripts/agents/orchestrate.py` for selection dry-run; `python3 scripts/agents/orchestrate.py --execute [--issue N]` starts bounded subprocesses under the repository's model-access limits. It does not change the interactive Codex parent model.
+
+| Step | Model / effort |
+|---|---|
+| Tickets, tests/integrations, finding closure | GPT-6.1 Sol Medium |
+| Implementation, regression repair, initial semantic/security review | GPT-6.1 Sol High |
+| Handoff/reporting | GPT-6 Luna Medium |
+| One exceptional >=4-area normative architecture consult | GPT-6 Astra High; XHigh opt-in only |
+
+The runner refuses dirty/stale pre-existing PR worktrees; it resumes an existing Draft PR at validation/review instead of replaying implementation, and stages only individually inspected paths with normal Git hooks enabled. After each remediation it **reruns regression tests on the new HEAD** before an independent closure review. It never merges, deploys or changes branch protection. If available model entitlement, tools, quota or safe test isolation fail, stop with a persistent WIP and honest NOT_RUN.
+
+Execute unit tests for `scripts/agents/test_orchestrate.py`, the universal skill validator and one supervised dry-run and synthetic pilot before autonomous use. Retarget this PR to `master` after PR A has merged; do not merge PR B against an unmerged feature base.

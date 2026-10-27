@@ -140,3 +140,7 @@ The explicit `/orchestrate` command uses `.agents/skills/orchestrate/SKILL.md` t
 ## Mandatory CI/billing fallback for every skill
 
 Every skill, wrapper, subagent and orchestration phase must apply `docs/agents/ci-billing-fallback.md` whenever CI is unavailable, including suspected billing/runner exhaustion. `runner_id=0` plus zero steps is **CI_NOT_RUN**, not a failed code test and not proof of a billing cause. Run proportionate local verification with exit codes in isolated resources, report gaps, and preserve human merge/release gates. This global rule applies even where a skill does not repeat its text.
+
+## Codex executor — optional extension
+
+The Codex-specific `$orchestrate` path uses `scripts/agents/orchestrate.py` to launch bounded, separate Luna/Sol/Astra sessions, with workspace guards and Draft PR handoff. It is independent of Claude Code's native Agent delegation. See `docs/agents/model-orchestration.md`; never merge or deploy automatically.
