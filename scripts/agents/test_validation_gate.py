@@ -7,7 +7,7 @@ from validation_gate import (
 class ValidationGateTests(unittest.TestCase):
     def test_exact_pass_is_required(self):
         self.assertEqual(validation_decision({"result": "PASS", "evidence": ["pytest exit 0"]}), "PASS")
-        with self.assertRaisesRegex(RuntimeError, "PASS requires"):
+        with self.assertRaisesRegex(RuntimeError, "requires concrete execution evidence"):
             validation_decision({"result": "PASS", "evidence": []})
         with self.assertRaisesRegex(RuntimeError, "PASS requires"):
             validation_decision({"result": "PASS", "evidence": ["exit 0"], "blockers": ["Docker unavailable"]})
