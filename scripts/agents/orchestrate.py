@@ -299,6 +299,30 @@ def ensure_draft_pr(worktree: Path, issue: dict, branch: str, pr: dict | None) -
     return gh_json(["pr", "view", branch, "--json", "number,title,body,headRefName,isDraft"])
 
 
+def redact_finding(value: str) -> str:
+    """Persist concrete review findings without obvious credentials or user emails."""
+    value = re.sub(r"(?i)\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", "[redacted-email]", value)
+    value = re.sub(r"\\b(?:sk-[A-Za-z0-9_-]{12,}|ghp_[A-Za-z0-9]{20,})\\b",
+                   "[redacted-token]", value)
+    return value[:1600]
+
+
+def persist_review(pr: dict, worktree: Path, review: dict, phase: str,
+                   cycle: int, sha: str) -> None:
+    marker = f"iwrite-orchestrate-review:{sha}:{cycle}:{phase}"
+    previous = gh_json(["pr", "view", str(pr["number"]), "--json", "comments"])
+    if marker in json.dumps(previous):
+        return
+    findings = [redact_finding(item) for item in review["findings"]][:20]
+    lines = [f"<!-- {marker} -->", f"Review phase: {phase}",
+             f"HEAD: {sha}", f"Verdict: {review['verdict']}",
+             f"Actionable findings: {len(findings)}",
+             "Automated assessment, not human approval."]
+    lines.extend(f"- {item}" for item in findings)
+    command(["gh", "pr", "comment", str(pr["number"]),
+             "--body", "\n".join(lines)], cwd=worktree)
+
+
 def run(args: argparse.Namespace) -> int:
     if os.getenv("IWRITE_ORCHESTRATOR_CHILD") == "1":
         raise RuntimeError("Nested orchestrator prohibited")
@@ -409,6 +433,8 @@ def run(args: argparse.Namespace) -> int:
         review_phase = "review" if state["cycles"] == 0 else "closure"
         output = codex_run(review_phase, prompt(review_phase, issue, pr, evidence),
                            worktree, evidence, schema=REVIEW_SCHEMA)
+        persist_review(pr, worktree, output, review_phase, state["cycles"],
+                       git(worktree, "rev-parse", "HEAD"))
         if output["verdict"] == "PASS" and not output["findings"]:
             state["result"] = "READY_FOR_HUMAN_REVIEW"
             break
