@@ -170,7 +170,7 @@ class RoutingTests(unittest.TestCase):
                     if fail_initial_tests and phases.count("tests") == 1:
                         return {"result": "FAIL", "evidence": ["repeatable assertion failure"]}
                     return {"result": "NOT_RUN" if fail_post_tests else "PASS",
-                            "evidence": [] if fail_post_tests else ["synthetic command exit 0"]}
+                            "evidence": ["synthetic test environment unavailable"] if fail_post_tests else ["synthetic command exit 0"]}
             from contextlib import ExitStack
             with ExitStack() as stack:
                 mocks = [
