@@ -4,7 +4,7 @@ Entrypoint: `$orchestrate` in the Codex CLI (after this Draft PR is merged), or 
 
 ## What it does
 
-One local coordinator reads open GitHub Issues and PRs, prefers a resumable Draft PR over inventing new work, checks explicit blockers, asks Sol Medium to decide whether tickets are needed, invokes Sol High for code and independent review, uses Sol Medium for tests and corrections verification, and Luna Medium for a short handoff. If needed, only a genuinely cross-module architectural decision escalates for one Astra High read-only consultation. It stops at a Draft PR with outstanding manual gates; there is no merge or deployment path.
+One local coordinator reads open GitHub Issues and PRs, prefers a resumable Draft PR over inventing new work, checks explicit blockers, asks Sol Medium to decide whether tickets are needed, invokes Sol High for code and independent review, uses Sol Medium for tests and known-finding closure, and Luna Medium for a short handoff. If needed, only a genuinely cross-module architectural decision escalates for one Astra High read-only consultation. It stops at a Draft PR with outstanding manual gates; there is no merge or deployment path.
 
 This is not automatic switching of the interactive parent model: Python starts a separate `codex exec` process per phase with explicit `--model` and `-c model_reasoning_effort=...`. Parent session model stays what the user selected. Independent subprocesses prevent growing one enormous chat context; they still share account credit limits. A quota failure does not bypass those limits or retry with an unapproved model.
 
@@ -27,7 +27,8 @@ To let the agent choose work after a dry-run, use `python3 scripts/agents/orches
 - The runner saves one checkpoint commit and pushes on every successful editing phase. On quota errors or timeouts, the current phase is not marked passed and an explicit WIP checkpoint is pushed when file safety checks permit. To resume use the same Issue; do not reset/force push/reimplement a completed slice.
 - New implementation starts on a dedicated `agent/orchestrate/issue-N` worktree/branch; an already-open PR's branch and existing worktree are reused.
 - Only Issues labelled `status:ready` or attached to an existing open PR are eligible automatically; epics, blocked tasks and declared unclosed dependencies are excluded. The script does not make a product decision when the ticket-analysis phase says BLOCKED.
-- At most 3 new child tickets if decomposition is necessary; at most 2 remediation cycles; one Astra escalation maximum. The script does not automatically mark Draft PR ready for review.
+- At most 3 new child tickets if decomposition is necessary; at most 2 remediation cycles plus an independent closure review; one Astra escalation maximum. The script does not automatically mark Draft PR ready for review.
+- The testing stage emits structured PASS/FAIL/NOT_RUN with commands and exit codes. A missing evidence list, failed test or unexecuted test halts the flow rather than being labelled green.
 - CI billing/runner shortage, missing Docker privileges, missing Codex model entitlement, lack of independent tester or unmet operational gates are blockers, NOT passing test results.
 
 ## Safety boundaries and important limitations

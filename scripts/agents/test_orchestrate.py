@@ -17,6 +17,7 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(mod.ROUTES["implement"][:2], ("gpt-6.1-sol", "high"))
         self.assertEqual(mod.ROUTES["remediate"][:2], ("gpt-6.1-sol", "high"))
         self.assertEqual(mod.ROUTES["tests"][:2], ("gpt-6.1-sol", "medium"))
+        self.assertEqual(mod.ROUTES["closure"][:2], ("gpt-6.1-sol", "medium"))
         self.assertEqual(mod.ROUTES["report"][:2], ("gpt-6-luna", "medium"))
         self.assertEqual(mod.ROUTES["escalate"][:2], ("gpt-6-astra", "high"))
         self.assertEqual(mod.MAX_REVIEW_CYCLES, 2)
@@ -59,8 +60,15 @@ class RoutingTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Sensitive"):
                     mod.safe_changes(root)
                 run.return_value.stdout = b"?? .github/workflows/evil.yml\0"
-                with self.assertRaisesRegex(RuntimeError, "Workflow"):
+                with self.assertRaisesRegex(RuntimeError, "Sensitive"):
                     mod.safe_changes(root)
+                run.return_value.stdout = b" M AGENTS.md\0"
+                with self.assertRaisesRegex(RuntimeError, "Sensitive"):
+                    mod.safe_changes(root)
+
+    def test_tests_must_report_real_evidence(self):
+        self.assertEqual(mod.TESTS_SCHEMA["properties"]["result"]["enum"],
+                         ["PASS", "FAIL", "NOT_RUN"])
 
     def test_ticket_and_review_contracts(self):
         self.assertEqual(mod.TICKET_SCHEMA["properties"]["decision"]["enum"],

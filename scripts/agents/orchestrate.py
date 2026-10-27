@@ -20,11 +20,13 @@ ROUTES = {
     "implement": ("gpt-6.1-sol", "high", 840, "workspace-write"),
     "tests": ("gpt-6.1-sol", "medium", 600, "workspace-write"),
     "review": ("gpt-6.1-sol", "high", 600, "read-only"),
+    "closure": ("gpt-6.1-sol", "medium", 420, "read-only"),
     "remediate": ("gpt-6.1-sol", "high", 720, "workspace-write"),
     "report": ("gpt-6-luna", "medium", 180, "read-only"),
     "escalate": ("gpt-6-astra", "high", 480, "read-only"),
 }
-BLOCKED_PATH_PARTS = {".env", "node_modules", "target", ".git", "secrets", ".codex"}
+BLOCKED_PATH_PARTS = {".env", "node_modules", "target", ".git", "secrets", ".codex", ".agents", ".claude", ".github"}
+PROTECTED_FILES = {"AGENTS.md", "CONTEXT.md"}
 BLOCKED_SUFFIXES = (".pem", ".p12", ".pfx", ".key")
 MAX_TICKETS = 3
 MAX_REVIEW_CYCLES = 2
@@ -40,6 +42,12 @@ TICKET_SCHEMA = {
             "required": ["title", "body"],
             "properties": {"title": {"type": "string"}, "body": {"type": "string"}}}},
     },
+}
+TESTS_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["result", "evidence"],
+    "properties": {"result": {"type": "string", "enum": ["PASS", "FAIL", "NOT_RUN"]},
+                   "evidence": {"type": "array", "items": {"type": "string"}}},
 }
 REVIEW_SCHEMA = {
     "type": "object",
@@ -167,12 +175,10 @@ def safe_changes(worktree: Path) -> list[str]:
         if item[:2][0] == "R" or item[:2][1] == "R":
             i += 1
         parts = Path(path).parts
-        if any(part in BLOCKED_PATH_PARTS or part.startswith(".env") for part in parts) or (
+        if path in PROTECTED_FILES or any(part in BLOCKED_PATH_PARTS or part.startswith(".env") for part in parts) or (
             path.endswith(BLOCKED_SUFFIXES)
         ):
             raise RuntimeError(f"Sensitive/generated path in working tree: {path}")
-        if path.startswith(".github/workflows/"):
-            raise RuntimeError("Workflow changes require a separate security review")
         paths.append(path)
         i += 1
     return paths
@@ -245,7 +251,14 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
         "tests": ("Use tdd, regression-audit and browser-qa only where risk warrants it. "
                   "Execute focused tests and relevant broader verification once, record real "
                   "exit codes. Fresh isolated PostgreSQL/Docker resources only and scoped cleanup. "
-                  "Avoid polling logs or rerunning green suites. Do not commit/push."),
+                  "Avoid polling logs or rerunning green suites. Return PASS only if actually "
+                  "executed relevant tests passed, with concrete command, exit status and "
+                  "resource teardown evidence. Return FAIL or NOT_RUN otherwise. "
+                  "Do not commit/push."),
+        "closure": ("Verify only the previously confirmed findings and their regressions, "
+                    "independently of the remediator. If ANY finding remains or NEW safety issue "
+                    "arises, return FINDINGS; do not claim success from passing tests alone. "
+                    "Do not write code."),
         "review": ("Use iwrite-review for independent review of the persisted PR diff "
                    "versus the Issue. Inspect spec, engineering and IWrite invariants. "
                    "Return PASS only with sufficient evidence; otherwise FINDINGS or BLOCKED. "
@@ -322,6 +335,9 @@ def run(args: argparse.Namespace) -> int:
     }
     if state["parent"] != issue["number"]:
         raise RuntimeError("State belongs to another Issue")
+    if state.get("finalized"):
+        print(f"[orchestrate] Previously finished: {state.get('result')}; no duplicate runs.")
+        return 0 if state.get("result") == "READY_FOR_HUMAN_REVIEW" else 2
     if "tickets" not in state["completed"]:
         try:
             result = codex_run("tickets", prompt("tickets", issue, pr, evidence),
@@ -373,7 +389,11 @@ def run(args: argparse.Namespace) -> int:
         if phase in state["completed"]:
             continue
         try:
-            codex_run(phase, prompt(phase, issue, pr, evidence), worktree, evidence)
+            stage_result = codex_run(phase, prompt(phase, issue, pr, evidence), worktree, evidence,
+                                     schema=TESTS_SCHEMA if phase == "tests" else None)
+            if phase == "tests" and (stage_result["result"] != "PASS" or not stage_result["evidence"]):
+                raise RuntimeError(f"Validation not proven: {stage_result['result']}; "
+                                   "see tests-final.json. No implicit PASS.")
         except Exception:
             checkpoint(worktree, issue["number"], phase, wip=True)
             save_state(state_path, state)
@@ -385,8 +405,9 @@ def run(args: argparse.Namespace) -> int:
             pr = ensure_draft_pr(worktree, issue, branch, pr)
     if not pr:
         pr = ensure_draft_pr(worktree, issue, branch, pr)
-    while state["cycles"] < MAX_REVIEW_CYCLES:
-        output = codex_run("review", prompt("review", issue, pr, evidence),
+    while True:
+        review_phase = "review" if state["cycles"] == 0 else "closure"
+        output = codex_run(review_phase, prompt(review_phase, issue, pr, evidence),
                            worktree, evidence, schema=REVIEW_SCHEMA)
         if output["verdict"] == "PASS" and not output["findings"]:
             state["result"] = "READY_FOR_HUMAN_REVIEW"
@@ -394,8 +415,13 @@ def run(args: argparse.Namespace) -> int:
         if output["verdict"] != "FINDINGS" or not output["findings"]:
             state["result"] = "BLOCKED"
             break
+        if state["cycles"] >= MAX_REVIEW_CYCLES:
+            state["result"] = "BLOCKED_MAX_REVIEW_CYCLES"
+            break
         if (output["escalation_reason"] and len(set(output["affected_areas"])) >= 4
-            and not state["escalated"]):
+            and not state["escalated"]
+            and re.search(r"architecture|arquitetura|ADR|sistema inteiro",
+                          output["escalation_reason"], re.I)):
             codex_run("escalate", prompt("escalate", issue, pr, evidence,
                      [output["escalation_reason"]]), worktree, evidence,
                      high_astra=args.allow_astra_xhigh)
@@ -410,8 +436,6 @@ def run(args: argparse.Namespace) -> int:
         checkpoint(worktree, issue["number"], "remediate")
         state["cycles"] += 1
         save_state(state_path, state)
-    else:
-        state["result"] = "BLOCKED_MAX_REVIEW_CYCLES"
     save_state(state_path, state)
     codex_run("report", prompt("report", issue, pr, evidence), worktree, evidence)
     summary = (f"Automated delivery #{issue['number']} at PR #{pr['number']}: "
@@ -419,6 +443,8 @@ def run(args: argparse.Namespace) -> int:
                f"Evidence is local at {evidence}. "
                "Human must inspect findings/tests and decide merge.")
     command(["gh", "pr", "comment", str(pr["number"]), "--body", summary], cwd=worktree)
+    state["finalized"] = True
+    save_state(state_path, state)
     print(summary)
     return 0 if state["result"] == "READY_FOR_HUMAN_REVIEW" else 2
 
