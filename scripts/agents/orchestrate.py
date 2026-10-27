@@ -396,14 +396,19 @@ def run(args: argparse.Namespace) -> int:
         "parent": issue["number"], "issue": issue["number"], "completed": [],
         "cycles": 0, "escalated": False,
     }
-    if pr and not has_state:
-        # A published Draft PR is already an implementation checkpoint.
-        # Never rerun feature implementation over somebody else's committed work.
-        state["completed"] = ["tickets", "implement"]
+    if pr and "implement" not in state["completed"]:
+        # Published Draft PR is the implementation checkpoint even with
+        # a partially populated state file: never reimplement a committed PR.
+        state["completed"] = sorted(set(state["completed"] + ["tickets", "implement"]))
         state["resume_kind"] = "existing_pr_validate_first"
     if state["parent"] != issue["number"]:
         raise RuntimeError("State belongs to another Issue")
     if state.get("finalized"):
+        if pr:
+            latest = gh_json(["pr", "view", str(pr["number"]),
+                              "--json", "headRefOid"])["headRefOid"]
+            if state.get("final_head") != latest:
+                raise RuntimeError("PR HEAD changed after prior handoff; human re-review required")
         print(f"[orchestrate] Previously finished: {state.get('result')}; no duplicate runs.")
         return 0 if state.get("result") == "READY_FOR_HUMAN_REVIEW" else 2
     if pr and "tickets" not in state["completed"]:
@@ -551,6 +556,7 @@ def run(args: argparse.Namespace) -> int:
                "Human must inspect findings/tests and decide merge.")
     command(["gh", "pr", "comment", str(pr["number"]), "--body", summary], cwd=worktree)
     state["finalized"] = True
+    state["final_head"] = git(worktree, "rev-parse", "HEAD")
     save_state(state_path, state)
     print(summary)
     return 0 if state["result"] == "READY_FOR_HUMAN_REVIEW" else 2
