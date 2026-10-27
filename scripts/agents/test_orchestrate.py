@@ -70,6 +70,11 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(mod.TESTS_SCHEMA["properties"]["result"]["enum"],
                          ["PASS", "FAIL", "NOT_RUN"])
 
+    def test_closure_uses_known_findings_not_a_reinvented_spec(self):
+        msg = mod.prompt("closure", issue(278), None, Path("/tmp/log"),
+                         ["HIGH: stale 401 wipes account B drafts"])
+        self.assertIn("stale 401 wipes account B drafts", msg)
+
     def test_ticket_and_review_contracts(self):
         self.assertEqual(mod.TICKET_SCHEMA["properties"]["decision"]["enum"],
                          ["READY", "SPLIT", "BLOCKED"])

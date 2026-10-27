@@ -363,6 +363,10 @@ def run(args: argparse.Namespace) -> int:
     if state.get("finalized"):
         print(f"[orchestrate] Previously finished: {state.get('result')}; no duplicate runs.")
         return 0 if state.get("result") == "READY_FOR_HUMAN_REVIEW" else 2
+    if pr and "tickets" not in state["completed"]:
+        # A Draft PR is already the chosen implementation slice; do not decompose again.
+        state["completed"].append("tickets")
+        save_state(state_path, state)
     if "tickets" not in state["completed"]:
         try:
             result = codex_run("tickets", prompt("tickets", issue, pr, evidence),
@@ -432,11 +436,14 @@ def run(args: argparse.Namespace) -> int:
         pr = ensure_draft_pr(worktree, issue, branch, pr)
     while True:
         review_phase = "review" if state["cycles"] == 0 else "closure"
-        output = codex_run(review_phase, prompt(review_phase, issue, pr, evidence),
+        output = codex_run(review_phase,
+                           prompt(review_phase, issue, pr, evidence,
+                                  state.get("open_findings") if review_phase == "closure" else None),
                            worktree, evidence, schema=REVIEW_SCHEMA)
         persist_review(pr, worktree, output, review_phase, state["cycles"],
                        git(worktree, "rev-parse", "HEAD"))
         if output["verdict"] == "PASS" and not output["findings"]:
+            state["open_findings"] = []
             state["result"] = "READY_FOR_HUMAN_REVIEW"
             break
         if output["verdict"] != "FINDINGS" or not output["findings"]:
@@ -445,6 +452,8 @@ def run(args: argparse.Namespace) -> int:
         if state["cycles"] >= MAX_REVIEW_CYCLES:
             state["result"] = "BLOCKED_MAX_REVIEW_CYCLES"
             break
+        state["open_findings"] = output["findings"]
+        save_state(state_path, state)
         if (output["escalation_reason"] and len(set(output["affected_areas"])) >= 4
             and not state["escalated"]
             and re.search(r"architecture|arquitetura|ADR|sistema inteiro",
