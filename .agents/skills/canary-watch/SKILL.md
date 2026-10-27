@@ -29,3 +29,7 @@ Record `commit, URL/environment, observation time/window, check, actual result, 
 For repeat checks, require **explicitly scheduled automation** or a running, user-authorized tool; do not claim a continuous process, notifications or multi-hour monitoring from one chat invocation. If a failure is found, record a reproducible Issue with redacted evidence and route to `diagnosing-bugs` and `iwrite-review`.
 
 This complements, but never changes, the human-controlled release gate.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` if CI cannot allocate a runner or checks are unavailable. Record `CI_NOT_RUN` versus a real test failure; use safe isolated local validation with real exit codes, preserve human merge/release gates and never fabricate green checks.

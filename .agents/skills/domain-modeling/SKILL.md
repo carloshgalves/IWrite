@@ -48,3 +48,7 @@ A domain-modeling pass is complete when:
 - code, Issue language, and `CONTEXT.md` no longer contradict each other without an explicitly documented migration/transition;
 - any newly required hard-to-reverse trade-off has been identified for ADR treatment;
 - no implementation detail has leaked into the glossary merely because it is convenient today.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` if CI cannot allocate a runner or checks are unavailable. Record `CI_NOT_RUN` versus a real test failure; use safe isolated local validation with real exit codes, preserve human merge/release gates and never fabricate green checks.
