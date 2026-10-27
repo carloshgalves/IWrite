@@ -63,3 +63,25 @@ When invoked as `$orchestrate` in Codex, the actual process router is `scripts/a
 The runner refuses dirty/stale pre-existing PR worktrees; it resumes an existing Draft PR at validation/review instead of replaying implementation, and stages only individually inspected paths with normal Git hooks enabled. After each remediation it **reruns regression tests on the new HEAD** before an independent closure review. It never merges, deploys or changes branch protection. If available model entitlement, tools, quota or safe test isolation fail, stop with a persistent WIP and honest NOT_RUN.
 
 Execute unit tests for `scripts/agents/test_orchestrate.py`, the universal skill validator and one supervised dry-run and synthetic pilot before autonomous use. Retarget this PR to `master` after PR A has merged; do not merge PR B against an unmerged feature base.
+
+## Codex blocked-environment handling
+
+The Codex executor has a bounded child-sandbox \`preflight\` and an independent
+read-only \`diagnose\` phase. Before tests, check required socket and Docker
+capabilities **inside the child sandbox**. \`listen EPERM\`, denied
+\`/var/run/docker.sock\`, missing runner entitlement or inability to execute
+required checks must be recorded as \`BLOCKED_ENVIRONMENT\`,
+\`BLOCKED_QUOTA\` or \`NOT_RUN\`, never silently recast as a source-code defect
+or PASS. The test outcome \`FAIL\` routes to independent diagnosis; only a
+reproduced product finding permits TDD remediation, followed by new validation.
+
+A blocked HEAD is checkpointed and will not auto-retry. The explicit
+\`--retry-blocked\` flag repeats validation after the operator addresses the
+environment; it **does not grant additional permissions**. Do not use
+\`danger-full-access\`, unrestricted Codex, or a privileged Docker socket as a
+silent fallback. Any host-side validation is a separate, authorized manual
+operation with test-owned resources, real exit codes, scoped teardown and
+human review of evidence; a historical report alone cannot become PASS.
+
+Pending post-remediation validation is committed to state before running tests
+so that interruptions resume at validation rather than redoing the fix.
