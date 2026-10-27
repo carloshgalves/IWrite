@@ -542,8 +542,9 @@ def run(args: argparse.Namespace) -> int:
     for phase in ("implement", "tests"):
         if phase in state["completed"]:
             continue
-        if phase == "tests" and state.get("pending_test_findings"):
-            # Resume a previously diagnosed failure, never replay implementation.
+        if phase == "tests" and (state.get("pending_test_findings") or
+                                 state.get("awaiting_post_remediation_validation")):
+            # Resume diagnosed findings or a committed fix awaiting fresh tests.
             break
         try:
             stage_result = (validated_tests() if phase == "tests" else
@@ -578,13 +579,42 @@ def run(args: argparse.Namespace) -> int:
             pr = ensure_draft_pr(worktree, issue, branch, pr)
     if not pr:
         pr = ensure_draft_pr(worktree, issue, branch, pr)
+
+    def finish_post_remediation() -> None:
+        awaiting = state["awaiting_post_remediation_validation"]
+        if awaiting["head"] != git(worktree, "rev-parse", "HEAD"):
+            raise RuntimeError("Pending post-remediation evidence belongs to a different HEAD")
+        verified = validated_tests(awaiting["findings"])
+        if validation_decision(verified) == "DIAGNOSE":
+            diagnosis = codex_run("diagnose",
+                                  prompt("diagnose", issue, pr, evidence, awaiting["findings"]),
+                                  worktree, evidence, schema=REVIEW_SCHEMA)
+            if diagnosis["verdict"] != "FINDINGS" or not diagnosis["findings"]:
+                blocked_checkpoint(state, head=awaiting["head"], phase="diagnose",
+                                   status="FAIL_UNCONFIRMED", evidence=verified["evidence"])
+                save_state(state_path, state)
+                raise RuntimeError("Post-remediation failure lacks confirmed product findings")
+            state["pending_test_findings"] = diagnosis["findings"]
+        else:
+            checkpoint(worktree, issue["number"], "post-remediation-tests")
+            state["tests_for_head"] = git(worktree, "rev-parse", "HEAD")
+            if "tests" not in state["completed"]:
+                state["completed"].append("tests")
+        state["cycles"] += 1
+        state.pop("awaiting_post_remediation_validation")
+        save_state(state_path, state)
+
     while True:
+        if state.get("awaiting_post_remediation_validation"):
+            # A prior interrupted attempt already committed its remediation.
+            # Validate it; never run the implementation/remediation again.
+            finish_post_remediation()
+            continue
         if state.get("pending_test_findings"):
             review_phase = "diagnose"
             output = {"verdict": "FINDINGS",
-                      "findings": state.pop("pending_test_findings"),
+                      "findings": state["pending_test_findings"],
                       "escalation_reason": "", "affected_areas": []}
-            save_state(state_path, state)
         else:
             review_phase = "review" if state["cycles"] == 0 else "closure"
             output = codex_run(review_phase,
@@ -621,33 +651,15 @@ def run(args: argparse.Namespace) -> int:
             save_state(state_path, state)
             raise
         checkpoint(worktree, issue["number"], "remediate")
-        # An amended HEAD invalidates the previous test result. The closure
-        # reviewer never accepts fixes without regressions re-executed.
-        try:
-            verified = validated_tests(output["findings"])
-            if validation_decision(verified) == "DIAGNOSE":
-                diagnosis = codex_run("diagnose",
-                                      prompt("diagnose", issue, pr, evidence, output["findings"]),
-                                      worktree, evidence, schema=REVIEW_SCHEMA)
-                if diagnosis["verdict"] != "FINDINGS" or not diagnosis["findings"]:
-                    blocked_checkpoint(state, head=git(worktree, "rev-parse", "HEAD"),
-                                       phase="diagnose", status="FAIL_UNCONFIRMED",
-                                       evidence=verified["evidence"])
-                    save_state(state_path, state)
-                    raise RuntimeError("Post-remediation failure lacks confirmed product findings")
-                state["pending_test_findings"] = diagnosis["findings"]
-                state["cycles"] += 1
-                save_state(state_path, state)
-                continue
-        except Exception:
-            save_state(state_path, state)
-            raise
-        checkpoint(worktree, issue["number"], "post-remediation-tests")
-        state["tests_for_head"] = git(worktree, "rev-parse", "HEAD")
-        if "tests" not in state["completed"]:
-            state["completed"].append("tests")
-        state["cycles"] += 1
+        # Persist the exact amended HEAD BEFORE validation. If interrupted,
+        # restart at tests, never rerun a committed remediation.
+        state["awaiting_post_remediation_validation"] = {
+            "head": git(worktree, "rev-parse", "HEAD"),
+            "findings": output["findings"],
+        }
+        state.pop("pending_test_findings", None)
         save_state(state_path, state)
+        finish_post_remediation()
     if state.get("result") == "READY_FOR_HUMAN_REVIEW" and (
         state.get("tests_for_head") != git(worktree, "rev-parse", "HEAD")
     ):
