@@ -27,3 +27,7 @@ Adapted from original ECC `marketing-campaign`, scoped to **recruitment and onbo
 This skill **drafts and plans**, but does **not** scrape addresses, send mass email/DMs, subscribe users, publish to social media, run ads, purchase domains or contact communities without explicit permission and applicable consent requirements. Use existing Issues for decisions and record each campaign's scope and measurements there when authorized. Never publish unpublished books, real manuscript text, private author identities, secrets or raw invite tokens.
 
 **Output:** audience, research support, accurate feature claims, channel and content plan, staged onboarding sequence, consent/privacy checks, testable KPI and unknowns. Use `NOT TESTED` for hypothetical results.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

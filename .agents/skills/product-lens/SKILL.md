@@ -40,3 +40,7 @@ Check actual pilot signals: admitted/activated authors, authors reaching a saved
 Return a short **decision record** with goal/actor, evidence (Issue, code, observation), unknowns, options, outcome, pilot risk and next validation. Put durable changes in an existing Issue or its comments, with authorization to write. A decided feature goes to `to-spec` then `to-tickets` as needed; unresolved design goes to `grill-with-docs`. Never create a new `PRODUCT-BRIEF.md` by default.
 
 **Privacy:** no manuscript excerpts, private titles, invite tokens, raw prompts or private author identities in Issues, artifacts, analytics or examples. Human approval remains necessary for beta admission and launch.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.
