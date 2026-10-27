@@ -76,3 +76,7 @@ Work only on currently unblocked decisions. When a decision resolves:
 Stop Wayfinder when the path to implementation is clear enough that no material product/domain/architecture decision must be invented by the implementation agent.
 
 Then create/update the canonical spec and use `to-tickets` for implementation slices.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.
