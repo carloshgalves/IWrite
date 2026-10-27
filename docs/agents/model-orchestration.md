@@ -36,3 +36,46 @@ python3 scripts/agents/orchestrate.py --execute --issue 278 # supervised, only i
 ```
 
 Safety rules: existing Draft PR resumes from validation, not implementation; dirty/stale worktrees stop instead of being overwritten; exact changed files are verified (including nested untracked files) before staging and ordinary Git hooks run; after a remediation commit, regression tests must pass again against the amended HEAD prior to finding closure. No merge, deployment or release authorization. All CI evidence uses `docs/agents/ci-billing-fallback.md`.
+
+## Codex sandbox validation preflight and blocked-state recovery
+
+Before an expensive validation, the Codex executor launches a short **child-sandbox
+preflight** (Luna Medium, bounded to 120 s) to check the capabilities required
+by the Issue: a loopback TCP bind and read-only Docker daemon access. **Success
+in the interactive WSL terminal does not establish that a subprocess running
+with the Codex workspace-write sandbox has either capability.** No Docker
+containers are created by the preflight.
+
+Validation results distinguish \`PASS\`, confirmed \`FAIL\`, \`NOT_RUN\`,
+\`BLOCKED_ENVIRONMENT\` and \`BLOCKED_QUOTA\`. A genuinely failing test first
+goes to an independent read-only \`diagnose\` phase (Sol High); only concrete
+reproduced findings enter bounded TDD remediation. Missing test evidence,
+socket \`EPERM\` or Docker permission denial never becomes a green test.
+Each blocked validation saves its phase, original HEAD, status, and evidence in
+\`target/model-orchestration/issue-N/state.json\`. Rerunning the same HEAD
+without an explicit retry refuses duplicate agent/tool spending.
+
+After resolving the required environment capability, the operator may issue:
+
+\`\`\`bash
+cd ~/dev/IWrite
+python3 scripts/agents/orchestrate.py --issue 278           # no mutations
+python3 scripts/agents/orchestrate.py --execute --issue 278 --retry-blocked
+\`\`\`
+
+**The retry flag does not loosen sandbox permissions.** If the sandbox is still
+restricted, it will remain blocked; never try to bypass it automatically. The
+safe alternative is an operator-authorized independent validation from a
+regular WSL terminal, using a **new test-owned** PostgreSQL/container
+environment, exact commands and exit codes, scoped cleanup and an evidence
+record tied to the final SHA. A past PASS documented at a different revision,
+or a historical report without checkable logs, is not automatically accepted
+as current PASS. A human reviews those external results and determines the
+next release/PR gate; this CLI does not import an attestation as automatic
+approval.
+
+When a remediation was committed but the validation was interrupted, the
+state file retains \`awaiting_post_remediation_validation\` with the HEAD and
+original findings, so resumption starts with tests and closure review rather
+than reimplementing the same fix. Model entitlement and quota limits remain
+in force; no automatic sandbox escalation, paid infrastructure, merge or deploy.
