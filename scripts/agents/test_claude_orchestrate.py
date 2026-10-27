@@ -40,8 +40,8 @@ class ClaudeRoutes(unittest.TestCase):
             self.assertEqual(f["name"], "orchestrate")
             self.assertEqual(f["disable-model-invocation"], "true")
         body = s.read_text(encoding="utf-8")
-        for term in ("codex exec", "Native Claude Code delegation",
-                     "iwrite-review", "/tasks", "CI_NOT_RUN"):
+        for term in ("native Agent tool", "iwrite-review",
+                     "/tasks", "CI_NOT_RUN", "Never merge"):
             self.assertIn(term, body)
     def test_ci_fallback_referenced_by_all_skills(self):
         skills = list((ROOT / ".agents/skills").glob("*/SKILL.md"))

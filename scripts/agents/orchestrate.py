@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
@@ -147,6 +147,8 @@ def prepare_worktree(repo: Path, issue: dict, pr: dict | None) -> tuple[Path, st
         raise RuntimeError("Unsafe branch name")
     existing = find_worktree(repo, branch)
     if existing:
+        if safe_changes(existing):
+            raise RuntimeError("Existing worktree is dirty; preserve WIP, checkpoint manually before automation")
         return existing, branch
     worktree = repo / ".worktrees" / f"orchestrate-{issue['number']}"
     if worktree.exists():
@@ -162,38 +164,73 @@ def prepare_worktree(repo: Path, issue: dict, pr: dict | None) -> tuple[Path, st
     return worktree, branch
 
 
+def validate_path(worktree: Path, path: str) -> None:
+    """Reject protected files, traversal, directories and symlinks before staging."""
+    rel = PurePosixPath(path)
+    if not path or rel.is_absolute() or ".." in rel.parts or "\\" in path:
+        raise RuntimeError(f"Unsafe Git path: {path}")
+    parts = rel.parts
+    if path in PROTECTED_FILES or path.startswith(PROTECTED_PREFIXES) or any(
+        part in BLOCKED_PATH_PARTS or part.startswith(".env") for part in parts
+    ) or path.lower().endswith(BLOCKED_SUFFIXES):
+        raise RuntimeError(f"Sensitive/generated path in working tree: {path}")
+    entry = worktree / path
+    if entry.is_symlink() or (entry.exists() and not entry.is_file()):
+        raise RuntimeError(f"Refusing symlink/non-regular file: {path}")
+
+
 def safe_changes(worktree: Path) -> list[str]:
-    p = subprocess.run(["git", "-C", str(worktree), "status", "--porcelain", "-z"],
-                       capture_output=True, check=True)
-    rows = p.stdout.decode("utf-8").split("\0")
+    """Enumerate each untracked file, including nested files, not collapsed folders."""
+    output = subprocess.run(
+        ["git", "-C", str(worktree), "status", "--porcelain=v1",
+         "--untracked-files=all", "-z"],
+        capture_output=True, check=True,
+    ).stdout.decode("utf-8", errors="strict").split("\0")
     paths = []
     i = 0
-    while i < len(rows):
-        item = rows[i]
+    while i < len(output):
+        item = output[i]
         if not item:
             break
+        if len(item) < 4 or item[2] != " ":
+            raise RuntimeError("Unexpected porcelain record; refuse staging")
+        status = item[:2]
         path = item[3:]
-        if item[:2][0] == "R" or item[:2][1] == "R":
-            i += 1
-        parts = Path(path).parts
-        if path in PROTECTED_FILES or path.startswith(PROTECTED_PREFIXES) or any(part in BLOCKED_PATH_PARTS or part.startswith(".env") for part in parts) or (
-            path.endswith(BLOCKED_SUFFIXES)
-        ):
-            raise RuntimeError(f"Sensitive/generated path in working tree: {path}")
+        validate_path(worktree, path)
         paths.append(path)
+        if "R" in status or "C" in status:
+            i += 1
+            if i >= len(output) or not output[i]:
+                raise RuntimeError("Malformed renamed/copied Git record")
+            validate_path(worktree, output[i])
+            paths.append(output[i])
         i += 1
-    return paths
+    return sorted(set(paths))
 
 
 def checkpoint(worktree: Path, issue: int, phase: str, *, wip: bool = False) -> bool:
-    if not safe_changes(worktree):
+    paths = safe_changes(worktree)
+    if not paths:
         return False
     git(worktree, "diff", "--check")
-    git(worktree, "add", "-A")
+    git(worktree, "add", "-A", "--", *paths)
+    staged = set(filter(None, git(worktree, "diff", "--cached", "--name-only", "-z").split("\0")))
+    if not staged or not staged.issubset(set(paths)):
+        raise RuntimeError("Staged paths differ from inspected allowlist; stop before commit")
+    for path in staged:
+        validate_path(worktree, path)
     git(worktree, "diff", "--cached", "--check")
     msg = f"{'wip' if wip else 'chore'}(agent): #{issue} {phase} checkpoint"
-    git(worktree, "-c", "core.hooksPath=/dev/null", "commit", "-m", msg)
-    git(worktree, "push", "origin", f"HEAD:refs/heads/{git(worktree, 'branch', '--show-current')}")
+    # Repository hooks MUST run; never suppress security or quality hooks.
+    git(worktree, "commit", "-m", msg)
+    changed = set(filter(None, git(worktree, "diff-tree", "--no-commit-id",
+                                   "--name-only", "-r", "HEAD").splitlines()))
+    if not changed or not changed.issubset(set(paths)):
+        raise RuntimeError("Commit hook added unexpected paths; not pushing")
+    for path in changed:
+        validate_path(worktree, path)
+    git(worktree, "push", "origin",
+        f"HEAD:refs/heads/{git(worktree, 'branch', '--show-current')}")
     return True
 
 
@@ -354,10 +391,16 @@ def run(args: argparse.Namespace) -> int:
         raise RuntimeError("Codex CLI not installed")
     evidence = repo / "target" / "model-orchestration" / f"issue-{issue['number']}"
     state_path = evidence / "state.json"
-    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {
+    has_state = state_path.exists()
+    state = json.loads(state_path.read_text(encoding="utf-8")) if has_state else {
         "parent": issue["number"], "issue": issue["number"], "completed": [],
         "cycles": 0, "escalated": False,
     }
+    if pr and not has_state:
+        # A published Draft PR is already an implementation checkpoint.
+        # Never rerun feature implementation over somebody else's committed work.
+        state["completed"] = ["tickets", "implement"]
+        state["resume_kind"] = "existing_pr_validate_first"
     if state["parent"] != issue["number"]:
         raise RuntimeError("State belongs to another Issue")
     if state.get("finalized"):
@@ -411,6 +454,14 @@ def run(args: argparse.Namespace) -> int:
                              "--json", "number,title,body,labels"])
             pr = linked_pr(issue_number, prs)
     worktree, branch = prepare_worktree(repo, issue, pr)
+    if pr:
+        remote = gh_json(["pr", "view", str(pr["number"]), "--json", "headRefOid,isDraft"])
+        if not remote["isDraft"]:
+            raise RuntimeError("Existing PR is not Draft; refuse automated edits")
+        if git(worktree, "rev-parse", "HEAD") != remote["headRefOid"]:
+            raise RuntimeError("Existing PR branch is stale; sync it manually, never reset/force-push")
+    if safe_changes(worktree):
+        raise RuntimeError("Worktree has pre-existing local changes; refuse unattended execution")
     state["branch"] = branch
     state["worktree"] = str(worktree)
     save_state(state_path, state)
@@ -429,6 +480,8 @@ def run(args: argparse.Namespace) -> int:
             raise
         checkpoint(worktree, issue["number"], phase)
         state["completed"].append(phase)
+        if phase == "tests":
+            state["tests_for_head"] = git(worktree, "rev-parse", "HEAD")
         save_state(state_path, state)
         if phase == "implement":
             pr = ensure_draft_pr(worktree, issue, branch, pr)
@@ -470,8 +523,26 @@ def run(args: argparse.Namespace) -> int:
             save_state(state_path, state)
             raise
         checkpoint(worktree, issue["number"], "remediate")
+        # An amended HEAD invalidates the previous test result. The closure
+        # reviewer never accepts fixes without regressions re-executed.
+        try:
+            verified = codex_run("tests", prompt("tests", issue, pr, evidence,
+                                 output["findings"]), worktree, evidence,
+                                 schema=TESTS_SCHEMA)
+            if verified["result"] != "PASS" or not verified["evidence"]:
+                raise RuntimeError("Post-remediation regression tests missing/failed; block closure")
+        except Exception:
+            checkpoint(worktree, issue["number"], "post-remediation-tests", wip=True)
+            save_state(state_path, state)
+            raise
+        checkpoint(worktree, issue["number"], "post-remediation-tests")
+        state["tests_for_head"] = git(worktree, "rev-parse", "HEAD")
         state["cycles"] += 1
         save_state(state_path, state)
+    if state.get("result") == "READY_FOR_HUMAN_REVIEW" and (
+        state.get("tests_for_head") != git(worktree, "rev-parse", "HEAD")
+    ):
+        state["result"] = "BLOCKED_STALE_TEST_EVIDENCE"
     save_state(state_path, state)
     codex_run("report", prompt("report", issue, pr, evidence), worktree, evidence)
     summary = (f"Automated delivery #{issue['number']} at PR #{pr['number']}: "

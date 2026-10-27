@@ -133,11 +133,14 @@ first-author outreach -> market-research -> marketing-campaign -> product-lens
 These skills are guidance for engineering work. They do not replace the architecture, GitHub Issues, tests, ADRs, or human product decisions.
 
 
-## Issue-to-Draft multi-model delivery
+## Claude Code multi-model delivery
 
-Explicit command `$orchestrate` invokes `.agents/skills/orchestrate/SKILL.md` and its local runner `scripts/agents/orchestrate.py`.
-It selects eligible GitHub Issues, reuses Draft PRs, splits oversized work into at most three vertical tickets, and routes each phase to Luna Medium, Sol Medium, Sol High or (only for exceptional architecture) Astra High. It checkpoints progress and stops before merge/deploy. Use the runner dry-run before allowing an unattended pilot; details in `docs/agents/model-orchestration.md`.
+The explicit `/orchestrate` command uses `.agents/skills/orchestrate/SKILL.md` to delegate eligible approved Issues to native Claude Code subagents in `.claude/agents/iwrite-*.md`. It preserves TDD, independent review, issue/PR checkpoints, Draft PR handoff and human merge/deploy gates. Implementation never uses an autonomous Python executor in this branch. See `docs/agents/model-orchestration.md` and `docs/agents/ci-billing-fallback.md`.
 
 ## Mandatory CI/billing fallback for every skill
 
 Every skill, wrapper, subagent and orchestration phase must apply `docs/agents/ci-billing-fallback.md` whenever CI is unavailable, including suspected billing/runner exhaustion. `runner_id=0` plus zero steps is **CI_NOT_RUN**, not a failed code test and not proof of a billing cause. Run proportionate local verification with exit codes in isolated resources, report gaps, and preserve human merge/release gates. This global rule applies even where a skill does not repeat its text.
+
+## Codex executor — optional extension
+
+The Codex-specific `$orchestrate` path uses `scripts/agents/orchestrate.py` to launch bounded, separate Luna/Sol/Astra sessions, with workspace guards and Draft PR handoff. It is independent of Claude Code's native Agent delegation. See `docs/agents/model-orchestration.md`; never merge or deploy automatically.

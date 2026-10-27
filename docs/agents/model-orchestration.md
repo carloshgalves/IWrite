@@ -1,44 +1,38 @@
-# Bounded multi-model issue orchestration
+# Claude Code orchestration — IWrite
 
-Entrypoint: `$orchestrate` in the Codex CLI (after this Draft PR is merged), or `python3 scripts/agents/orchestrate.py` for a safe read-only selection dry-run.
+Use `/orchestrate [#issue]` **after** integration. The command is a native Claude Code skill, not a Python launcher; it delegates each phase through eight named project subagents in `.claude/agents/iwrite-*.md`. Read `.agents/skills/orchestrate/SKILL.md` for the binding workflow and `docs/agents/ci-billing-fallback.md` for the CI policy applying to all 25 skills.
 
-## What it does
+| Work | Model / effort |
+|---|---|
+| Status, bounded logs, Issue/PR reconnaissance, handoff | Haiku Medium |
+| Ticket decomposition, tests/docs, closure of known findings | Sonnet Medium |
+| Feature coding, difficult regressions, independent semantic/security/spec review | Sonnet High |
+| One exceptional unresolved >=4-area normative ADR consultation | Opus High, read-only |
 
-One local coordinator reads open GitHub Issues and PRs, prefers a resumable Draft PR over inventing new work, checks explicit blockers, asks Sol Medium to decide whether tickets are needed, invokes Sol High for code and independent review, uses Sol Medium for tests and known-finding closure, and Luna Medium for a short handoff. If needed, only a genuinely cross-module architectural decision escalates for one Astra High read-only consultation. It stops at a Draft PR with outstanding manual gates; there is no merge or deployment path.
+Agent frontmatter requests the model and effort, but user/account settings and quotas may override/deny access. The parent model stays unchanged. Verify the effective route with `/tasks` on first supervised run; do not silently substitute another model or claim quota evasion. XHigh only with explicit human consent.
 
-This is not automatic switching of the interactive parent model: Python starts a separate `codex exec` process per phase with explicit `--model` and `-c model_reasoning_effort=...`. Parent session model stays what the user selected. Independent subprocesses prevent growing one enormous chat context; they still share account credit limits. A quota failure does not bypass those limits or retry with an unapproved model.
+The workflow selects an already approved Issue or resumes an authorized Draft PR, performs focused TDD and test evidence, publishes Git-first checkpoints, requests two read-only reviews, remediates confirmed findings with regression checks, and ends with a Draft PR **without merge, deploy, public beta changes or closing the Issue**. No autonomous Python executor is installed by this branch.
 
-## Commands
+If Actions fails before runner allocation, report `CI_NOT_RUN` rather than faulty application code or proof of billing. Run proportionate tests on isolated resources with real exit codes, and record unresolved safety/release gates. Never claim unrun E2E PASS.
+
+Run structural tests locally before merging:
 
 ```bash
-cd ~/dev/IWrite
-python3 -m unittest discover -s scripts/agents -p test_orchestrate.py
+python3 -m unittest discover -s scripts/agents -p test_claude_orchestrate.py
 node .agents/validate-skills.mjs
-python3 scripts/agents/orchestrate.py
-python3 scripts/agents/orchestrate.py --issue 278
-python3 scripts/agents/orchestrate.py --execute --issue 278
+git diff --check
 ```
 
-To let the agent choose work after a dry-run, use `python3 scripts/agents/orchestrate.py --execute`; the user invokes `$orchestrate` for the same bounded workflow. `--allow-astra-xhigh` explicitly authorizes XHigh ONLY on a verified exceptional architectural escalation; it does not select Astra for routine phases.
+A first runtime pilot must be supervised on noncritical approved work; these structural tests do not verify the provider/Claude entitlement.
 
-## Recovery and limits
+## Codex CLI extension — PR B
 
-- Local phase logs and machine state: `target/model-orchestration/issue-N/`, ignored by Git. No manuscript/private content may be copied into prompts or attached to Issues/PRs.
-- The runner saves one checkpoint commit and pushes on every successful editing phase. On quota errors or timeouts, the current phase is not marked passed and an explicit WIP checkpoint is pushed when file safety checks permit. To resume use the same Issue; do not reset/force push/reimplement a completed slice.
-- New implementation starts on a dedicated `agent/orchestrate/issue-N` worktree/branch; an already-open PR's branch and existing worktree are reused.
-- Only Issues labelled `status:ready` or attached to an existing open PR are eligible automatically; epics, blocked tasks and declared unclosed dependencies are excluded. The script does not make a product decision when the ticket-analysis phase says BLOCKED.
-- At most 3 new child tickets if decomposition is necessary; at most 2 remediation cycles plus an independent closure review; one Astra escalation maximum. The script does not automatically mark Draft PR ready for review.
-- The testing stage emits structured PASS/FAIL/NOT_RUN with commands and exit codes. A missing evidence list, failed test or unexecuted test halts the flow rather than being labelled green.
-- CI billing/runner shortage, missing Docker privileges, missing Codex model entitlement, lack of independent tester or unmet operational gates are blockers, NOT passing test results.
+The Codex-specific `$orchestrate` path is implemented by `scripts/agents/orchestrate.py`. It runs separate `codex exec` sessions per bounded phase: Luna Medium for status/handoff, Sol Medium for tickets/tests/known-finding closure, Sol High for coding/reviews/remediation, and Astra High only for an exceptional normative cross-module ADR (xhigh explicit opt-in). It **does not** switch the interactive Codex parent itself and does not circumvent usage quotas.
 
-## Safety boundaries and important limitations
+```bash
+python3 -m unittest discover -s scripts/agents -p test_orchestrate.py
+python3 scripts/agents/orchestrate.py                        # dry-run
+python3 scripts/agents/orchestrate.py --execute --issue 278 # supervised, only if Issue eligible
+```
 
-The script does not provide a hard financial quota API, so elapsed time is bounded per Codex phase but token charges may vary. Be conservative on the first supervised run. Running it from an active coding worktree risks overlapping edits: use a separate session when the current feature is still being modified.
-
-Test phases are performed by the model within the Codex workspace-write sandbox; if Docker or networking is denied, record NOT RUN rather than escalating to dangerous full-access mode. The reporter cannot certify integration tests or release readiness without evidence. It never merges automatically and does not resolve the unrelated #295 privilege-isolation finding in older GitHub-hosted workflows.
-
-Before merging this tooling PR, run the unit/skill-validator suite locally and review the subprocess execution permissions on your installed Codex release. No unattended pilot is claimed in this PR.
-
-## Claude Code native orchestration
-
-The same `/orchestrate` command delegates phases to eight `.claude/agents/iwrite-*.md` roles (Haiku Medium, Sonnet Medium/High and, extremely rarely, Opus High). This coexists with the Python/Codex subprocess executor, but Claude must never invoke Codex as a fake model switch. An interactive parent delegates via Agent tool and must verify effective model/effort in `/tasks`. Applies `docs/agents/ci-billing-fallback.md`. Human merge gate unchanged.
+Safety rules: existing Draft PR resumes from validation, not implementation; dirty/stale worktrees stop instead of being overwritten; exact changed files are verified (including nested untracked files) before staging and ordinary Git hooks run; after a remediation commit, regression tests must pass again against the amended HEAD prior to finding closure. No merge, deployment or release authorization. All CI evidence uses `docs/agents/ci-billing-fallback.md`.
