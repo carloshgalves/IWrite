@@ -117,18 +117,22 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(git("log", "-1", "--pretty=%s").stdout.strip(), "base")
 
     def execute_fake_pr(self, *, old_state=False, fail_post_tests=False,
-                        preflight_blocked=False, fail_initial_tests=False):
+                        preflight_blocked=False, fail_initial_tests=False,
+                        resume_post_tests=False):
         import json
         from argparse import Namespace
         with TemporaryDirectory() as d:
             root = Path(d)
-            if old_state:
+            if old_state or resume_post_tests:
                 state_path = root / "target/model-orchestration/issue-278/state.json"
                 state_path.parent.mkdir(parents=True)
                 state_path.write_text(json.dumps({
                     "parent": 278, "issue": 278,
                     "completed": ["tickets", "implement", "tests"],
-                    "cycles": 0, "escalated": False, "tests_for_head": "abc123"
+                    "cycles": 0, "escalated": False, "tests_for_head": "abc123",
+                    **({"awaiting_post_remediation_validation": {
+                        "head": "abc123", "findings": ["stale 401"],
+                    }} if resume_post_tests else {}),
                 }))
             target = issue(278, "status:ready")
             pr = {"number": 294, "headRefName": "feat/278-draft-recovery",
@@ -190,6 +194,8 @@ class RoutingTests(unittest.TestCase):
                     result = 2
                 else:
                     result = mod.run(args)
+            self.last_fake_state = json.loads(
+                (root / "target/model-orchestration/issue-278/state.json").read_text())
             return result, phases
 
     def test_resumed_draft_pr_never_reimplements(self):
@@ -211,6 +217,18 @@ class RoutingTests(unittest.TestCase):
         result, phases = self.execute_fake_pr(preflight_blocked=True)
         self.assertEqual(result, 2)
         self.assertEqual(phases, ["preflight"])
+
+    def test_interrupted_post_remediation_resumes_at_tests_without_reimplementing(self):
+        result, phases = self.execute_fake_pr(resume_post_tests=True)
+        self.assertEqual(result, 0)
+        self.assertEqual(phases, ["preflight", "tests", "closure", "report"])
+        self.assertNotIn("awaiting_post_remediation_validation", self.last_fake_state)
+
+    def test_blocked_post_remediation_preserves_checkpoint_for_retry(self):
+        result, phases = self.execute_fake_pr(old_state=True, fail_post_tests=True)
+        self.assertEqual(result, 2)
+        self.assertIn("awaiting_post_remediation_validation", self.last_fake_state)
+        self.assertEqual(self.last_fake_state["blocked_validation"]["status"], "NOT_RUN")
 
     def test_real_test_failure_enters_independent_diagnosis_not_unbounded_retry(self):
         result, phases = self.execute_fake_pr(fail_initial_tests=True)
