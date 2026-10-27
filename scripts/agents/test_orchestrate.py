@@ -68,7 +68,7 @@ class RoutingTests(unittest.TestCase):
 
     def test_tests_must_report_real_evidence(self):
         self.assertEqual(mod.TESTS_SCHEMA["properties"]["result"]["enum"],
-                         ["PASS", "FAIL", "NOT_RUN"])
+                         ["PASS", "FAIL", "NOT_RUN", "BLOCKED_ENVIRONMENT", "BLOCKED_QUOTA"])
 
     def test_closure_uses_known_findings_not_a_reinvented_spec(self):
         msg = mod.prompt("closure", issue(278), None, Path("/tmp/log"),
@@ -116,7 +116,8 @@ class RoutingTests(unittest.TestCase):
                 mod.checkpoint(root, 278, "implement")
             self.assertEqual(git("log", "-1", "--pretty=%s").stdout.strip(), "base")
 
-    def execute_fake_pr(self, *, old_state=False, fail_post_tests=False):
+    def execute_fake_pr(self, *, old_state=False, fail_post_tests=False,
+                        preflight_blocked=False, fail_initial_tests=False):
         import json
         from argparse import Namespace
         with TemporaryDirectory() as d:
@@ -141,6 +142,17 @@ class RoutingTests(unittest.TestCase):
             phases = []
             def fake_model(name, *_args, **_kwargs):
                 phases.append(name)
+                if name == "preflight":
+                    if preflight_blocked:
+                        return {"result": "BLOCKED_ENVIRONMENT",
+                                "evidence": ["docker info exit 1: permission denied"],
+                                "blocked_capabilities": ["docker_socket"]}
+                    return {"result": "READY",
+                            "evidence": ["socket bind and docker info exit 0"],
+                            "blocked_capabilities": []}
+                if name == "diagnose":
+                    return {"verdict": "FINDINGS", "findings": ["Reproduced lost-update regression"],
+                            "escalation_reason": "", "affected_areas": []}
                 if name == "review":
                     if old_state:
                         return {"verdict": "FINDINGS", "findings": ["stale 401"],
@@ -151,6 +163,8 @@ class RoutingTests(unittest.TestCase):
                     return {"verdict": "PASS", "findings": [],
                             "escalation_reason": "", "affected_areas": []}
                 if name == "tests":
+                    if fail_initial_tests and phases.count("tests") == 1:
+                        return {"result": "FAIL", "evidence": ["repeatable assertion failure"]}
                     return {"result": "NOT_RUN" if fail_post_tests else "PASS",
                             "evidence": [] if fail_post_tests else ["synthetic command exit 0"]}
             from contextlib import ExitStack
@@ -170,8 +184,8 @@ class RoutingTests(unittest.TestCase):
                 for obj, name, kwargs in mocks:
                     stack.enter_context(patch.object(obj, name, **kwargs))
                 args = Namespace(issue=278, execute=True, allow_astra_xhigh=False)
-                if fail_post_tests:
-                    with self.assertRaisesRegex(RuntimeError, "Post-remediation regression"):
+                if fail_post_tests or preflight_blocked:
+                    with self.assertRaisesRegex(RuntimeError, "VALIDATION_BLOCKED"):
                         mod.run(args)
                     result = 2
                 else:
@@ -181,17 +195,30 @@ class RoutingTests(unittest.TestCase):
     def test_resumed_draft_pr_never_reimplements(self):
         result, phases = self.execute_fake_pr()
         self.assertEqual(result, 0)
-        self.assertEqual(phases, ["tests", "review", "report"])
+        self.assertEqual(phases, ["preflight", "tests", "review", "report"])
 
     def test_review_closure_only_after_new_regressions(self):
         result, phases = self.execute_fake_pr(old_state=True)
         self.assertEqual(result, 0)
-        self.assertEqual(phases, ["review", "remediate", "tests", "closure", "report"])
+        self.assertEqual(phases, ["review", "remediate", "preflight", "tests", "closure", "report"])
 
     def test_missing_post_remediation_evidence_blocks_closure(self):
         result, phases = self.execute_fake_pr(old_state=True, fail_post_tests=True)
         self.assertEqual(result, 2)
-        self.assertEqual(phases, ["review", "remediate", "tests"])
+        self.assertEqual(phases, ["review", "remediate", "preflight", "tests"])
+
+    def test_sandbox_preflight_blocks_before_expensive_tests(self):
+        result, phases = self.execute_fake_pr(preflight_blocked=True)
+        self.assertEqual(result, 2)
+        self.assertEqual(phases, ["preflight"])
+
+    def test_real_test_failure_enters_independent_diagnosis_not_unbounded_retry(self):
+        result, phases = self.execute_fake_pr(fail_initial_tests=True)
+        self.assertEqual(result, 0)
+        self.assertEqual(phases, [
+            "preflight", "tests", "diagnose", "remediate",
+            "preflight", "tests", "closure", "report",
+        ])
 
     def test_prompts_prohibit_merging_and_recursive_calls(self):
         sample = issue(278, "status:ready")
