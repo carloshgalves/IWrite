@@ -15,8 +15,14 @@ import shutil
 import subprocess
 import sys
 
+from validation_gate import (
+    assert_retry_allowed, blocked_checkpoint, preflight_decision, validation_decision,
+)
+
 ROUTES = {
     "tickets": ("gpt-6.1-sol", "medium", 420, "read-only"),
+    "preflight": ("gpt-6-luna", "medium", 120, "workspace-write"),
+    "diagnose": ("gpt-6.1-sol", "high", 360, "read-only"),
     "implement": ("gpt-6.1-sol", "high", 840, "workspace-write"),
     "tests": ("gpt-6.1-sol", "medium", 600, "workspace-write"),
     "review": ("gpt-6.1-sol", "high", 600, "read-only"),
@@ -47,8 +53,22 @@ TICKET_SCHEMA = {
 TESTS_SCHEMA = {
     "type": "object", "additionalProperties": False,
     "required": ["result", "evidence"],
-    "properties": {"result": {"type": "string", "enum": ["PASS", "FAIL", "NOT_RUN"]},
-                   "evidence": {"type": "array", "items": {"type": "string"}}},
+    "properties": {
+        "result": {"type": "string", "enum": [
+            "PASS", "FAIL", "NOT_RUN", "BLOCKED_ENVIRONMENT", "BLOCKED_QUOTA",
+        ]},
+        "evidence": {"type": "array", "items": {"type": "string"}},
+        "blockers": {"type": "array", "items": {"type": "string"}},
+    },
+}
+PREFLIGHT_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["result", "evidence", "blocked_capabilities"],
+    "properties": {
+        "result": {"type": "string", "enum": ["READY", "BLOCKED_ENVIRONMENT"]},
+        "evidence": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "blocked_capabilities": {"type": "array", "items": {"type": "string"}},
+    },
 }
 REVIEW_SCHEMA = {
     "type": "object",
@@ -286,12 +306,31 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
         "implement": ("Use implement and tdd skills. Apply one approved vertical slice; "
                       "write narrow regressions as appropriate. Do NOT create PRs or run massive "
                       "suites yet; leave code in worktree. Do not run git commit/push."),
+        "preflight": ("Before any expensive tests, inspect the originating spec and identify "
+                      "whether Docker/PostgreSQL and loopback TCP bind are required. In THIS child "
+                      "sandbox (not the host WSL), run a read-only docker info probe and a tiny "
+                      "Python loopback bind on an ephemeral port. Report commands, exit codes "
+                      "and which capabilities actually required by this issue are blocked. "
+                      "READY only when the required capabilities are proven. Do not alter "
+                      "Docker resources, change permissions, edit source files or request sandbox "
+                      "bypass. Do not infer capability from host-side evidence."),
+        "diagnose": ("Read the last test result, test logs and current HEAD. Use diagnosing-bugs "
+                     "in READ-ONLY mode to distinguish a reproducible product regression from "
+                     "EPERM/Docker denial, missing tools, timeout or unexecuted checks. Report "
+                     "FINDINGS only for concrete reproducible product defects with tests or "
+                     "stack traces and a specific invariant; otherwise BLOCKED with evidence. "
+                     "Never fix code, escalate permissions or assume a sandbox failure is a bug."),
         "tests": ("Use tdd, regression-audit and browser-qa only where risk warrants it. "
                   "Execute focused tests and relevant broader verification once, record real "
                   "exit codes. Fresh isolated PostgreSQL/Docker resources only and scoped cleanup. "
                   "Avoid polling logs or rerunning green suites. Return PASS only if actually "
                   "executed relevant tests passed, with concrete command, exit status and "
-                  "resource teardown evidence. Return FAIL or NOT_RUN otherwise. "
+                  "resource teardown evidence. Classify actual product assertion failures as "
+                  "FAIL; a required socket/Docker sandbox denial as BLOCKED_ENVIRONMENT, "
+                  "a quota rejection as BLOCKED_QUOTA, and unexecuted checks as NOT_RUN. "
+                  "Record blockers explicitly and do not call them regressions. "
+                  "Prior reports are context, not proof on this HEAD without independently "
+                  "verifiable logs/exit codes and unchanged behavior. "
                   "Do not commit/push."),
         "closure": ("Verify only the previously confirmed findings and their regressions, "
                     "independently of the remediator. If ANY finding remains or NEW safety issue "
@@ -467,20 +506,67 @@ def run(args: argparse.Namespace) -> int:
             raise RuntimeError("Existing PR branch is stale; sync it manually, never reset/force-push")
     if safe_changes(worktree):
         raise RuntimeError("Worktree has pre-existing local changes; refuse unattended execution")
+    head = git(worktree, "rev-parse", "HEAD")
+    assert_retry_allowed(state, head=head,
+                         retry_requested=getattr(args, "retry_blocked", False))
     state["branch"] = branch
     state["worktree"] = str(worktree)
     save_state(state_path, state)
+
+    def validated_tests(findings: list[str] | None = None) -> dict:
+        current_head = git(worktree, "rev-parse", "HEAD")
+        probe = codex_run("preflight", prompt("preflight", issue, pr, evidence),
+                          worktree, evidence, schema=PREFLIGHT_SCHEMA)
+        if safe_changes(worktree):
+            raise RuntimeError("Read-only sandbox preflight changed tracked/untracked source")
+        if preflight_decision(probe) == "BLOCK":
+            blocked_checkpoint(state, head=current_head, phase="preflight",
+                               status="BLOCKED_ENVIRONMENT", evidence=probe["evidence"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: required capabilities unavailable inside "
+                               "Codex sandbox. Inspect preflight-final.json and state.json; "
+                               "external host access does not authorize sandbox bypass.")
+        result = codex_run("tests", prompt("tests", issue, pr, evidence, findings),
+                           worktree, evidence, schema=TESTS_SCHEMA)
+        action = validation_decision(result)
+        if action == "BLOCK":
+            blocked_checkpoint(state, head=current_head, phase="tests",
+                               status=result["result"], evidence=result["evidence"])
+            save_state(state_path, state)
+            raise RuntimeError(f"VALIDATION_BLOCKED ({result['result']}): see "
+                               "tests-final.json. No rerun or sandbox escalation by default.")
+        if action == "PASS":
+            state.pop("blocked_validation", None)
+        return result
+
     for phase in ("implement", "tests"):
         if phase in state["completed"]:
             continue
+        if phase == "tests" and state.get("pending_test_findings"):
+            # Resume a previously diagnosed failure, never replay implementation.
+            break
         try:
-            stage_result = codex_run(phase, prompt(phase, issue, pr, evidence), worktree, evidence,
-                                     schema=TESTS_SCHEMA if phase == "tests" else None)
-            if phase == "tests" and (stage_result["result"] != "PASS" or not stage_result["evidence"]):
-                raise RuntimeError(f"Validation not proven: {stage_result['result']}; "
-                                   "see tests-final.json. No implicit PASS.")
+            stage_result = (validated_tests() if phase == "tests" else
+                            codex_run(phase, prompt(phase, issue, pr, evidence),
+                                      worktree, evidence))
+            if phase == "tests" and validation_decision(stage_result) == "DIAGNOSE":
+                diagnosis = codex_run("diagnose", prompt("diagnose", issue, pr, evidence),
+                                      worktree, evidence, schema=REVIEW_SCHEMA)
+                if diagnosis["verdict"] != "FINDINGS" or not diagnosis["findings"]:
+                    blocked_checkpoint(state, head=git(worktree, "rev-parse", "HEAD"),
+                                       phase="diagnose", status="FAIL_UNCONFIRMED",
+                                       evidence=stage_result["evidence"])
+                    save_state(state_path, state)
+                    raise RuntimeError("Validation failed but no product defect was confirmed; "
+                                       "see diagnose-final.json. Manual environmental triage required.")
+                state["pending_test_findings"] = diagnosis["findings"]
+                save_state(state_path, state)
+                break
         except Exception:
-            checkpoint(worktree, issue["number"], phase, wip=True)
+            # Preserve implementation checkpoints but do not accidentally commit
+            # experimental test/preflight mutations as a product change.
+            if phase == "implement":
+                checkpoint(worktree, issue["number"], phase, wip=True)
             save_state(state_path, state)
             raise
         checkpoint(worktree, issue["number"], phase)
@@ -493,11 +579,18 @@ def run(args: argparse.Namespace) -> int:
     if not pr:
         pr = ensure_draft_pr(worktree, issue, branch, pr)
     while True:
-        review_phase = "review" if state["cycles"] == 0 else "closure"
-        output = codex_run(review_phase,
-                           prompt(review_phase, issue, pr, evidence,
-                                  state.get("open_findings") if review_phase == "closure" else None),
-                           worktree, evidence, schema=REVIEW_SCHEMA)
+        if state.get("pending_test_findings"):
+            review_phase = "diagnose"
+            output = {"verdict": "FINDINGS",
+                      "findings": state.pop("pending_test_findings"),
+                      "escalation_reason": "", "affected_areas": []}
+            save_state(state_path, state)
+        else:
+            review_phase = "review" if state["cycles"] == 0 else "closure"
+            output = codex_run(review_phase,
+                               prompt(review_phase, issue, pr, evidence,
+                                      state.get("open_findings") if review_phase == "closure" else None),
+                               worktree, evidence, schema=REVIEW_SCHEMA)
         persist_review(pr, worktree, output, review_phase, state["cycles"],
                        git(worktree, "rev-parse", "HEAD"))
         if output["verdict"] == "PASS" and not output["findings"]:
@@ -531,17 +624,28 @@ def run(args: argparse.Namespace) -> int:
         # An amended HEAD invalidates the previous test result. The closure
         # reviewer never accepts fixes without regressions re-executed.
         try:
-            verified = codex_run("tests", prompt("tests", issue, pr, evidence,
-                                 output["findings"]), worktree, evidence,
-                                 schema=TESTS_SCHEMA)
-            if verified["result"] != "PASS" or not verified["evidence"]:
-                raise RuntimeError("Post-remediation regression tests missing/failed; block closure")
+            verified = validated_tests(output["findings"])
+            if validation_decision(verified) == "DIAGNOSE":
+                diagnosis = codex_run("diagnose",
+                                      prompt("diagnose", issue, pr, evidence, output["findings"]),
+                                      worktree, evidence, schema=REVIEW_SCHEMA)
+                if diagnosis["verdict"] != "FINDINGS" or not diagnosis["findings"]:
+                    blocked_checkpoint(state, head=git(worktree, "rev-parse", "HEAD"),
+                                       phase="diagnose", status="FAIL_UNCONFIRMED",
+                                       evidence=verified["evidence"])
+                    save_state(state_path, state)
+                    raise RuntimeError("Post-remediation failure lacks confirmed product findings")
+                state["pending_test_findings"] = diagnosis["findings"]
+                state["cycles"] += 1
+                save_state(state_path, state)
+                continue
         except Exception:
-            checkpoint(worktree, issue["number"], "post-remediation-tests", wip=True)
             save_state(state_path, state)
             raise
         checkpoint(worktree, issue["number"], "post-remediation-tests")
         state["tests_for_head"] = git(worktree, "rev-parse", "HEAD")
+        if "tests" not in state["completed"]:
+            state["completed"].append("tests")
         state["cycles"] += 1
         save_state(state_path, state)
     if state.get("result") == "READY_FOR_HUMAN_REVIEW" and (
@@ -566,6 +670,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--issue", type=int, help="Pin an Issue; default selects eligible work")
     parser.add_argument("--execute", action="store_true", help="Authorize workflow actions; default dry-run")
+    parser.add_argument("--retry-blocked", action="store_true",
+                        help="Explicitly retry a previously blocked sandbox validation")
     parser.add_argument("--allow-astra-xhigh", action="store_true",
                         help="Explicitly permit xhigh only for a justified architecture escalation")
     args = parser.parse_args()
