@@ -83,6 +83,22 @@ test("observed revocation removes local copies; a late response cannot resurrect
   await act(async () => resolve({ ...scene, contentRevision: 4 }));
   expect(listDrafts("scope-a", scene.bookId, scene.id)).toEqual([]);
 });
+test.each([401, 403, 404])("a delayed %s from an ended session cannot erase a new draft after relogin", async status => {
+  let reject!: (error: Error) => void;
+  api.updateSceneContent.mockImplementation(() => new Promise((_resolve, r) => { reject = r; }));
+  const oldView = await mount(); edit("Synthetic old session text"); save();
+  await waitFor(() => expect(api.updateSceneContent).toHaveBeenCalledTimes(1));
+  oldView.unmount();
+  act(() => clearDrafts());
+  await mount(); edit("Synthetic new session text");
+  const newDrafts = listDrafts("scope-a", scene.bookId, scene.id);
+  expect(newDrafts).toHaveLength(1);
+
+  await act(async () => reject(new ApiError("Old session denied", status)));
+
+  expect(listDrafts("scope-a", scene.bookId, scene.id)).toEqual(newDrafts);
+  expect(screen.getByLabelText("Editor sintético")).toHaveValue("Synthetic new session text");
+});
 test("revoked content authority destroys recovery instead of presenting a stale editable scene", async () => {
   const view = await mount(); edit(); view.unmount();
   api.getScene.mockResolvedValue({ ...scene, canEditContent: false }); await mount();

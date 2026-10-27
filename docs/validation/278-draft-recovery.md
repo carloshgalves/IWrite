@@ -1,5 +1,7 @@
 # #278 — implementação, validação e revisão
 
+Continuação após integrar a #282 e atualizar dependências: [revisão da PR #294](294-integration-review.md). Os resultados abaixo pertencem à implementação anterior à integração.
+
 Data: 22/10/2026. Especificação: [#278](https://github.com/carloshgalves/IWrite/issues/278), fatia da #111 para o piloto #274. Base de comparação: `89766c3221fc92a422d1a8dcc7e666add31327e4`. Revisão da working tree `feat/278-draft-recovery`; nenhuma conclusão aqui aprova o piloto inteiro.
 
 ## Resultado observado

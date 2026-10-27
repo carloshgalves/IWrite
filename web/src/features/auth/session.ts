@@ -65,7 +65,7 @@ export function useLogin() {
     // mutationCache.onError checks this flag before treating any 401 as a global session expiry, so a
     // mistyped-password attempt to switch accounts never ends (or announces the end of) a session that
     // is still valid on the server.
-    meta: { ignoreGlobalSessionExpiry: true },
+    meta: { ignoreGlobalSessionExpiry: true, establishesSession: true },
     onSuccess: (session) => applyNewSession(queryClient, router, session),
   });
 }
@@ -78,7 +78,7 @@ export function useRegister() {
     mutationFn: (input: RegisterInput) => register(input),
     // Same rationale as useLogin: an email-already-used (409) or a validation failure (400) from
     // this mutation is a local form error, never a revoked session.
-    meta: { ignoreGlobalSessionExpiry: true },
+    meta: { ignoreGlobalSessionExpiry: true, establishesSession: true },
     onSuccess: (session) => applyNewSession(queryClient, router, session),
   });
 }

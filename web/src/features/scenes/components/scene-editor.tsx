@@ -642,6 +642,9 @@ export function SceneEditor({
       }
       return savedScene;
     } catch (error) {
+      // Logout/relogin may already have created a new draft in this same account and scene.
+      // A denial of the old request must not delete that copy or refetch under the new session.
+      if (requestEpoch !== draftEpoch()) return null;
       if (error instanceof ApiError && [401, 403, 404].includes(error.status) && draftScope) {
         clearSceneDrafts(draftScope, bookId, targetSceneId);
         if (activeSceneIdRef.current === targetSceneId) {
@@ -658,7 +661,7 @@ export function SceneEditor({
       if (contentSavePromiseRef.current === savePromise) {
         contentSavePromiseRef.current = null;
       }
-      reconcilePendingRemoteContent();
+      if (requestEpoch === draftEpoch()) reconcilePendingRemoteContent();
     }
   }
 
