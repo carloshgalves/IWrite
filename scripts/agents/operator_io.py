@@ -169,6 +169,10 @@ def stream_codex_events(args: list[str], *, cwd: Path, prompt: str,
         if remaining <= 0:
             raise subprocess.TimeoutExpired(args, timeout)
         return proc.wait(timeout=remaining)
-    except (BaseException, subprocess.TimeoutExpired):
+    except BaseException:
         stop_child()
         raise
+    finally:
+        if proc.stdout is not None:
+            proc.stdout.close()
+        writer.join(timeout=1)
