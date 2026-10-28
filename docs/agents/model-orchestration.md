@@ -79,3 +79,18 @@ state file retains \`awaiting_post_remediation_validation\` with the HEAD and
 original findings, so resumption starts with tests and closure review rather
 than reimplementing the same fix. Model entitlement and quota limits remain
 in force; no automatic sandbox escalation, paid infrastructure, merge or deploy.
+
+## Adversarial review closure
+
+- A passing test checkpoint is valid only for its recorded **exact HEAD**.
+  When the Draft PR changes commit, rerun validation rather than skip it.
+- An agent timeout, nonzero exit, quota error or invalid output schema
+  records `BLOCKED_EXECUTION` before stopping. Inspect the phase log to
+  distinguish quota from infrastructure; do not infer product failure.
+- `--retry-blocked` authorizes a new attempt but preserves the previous
+  blocked evidence until another outcome supersedes it.
+- The test agent must leave the tracked/untracked source tree clean. If it
+  changes code during validation, record `BLOCKED_MUTATION`: a prior PASS
+  cannot validate a commit subsequently constructed from those changes.
+- These protections do not establish real-world Docker access, external model
+  entitlement, CI availability or beta release readiness.
