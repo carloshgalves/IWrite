@@ -604,6 +604,7 @@ def run(args: argparse.Namespace) -> int:
                 created.append(child)
                 issues = found
             issue = created[0]
+            issue["_human_decisions"] = list(state.get("human_decisions", []))
             ensure_unblocked(issue)
             state["issue"] = issue["number"]
             pr = linked_pr(issue["number"], prs)
