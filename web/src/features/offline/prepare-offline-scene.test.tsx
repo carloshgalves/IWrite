@@ -3,6 +3,7 @@ import { webcrypto } from "node:crypto";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
+import { QueryProvider } from "@/components/providers/query-provider";
 import { PrepareOfflineScene } from "./prepare-offline-scene";
 import { adoptOfflineScope, beginOfflineValidation, openOfflineScene, saveOfflineScene, suspendOfflineWorkingSet } from "./working-set";
 
@@ -21,7 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function prepare() {
-  render(<PrepareOfflineScene sceneId="scene" bookId="book" scope={grant.scope} />);
+  render(<QueryProvider><PrepareOfflineScene sceneId="scene" bookId="book" scope={grant.scope} /></QueryProvider>);
   fireEvent.change(screen.getByLabelText(/Senha local/), { target: { value: password } });
   fireEvent.submit(screen.getByRole("button").closest("form")!);
 }

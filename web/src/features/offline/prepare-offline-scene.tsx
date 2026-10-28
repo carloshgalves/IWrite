@@ -1,12 +1,20 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { ApiError, apiRequest } from "@/lib/api/client";
 import { beginOfflineValidation, rejectOfflineValidation, saveOfflineScene, type OfflineScene } from "./working-set";
 import { installOfflineShell } from "./install-shell";
 
 export function PrepareOfflineScene({ sceneId, bookId, scope }: { sceneId: string; bookId: string; scope?: string }) {
   const [pending, setPending] = useState(false), [message, setMessage] = useState("");
+  const preparation = useMutation({
+    // Start the session-generation guard before any asynchronous preparation work.
+    mutationFn: async () => {
+      await installOfflineShell();
+      return apiRequest<OfflineScene>(`/api/scenes/${sceneId}/offline`);
+    },
+  });
   async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!scope || pending) return;
@@ -16,8 +24,7 @@ export function PrepareOfflineScene({ sceneId, bookId, scope }: { sceneId: strin
     const validation = beginOfflineValidation(scope);
     setPending(true); setMessage("");
     try {
-      await installOfflineShell();
-      const scene = await apiRequest<OfflineScene>(`/api/scenes/${sceneId}/offline`);
+      const scene = await preparation.mutateAsync();
       if (scene.sceneId !== sceneId || scene.bookId !== bookId) {
         setMessage("Não foi possível preparar a consulta offline."); return;
       }
