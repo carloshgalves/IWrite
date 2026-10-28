@@ -35,8 +35,8 @@ class ValidationGateTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "--retry-blocked"):
             assert_retry_allowed(state, head="abc", retry_requested=False)
         assert_retry_allowed(state, head="abc", retry_requested=True)
-        self.assertNotIn("blocked_validation", state)
-        self.assertNotIn("result", state)
+        self.assertEqual(state["blocked_validation"]["head"], "abc")
+        self.assertEqual(state["result"], "VALIDATION_BLOCKED")
         self.assertEqual(state["completed"], ["tickets", "implement"])
 
     def test_changed_head_can_revalidate_without_explicit_retry(self):
