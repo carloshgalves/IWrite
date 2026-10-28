@@ -439,6 +439,31 @@ def persist_review(pr: dict, worktree: Path, review: dict, phase: str,
              "--body", "\n".join(lines)], cwd=worktree)
 
 
+def reconcile_pr_checkpoint(state: dict, issue: dict, pr: dict | None,
+                            evidence: Path, state_path: Path) -> dict:
+    """Discard false implementation authority from a CI-only PR safely.
+
+    Do not silently discard old evidence: archive the previous state verbatim.
+    A conflicting branch for a genuine implementation PR is a human-review
+    blocker; do not reset it or risk crossing worktrees.
+    """
+    expected = pr["headRefName"] if pr else f"agent/orchestrate/issue-{issue['number']}"
+    if not state.get("branch") or state["branch"] == expected:
+        return state
+    if pr:
+        raise RuntimeError("Saved checkpoint branch conflicts with selected PR; "
+                           "inspect before resuming")
+    archive = evidence / "state-unrelated-pr.json"
+    if archive.exists():
+        raise RuntimeError(f"Previous mismatched checkpoint already archived: {archive}")
+    save_state(archive, state)
+    fresh = {"parent": issue["number"], "issue": issue["number"],
+             "completed": [], "cycles": 0, "escalated": False,
+             "previous_state": str(archive)}
+    save_state(state_path, fresh)
+    return fresh
+
+
 def run(args: argparse.Namespace) -> int:
     if os.getenv("IWRITE_ORCHESTRATOR_CHILD") == "1":
         raise RuntimeError("Nested orchestrator prohibited")
@@ -474,22 +499,7 @@ def run(args: argparse.Namespace) -> int:
         "parent": issue["number"], "issue": issue["number"], "completed": [],
         "cycles": 0, "escalated": False,
     }
-    # Earlier versions incorrectly treated CI-only PRs as feature PRs.
-    # Preserve their state for forensic audit, but never resume implementation
-    # from a branch that is not the selected implementation branch.
-    expected_branch = pr["headRefName"] if pr else f"agent/orchestrate/issue-{issue['number']}"
-    if state.get("branch") and state["branch"] != expected_branch:
-        if pr:
-            raise RuntimeError("Saved checkpoint branch conflicts with selected PR; "
-                               "inspect before resuming")
-        archive = evidence / "state-unrelated-pr.json"
-        if archive.exists():
-            raise RuntimeError(f"Previous mismatched checkpoint already archived: {archive}")
-        save_state(archive, state)
-        state = {"parent": issue["number"], "issue": issue["number"],
-                 "completed": [], "cycles": 0, "escalated": False,
-                 "previous_state": str(archive)}
-        save_state(state_path, state)
+    state = reconcile_pr_checkpoint(state, issue, pr, evidence, state_path)
     if pr and "implement" not in state["completed"]:
         # Published feature Draft PR is the implementation checkpoint even with
         # a partially populated state file: never reimplement a committed PR.
