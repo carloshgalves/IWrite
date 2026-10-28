@@ -710,6 +710,7 @@ def run(args: argparse.Namespace) -> int:
             continue
         if phase == "tests" and (state.get("pending_test_findings") or
                                  state.get("awaiting_diagnosis") or
+                                 state.get("active_remediation") or
                                  state.get("awaiting_post_remediation_validation")):
             # Resume diagnosed findings or a committed fix awaiting fresh tests.
             break
@@ -772,7 +773,15 @@ def run(args: argparse.Namespace) -> int:
             # Validate it; never run the implementation/remediation again.
             finish_post_remediation()
             continue
-        if state.get("pending_test_findings"):
+        if state.get("active_remediation"):
+            # The previous agent committed WIP but failed before completing
+            # remediation. Resume the same findings under the remaining finite
+            # attempt budget; do not run unrelated tests on incomplete code.
+            review_phase = "review"
+            output = {"verdict": "FINDINGS",
+                      "findings": state["active_remediation"]["findings"],
+                      "escalation_reason": "", "affected_areas": []}
+        elif state.get("pending_test_findings"):
             review_phase = "diagnose"
             output = {"verdict": "FINDINGS",
                       "findings": state["pending_test_findings"],
