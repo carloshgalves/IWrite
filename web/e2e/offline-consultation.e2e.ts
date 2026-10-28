@@ -20,11 +20,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("Owner can truly reload without network, unlock one scene, and lose access at 72h", async ({ page, context }) => {
-  // Install the Playwright clock BEFORE loading any page scripts: the static
-  // offline reader schedules its expiry checks via setTimeout on load. When
-  // installed after unlock, fastForward moves Date but does not necessarily
-  // control the timer registered before installation, producing false RED.
-  await page.clock.install();
+  // Keep real browser time throughout online authentication and the storage
+  // checkpoint. Inject the Playwright clock AFTER the offline document has
+  // loaded but BEFORE unlocking: display() creates its expiry timer only
+  // after the unlock succeeds. Installing at test start altered the clock
+  // used by the online preparation and made even unlocking fail.
   const password = "synthetic offline passphrase";
   const book = await create(page.request, "/api/books", { title: `Synthetic offline ${randomUUID()}` });
   try {
@@ -48,9 +48,15 @@ test("Owner can truly reload without network, unlock one scene, and lose access 
     // No catch: this must be a successful document navigation using the installed shell.
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Consulta offline", exact: true })).toBeVisible();
+    // The reader has loaded, but no offline scene has been opened yet, so
+    // there is no active expiry timer. Control all timers created by display().
+    await page.clock.install();
     await page.getByLabel("Senha local da consulta offline").fill(password);
     await page.getByRole("button", { name: "Desbloquear cena" }).click();
-    await expect(page.getByRole("article")).toContainText("SYNTHETIC OFFLINE READING CANARY");
+    // Check the actual status before looking for a hidden article: on failure
+    // this distinguishes an expired/invalidated record from a rendering issue.
+    await expect(page.getByRole("status")).toContainText("Offline — somente consulta");
+    await expect(page.locator("article#scene")).toContainText("SYNTHETIC OFFLINE READING CANARY");
     await expect(page.getByRole("button", { name: /Exportar|Salvar|Analisar/ })).toHaveCount(0);
     // Advance to a safe point inside the lease first, then past the true
     // boundary. The server validates a few seconds after clock.install(), so
