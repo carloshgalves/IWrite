@@ -556,6 +556,17 @@ def run(args: argparse.Namespace) -> int:
                                "Codex sandbox. Inspect preflight-final.json and state.json; "
                                "external host access does not authorize sandbox bypass.")
         result, action = invoke_checked("tests", TESTS_SCHEMA, findings)
+        # Test evidence belongs to the exact source tree it exercised. A child
+        # may have made tracked edits even while reporting PASS; never commit
+        # such edits and label the resulting new SHA as already tested.
+        if safe_changes(worktree):
+            blocked_checkpoint(state, head=current_head, phase="tests",
+                               status="BLOCKED_MUTATION",
+                               evidence=["Test subprocess changed source files after preflight; "
+                                         "inspect git status, preserve WIP and validate amended HEAD"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: tests modified the worktree; "
+                               "the recorded test result cannot prove an amended HEAD.")
         if action == "BLOCK":
             blocked_checkpoint(state, head=current_head, phase="tests",
                                status=result["result"], evidence=result["evidence"])
