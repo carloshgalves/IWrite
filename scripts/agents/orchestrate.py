@@ -112,12 +112,25 @@ def names(issue: dict) -> set[str]:
 
 
 def linked_pr(issue_number: int, prs: list[dict]) -> dict | None:
+    """An Issue reference is not proof a Draft PR implements that Issue.
+
+    In particular, a CI workflow PR can contain the Issue number in its
+    branch and body while implementing NONE of the user-facing acceptance
+    criteria. Such a PR must never be resumed as feature code.
+    """
     for pr in prs:
-        branch = pr.get("headRefName", "")
+        branch = pr.get("headRefName") or ""
+        title = pr.get("title") or ""
+        if (re.match(r"^(?:ci|docs|chore|build|deps|test)/", branch, re.I) or
+            re.match(r"^(?:ci|docs|chore|build|deps|test)(?:\(|:)", title, re.I)):
+            continue
         body = pr.get("body") or ""
-        if re.search(rf"(?<!\d){issue_number}(?!\d)", branch) or re.search(
-            rf"(?:closes|fixes|resolves|issue|linked to)\s+#?{issue_number}(?!\d)", body, re.I
-        ):
+        explicit = re.search(
+            rf"\b(?:closes|fixes|resolves)\s+#?{issue_number}(?!\d)", body, re.I
+        )
+        feature_branch = (re.match(r"^(?:feat|feature|fix|bugfix|agent)/", branch, re.I)
+                          and re.search(rf"(?<!\d){issue_number}(?!\d)", branch))
+        if explicit or feature_branch:
             return pr
     return None
 
@@ -461,8 +474,24 @@ def run(args: argparse.Namespace) -> int:
         "parent": issue["number"], "issue": issue["number"], "completed": [],
         "cycles": 0, "escalated": False,
     }
+    # Earlier versions incorrectly treated CI-only PRs as feature PRs.
+    # Preserve their state for forensic audit, but never resume implementation
+    # from a branch that is not the selected implementation branch.
+    expected_branch = pr["headRefName"] if pr else f"agent/orchestrate/issue-{issue['number']}"
+    if state.get("branch") and state["branch"] != expected_branch:
+        if pr:
+            raise RuntimeError("Saved checkpoint branch conflicts with selected PR; "
+                               "inspect before resuming")
+        archive = evidence / "state-unrelated-pr.json"
+        if archive.exists():
+            raise RuntimeError(f"Previous mismatched checkpoint already archived: {archive}")
+        save_state(archive, state)
+        state = {"parent": issue["number"], "issue": issue["number"],
+                 "completed": [], "cycles": 0, "escalated": False,
+                 "previous_state": str(archive)}
+        save_state(state_path, state)
     if pr and "implement" not in state["completed"]:
-        # Published Draft PR is the implementation checkpoint even with
+        # Published feature Draft PR is the implementation checkpoint even with
         # a partially populated state file: never reimplement a committed PR.
         state["completed"] = sorted(set(state["completed"] + ["tickets", "implement"]))
         state["resume_kind"] = "existing_pr_validate_first"
@@ -592,8 +621,20 @@ def run(args: argparse.Namespace) -> int:
                         f"\nVALIDATION_EVIDENCE_DIR={execution_root}\n"
                         "Write new command stdout/stderr logs in this exact empty directory. "
                         "executions[].artifact must be a worktree-relative path inside "
-                        "that directory, never an older report."
+                        "that directory, never an older report. "
+                        "Run independent unit/static/build checks FIRST even when Docker "
+                        "or loopback is denied. Never grant PASS if mandatory browser, "
+                        "database, integration or security checks cannot run: report "
+                        "NOT_RUN or BLOCKED_ENVIRONMENT with actual executed evidence."
                     )
+                    warning = state.get("preflight_warning")
+                    if warning and warning.get("head") == current_head:
+                        instructions += (
+                            "\nADVISORY_PREFLIGHT_LIMITATIONS="
+                            + json.dumps(warning, ensure_ascii=False)
+                            + "\nThese limits are NOT automatic product failures. "
+                              "Attempt runnable tests; do not bypass permissions."
+                        )
                 result = codex_run(phase, instructions, worktree, evidence, schema=schema)
                 action = (preflight_decision(result) if phase == "preflight"
                           else validation_decision(result))
@@ -620,12 +661,17 @@ def run(args: argparse.Namespace) -> int:
             save_state(state_path, state)
             raise RuntimeError("VALIDATION_BLOCKED: HEAD changed during preflight")
         if probe_action == "BLOCK":
-            blocked_checkpoint(state, head=current_head, phase="preflight",
-                               status="BLOCKED_ENVIRONMENT", evidence=probe["evidence"])
+            # A missing optional capability must not prevent independent unit,
+            # static and build checks. The test agent will run what it can and
+            # must report NOT_RUN if any required verification remains blocked.
+            state["preflight_warning"] = {
+                "head": current_head,
+                "blocked_capabilities": probe["blocked_capabilities"],
+                "evidence": probe["evidence"],
+            }
             save_state(state_path, state)
-            raise RuntimeError("VALIDATION_BLOCKED: required capabilities unavailable inside "
-                               "Codex sandbox. Inspect preflight-final.json and state.json; "
-                               "external host access does not authorize sandbox bypass.")
+        else:
+            state.pop("preflight_warning", None)
         # A new directory per test phase prevents reuse of a historical log as
         # proof of the current run even when its claimed HEAD is altered.
         proof_parent = worktree / "target" / "model-orchestration" / f"issue-{issue['number']}"
@@ -657,6 +703,8 @@ def run(args: argparse.Namespace) -> int:
             raise RuntimeError(f"VALIDATION_BLOCKED ({result['result']}): see "
                                "tests-final.json. No rerun or sandbox escalation by default.")
         if action == "PASS":
+            # An environmental warning remains available in state/report
+            # even after independent checks pass, for human risk evaluation.
             state.pop("blocked_validation", None)
             if state.get("result") == "VALIDATION_BLOCKED":
                 state.pop("result", None)
