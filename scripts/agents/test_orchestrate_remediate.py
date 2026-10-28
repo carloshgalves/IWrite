@@ -146,6 +146,20 @@ class RemediationTests(unittest.TestCase):
                 rem.run(args)
             git.assert_not_called()
 
+    def test_approved_option_b_is_binding_for_remediator_and_second_reviewer(self):
+        instruction = rem.prompt_remediation(ISSUE, PR, Path("/tmp/evidence"),
+                                             [SCOPED], [EXTERNAL])
+        self.assertIn("OPTION B (Owner ONLY)", instruction)
+        self.assertIn("browser/Service Worker restart", instruction)
+        self.assertIn("best-effort persisted high-water clock", instruction)
+        self.assertIn("Normal 73h expiry", instruction)
+        self.assertIn("known 401/404 revocation", instruction)
+        self.assertIn("#208", instruction)
+        self.assertNotIn("Fail closed on an unresolved product/security choice", instruction)
+        source = Path(rem.__file__).read_text()
+        self.assertIn("PRODUCT DECISION APPROVED", source)
+        self.assertIn("Issue #304 comment 6479041541", source)
+
     def test_no_docker_merge_deploy_or_parent_state_bypass(self):
         source = Path(rem.__file__).read_text()
         self.assertIn('engine.codex_run("remediate"', source)
