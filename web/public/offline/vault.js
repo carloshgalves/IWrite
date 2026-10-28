@@ -9,6 +9,12 @@ const notify = () => window.dispatchEvent(new Event(OFFLINE_CHANGED));
 const epoch = () => `${generation}:${localStorage.getItem(FENCE) ?? ""}:${localStorage.getItem(EPOCH) ?? ""}`;
 const encode = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
 const decode = text => Uint8Array.from(atob(text), char => char.charCodeAt(0));
+function ownerScope() {
+  const raw = localStorage.getItem(OWNER);
+  // Existing v2 copies stored the namespace alone. New adoptions also identify the write
+  // so queued cleanup cannot remove a later accepted session in the same namespace.
+  return raw?.startsWith("{") ? JSON.parse(raw).scope : raw;
+}
 export function suspendOfflineWorkingSet() {
   generation++;
   try { localStorage.setItem(FENCE, crypto.randomUUID()); } catch { /* Still fence this tab. */ }
@@ -16,26 +22,55 @@ export function suspendOfflineWorkingSet() {
 }
 export function invalidateOfflineWorkingSet() {
   suspendOfflineWorkingSet();
-  try { localStorage.setItem(EPOCH, crypto.randomUUID()); } catch { /* Still invalidate this tab. */ }
-  try { localStorage.removeItem(RECORD); localStorage.removeItem(OWNER); localStorage.removeItem(CLOCK); } catch { /* Fail closed. */ }
-  notify();
+  try {
+    const doomed = localStorage.getItem(RECORD), owner = localStorage.getItem(OWNER);
+    const previousEpoch = localStorage.getItem(EPOCH);
+    let invalidation = crypto.randomUUID();
+    // Fence immediately, even when a writer currently holds the mutex.
+    try { localStorage.setItem(EPOCH, invalidation); }
+    catch { invalidation = previousEpoch; /* Deletion can still succeed under the mutex. */ }
+    notify();
+    // No unlocked deletion fallback: without Web Locks new preparations are also denied.
+    if (!navigator.locks) return Promise.resolve();
+    return navigator.locks.request("iwrite-offline-commit", () => {
+      if (localStorage.getItem(EPOCH) !== invalidation || localStorage.getItem(RECORD) !== doomed) return;
+      localStorage.removeItem(RECORD); localStorage.removeItem(CLOCK);
+      if (localStorage.getItem(OWNER) === owner) localStorage.removeItem(OWNER);
+      notify();
+    }).catch(() => { /* Fenced ciphertext stays inaccessible if cleanup is unavailable. */ });
+  } catch { return Promise.resolve(); /* Still fence this tab. */ }
 }
 // Accepted /me namespace, never a credential for any backend operation.
 export function adoptOfflineScope(scope) {
   try {
-    if (!scope || localStorage.getItem(OWNER) !== scope) invalidateOfflineWorkingSet();
-    if (scope) localStorage.setItem(OWNER, scope);
+    if (!scope || ownerScope() !== scope) void invalidateOfflineWorkingSet();
+    if (scope) localStorage.setItem(OWNER, JSON.stringify({ scope, adoption: crypto.randomUUID() }));
   } catch { /* Preparation reports unavailable storage. */ }
 }
 export function beginOfflineValidation(scope) {
-  try { return { scope: scope ?? localStorage.getItem(OWNER), epoch: epoch(), startedAt: Date.now(), startedMono: performance.now() }; }
+  try { return { scope: scope ?? ownerScope(), epoch: epoch(),
+    invalidation: localStorage.getItem(EPOCH), snapshotId: record()?.id ?? null,
+    startedAt: Date.now(), startedMono: performance.now() }; }
   catch { return { scope: scope ?? null, epoch: null, startedAt: Date.now(), startedMono: performance.now() }; }
 }
 function current(token) {
-  return token.epoch !== null && token.epoch === epoch() && localStorage.getItem(OWNER) === token.scope;
+  return token.epoch !== null && token.epoch === epoch() && ownerScope() === token.scope;
 }
 export function rejectOfflineValidation(token) {
-  try { if (current(token)) invalidateOfflineWorkingSet(); } catch { /* No usable storage. */ }
+  // A transient suspension cannot discard an observed denial. A later accepted identity
+  // or successfully prepared snapshot can supersede it, even within the same namespace.
+  try {
+    const corresponds = () => token.epoch !== null && token.scope === ownerScope() &&
+      token.invalidation === localStorage.getItem(EPOCH) && token.snapshotId === (record()?.id ?? null);
+    if (!corresponds()) return;
+    suspendOfflineWorkingSet();
+    // Serialize the final snapshot comparison with commits. Suspension has already fenced
+    // pending responses, but is intentionally absent from the denial's correspondence test.
+    if (!navigator.locks) { void invalidateOfflineWorkingSet(); return; }
+    void navigator.locks.request("iwrite-offline-commit", () => {
+      if (corresponds()) void invalidateOfflineWorkingSet();
+    }).catch(() => { /* No usable storage/lock. */ });
+  } catch { /* No usable storage. */ }
 }
 function valid(scene) {
   if (!scene || typeof scene !== "object") return false;
@@ -107,10 +142,13 @@ function record() {
   const raw = localStorage.getItem(RECORD);
   if (!raw || raw.length > MAX_BYTES * 2) return null;
   const value = JSON.parse(raw);
-  return value.scope === localStorage.getItem(OWNER) && value.epoch === (localStorage.getItem(EPOCH) ?? "") ? value : null;
+  return value.scope === ownerScope() && value.epoch === (localStorage.getItem(EPOCH) ?? "") ? value : null;
 }
 export async function openOfflineScene(password) {
   try {
+    // A denial queued behind an in-flight commit must take effect before a new unlock.
+    // Existing readers are hidden by its immediate suspension fence.
+    if (navigator.locks) await navigator.locks.request("iwrite-offline-commit", () => {});
     const value = record(), stamp = epoch();
     if (!value) return unavailable("empty");
     const key = await derive(password, decode(value.salt));

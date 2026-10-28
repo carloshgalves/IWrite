@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { PrepareOfflineScene } from "./prepare-offline-scene";
-import { adoptOfflineScope, beginOfflineValidation, openOfflineScene, saveOfflineScene } from "./working-set";
+import { adoptOfflineScope, beginOfflineValidation, openOfflineScene, saveOfflineScene, suspendOfflineWorkingSet } from "./working-set";
 
 const api = vi.hoisted(() => ({ apiRequest: vi.fn(), installOfflineShell: vi.fn() }));
 vi.mock("@/lib/api/client", async original => ({ ...await original<object>(), apiRequest: api.apiRequest }));
@@ -39,6 +39,20 @@ test("a reachable revocation removes an earlier snapshot", async () => {
   api.apiRequest.mockRejectedValue(new ApiError("Scene not found", 404)); prepare();
   await screen.findByRole("status");
   expect((await openOfflineScene(password)).scene).toBeNull();
+});
+
+test.each([false, true])("a delayed preparation 404 survives suspension; later authorization=%s", async reauthorized => {
+  expect(await saveOfflineScene(grant, beginOfflineValidation(grant.scope), password)).toBe(true);
+  let reject!: (error: ApiError) => void;
+  api.apiRequest.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+  prepare();
+  await vi.waitFor(() => expect(api.apiRequest).toHaveBeenCalled());
+  suspendOfflineWorkingSet();
+  const newer = { ...grant, contentText: "SYNTHETIC REAUTHORIZED COPY", contentRevision: 3 };
+  if (reauthorized) expect(await saveOfflineScene(newer, beginOfflineValidation(grant.scope), password)).toBe(true);
+  reject(new ApiError("Scene not found", 404));
+  await screen.findByRole("status");
+  expect((await openOfflineScene(password)).scene).toEqual(reauthorized ? newer : null);
 });
 test("a failed network request never renews a previous lease", async () => {
   await saveOfflineScene(grant, beginOfflineValidation(grant.scope), password);

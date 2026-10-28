@@ -2,7 +2,9 @@ import { offlineRuntime } from "@/test/offline-runtime";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflineScene,
-  checkOfflineReading, invalidateOfflineWorkingSet } from "../../../public/offline/vault.js";
+  checkOfflineReading, invalidateOfflineWorkingSet, rejectOfflineValidation } from "../../../public/offline/vault.js";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { listDrafts, writeDraft } from "@/features/scenes/drafts/draft-store";
 
 const start = Date.parse("2026-10-28T12:00:00Z"), hours72 = 259200000;
@@ -191,4 +193,86 @@ test("unsupported Web Locks cannot replace a protected working set through an un
   expect(await saveOfflineScene({ ...scene, contentText: "replacement" }, beginOfflineValidation(scene.scope), password)).toBe(false);
   expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
   expect((await openOfflineScene(password)).scene).toEqual(scene);
+});
+
+function anotherContext(pause: () => Promise<void>, beforeRemoval = false) {
+  // Separate module generation, shared origin storage, worker and Web Locks. The barrier
+  // models a process pause after EPOCH; it does not replace storage or authorization code.
+  let source = readFileSync("public/offline/vault.js", "utf8").replaceAll("export ", "")
+    .replace("function invalidateOfflineWorkingSet()", "async function invalidateOfflineWorkingSet()");
+  source = beforeRemoval
+    ? source.replaceAll('request("iwrite-offline-commit", () => {', 'request("iwrite-offline-commit", async () => {')
+      .replace("localStorage.removeItem(RECORD);", "await pause(); localStorage.removeItem(RECORD);")
+    : source.replace(/localStorage\.setItem\(EPOCH,[^;]*;/, "$& await pause();");
+  return runInNewContext(`${source}\n({ invalidateOfflineWorkingSet })`,
+    { window: new EventTarget(), Event, localStorage, crypto, navigator, TextEncoder, TextDecoder,
+      performance, Date, btoa, atob, Uint8Array, MessageChannel, setTimeout, clearTimeout, pause });
+}
+
+test.each([false, true])("cleanup paused after EPOCH cannot remove a later authorized preparation; same scope=%s", async sameScope => {
+  await prepare();
+  let paused!: () => void, release!: () => void;
+  const reached = new Promise<void>(resolve => { paused = resolve; });
+  const resumed = new Promise<void>(resolve => { release = resolve; });
+  const a = anotherContext(() => { paused(); return resumed; });
+  const oldCleanup = a.invalidateOfflineWorkingSet();
+  await reached;
+  const newer = { ...scene, scope: sameScope ? scene.scope : "identity-workspace-b", contentRevision: 3,
+    contentText: "SYNTHETIC LATER AUTHORIZED COPY B" };
+  try {
+    adoptOfflineScope(newer.scope);
+    expect(await saveOfflineScene(newer, beginOfflineValidation(newer.scope), password)).toBe(true);
+    const ciphertext = localStorage.getItem("iwrite.offline.v2");
+    release(); await oldCleanup;
+    expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+    expect((await openOfflineScene(password)).scene).toEqual(newer);
+  } finally { release(); await oldCleanup; }
+});
+
+test("a commit waits for cleanup paused immediately before removals and remains readable afterward", async () => {
+  await prepare();
+  const runtime = offlineRuntime();
+  let paused!: () => void, release!: () => void;
+  const reached = new Promise<void>(resolve => { paused = resolve; });
+  const resumed = new Promise<void>(resolve => { release = resolve; });
+  const a = anotherContext(() => { paused(); return resumed; }, true);
+  const cleanup = a.invalidateOfflineWorkingSet();
+  await reached;
+  adoptOfflineScope(scene.scope);
+  const newer = { ...scene, contentText: "SYNTHETIC COPY AFTER REMOVAL", contentRevision: 4 };
+  let settled = false;
+  const queued = runtime.queued;
+  const preparation = saveOfflineScene(newer, beginOfflineValidation(scene.scope), password)
+    .finally(() => { settled = true; });
+  try {
+    await vi.waitFor(() => expect(settled || runtime.queued > queued).toBe(true));
+  } finally { release(); await cleanup; }
+  expect(await preparation).toBe(true);
+  expect((await openOfflineScene(password)).scene).toEqual(newer);
+});
+
+test("an observed denial awaiting the commit mutex cannot be bypassed by a new unlock", async () => {
+  const runtime = offlineRuntime();
+  await prepare();
+  const validation = beginOfflineValidation(scene.scope);
+  const held = await runtime.hold();
+  rejectOfflineValidation(validation);
+  const queued = runtime.queued;
+  let settled = false;
+  const opening = openOfflineScene(password).finally(() => { settled = true; });
+  try {
+    await vi.waitFor(() => expect(settled || runtime.queued > queued).toBe(true));
+  } finally { held.release(); await held.pending; }
+  expect((await opening).scene).toBeNull();
+});
+
+test("a failed persistent fence write still removes the captured revoked copy under the mutex", async () => {
+  await prepare();
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function(this: Storage, key, value) {
+    if (key === "iwrite.offline-epoch.v2") throw new Error("storage write unavailable");
+    setItem.call(this, key, value);
+  });
+  await invalidateOfflineWorkingSet();
+  expect((await openOfflineScene(password)).scene).toBeNull();
 });

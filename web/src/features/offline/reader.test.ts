@@ -94,6 +94,38 @@ test("a delayed /me response from the old reader cannot delete a newer identity'
   expect((await vault.openOfflineScene(password)).scene).toEqual(newer);
 });
 
+test("an observed 401 after another context suspends still prevents offline reopening", async () => {
+  const a = reader();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  let finish!: (response: { ok: boolean; status: number }) => void;
+  a.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  a.unlock();
+  await vi.waitFor(() => expect(a.fetch).toHaveBeenCalledTimes(1));
+  vault.suspendOfflineWorkingSet();
+  finish({ ok: false, status: 401 });
+  await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("Conexão restabelecida"));
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  a.unlock();
+  await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("indisponível"));
+  expect(a.article.hidden).toBe(true);
+  expect(a.article.textContent).not.toContain(grant.contentText);
+});
+
+test.each([false, true])("a delayed 401 preserves a later authorized snapshot in the same scope; suspended=%s", async suspended => {
+  const a = reader();
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+  let finish!: (response: { ok: boolean; status: number }) => void;
+  a.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  a.unlock();
+  await vi.waitFor(() => expect(a.fetch).toHaveBeenCalledTimes(1));
+  if (suspended) vault.suspendOfflineWorkingSet();
+  const newer = { ...grant, contentText: "SYNTHETIC REAUTHORIZED COPY", contentRevision: 2 };
+  expect(await vault.saveOfflineScene(newer, vault.beginOfflineValidation(grant.scope), password)).toBe(true);
+  finish({ ok: false, status: 401 });
+  await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("Conexão restabelecida"));
+  expect((await vault.openOfflineScene(password)).scene).toEqual(newer);
+});
+
 test("outbound reader telemetry contains no synthetic private values; a weakened reader is detected", async () => {
   const a = reader();
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
