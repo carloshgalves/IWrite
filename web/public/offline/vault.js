@@ -99,7 +99,7 @@ async function derive(password, salt) {
     material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 // Only opaque snapshot ids and elapsed budget cross this channel, never content or keys.
-async function workerClock(type, id, elapsed, duration) {
+async function workerClock(type, id, elapsed, duration, retainedId) {
   let channel, timer, finished = false;
   try {
     return await new Promise((resolve) => {
@@ -111,7 +111,7 @@ async function workerClock(type, id, elapsed, duration) {
         if (!registration?.active) { finish(null); return; }
         channel = new MessageChannel();
         channel.port1.onmessage = event => finish(event.data);
-        registration.active.postMessage({ type, id, elapsed, duration }, [channel.port2]);
+        registration.active.postMessage({ type, id, elapsed, duration, retainedId }, [channel.port2]);
       }).catch(() => finish(null));
     });
   } catch { return null; }
@@ -138,7 +138,7 @@ export async function saveOfflineScene(scene, token, password) {
       const now = Date.now(), elapsed = Math.max(now - token.startedAt, performance.now() - token.startedMono);
       if (!current(token) || now < token.startedAt || now >= deadline || elapsed >= duration) return false;
       const id = crypto.randomUUID();
-      const continuity = await workerClock("OFFLINE_CLOCK_SEED", id, elapsed, deadline - token.startedAt);
+      const continuity = await workerClock("OFFLINE_CLOCK_SEED", id, elapsed, deadline - token.startedAt, record()?.id ?? null);
       if (!Number.isFinite(continuity?.elapsed) || !current(token) || Date.now() >= deadline) return false;
       // One atomic storage replacement preserves the previous ciphertext on quota/write failure.
       localStorage.setItem(RECORD, JSON.stringify({ id, epoch: token.epoch.slice(token.epoch.lastIndexOf(":") + 1),
@@ -178,7 +178,15 @@ export async function openOfflineScene(password) {
     // A live worker's observable expiry/rollback remains binding. No offline clock
     // can detect arbitrary host clock/storage restoration while the browser is closed.
     if (continuity?.invalid) {
-      if (epoch() === stamp && record()?.id === value.id) await invalidateOfflineWorkingSet();
+      // Suspension changes the display fence, not this snapshot's authorization.
+      // Compare snapshot/invalidation identity under the commit mutex so observed
+      // expiry survives suspension without revoking a newer authorized replacement.
+      let cleanup;
+      const invalidate = () => { if (record()?.id === value.id) cleanup = invalidateOfflineWorkingSet(); };
+      if (navigator.locks) await navigator.locks.request("iwrite-offline-commit", invalidate);
+      else invalidate();
+      // Cleanup also takes the mutex; await it only after releasing this turn.
+      await cleanup;
       return unavailable("expired");
     }
     const reading = { ...payload, id: value.id, epoch: stamp, lastWall: value.clock.wall,

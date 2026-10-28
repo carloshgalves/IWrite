@@ -1,5 +1,5 @@
 /* Only these public shell assets are cached. Authenticated responses never enter CacheStorage. */
-const CACHE = "iwrite-offline-shell-v6";
+const CACHE = "iwrite-offline-shell-v7";
 const SHELL = ["/offline/index.html", "/offline/reader.js", "/offline/vault.js", "/offline/style.css", "/offline/manifest.webmanifest", "/offline/icon-192.png", "/offline/icon-512.png"];
 // This is continuity evidence within one live worker, never a persisted/trusted offline clock.
 // A stopped/replaced worker has no anchors. Owner reads can still use the original
@@ -10,9 +10,14 @@ self.addEventListener("message", event => {
   if (!port || !["OFFLINE_CLOCK_SEED", "OFFLINE_CLOCK_READ"].includes(data?.type)) return;
   if (typeof data.id !== "string" || data.id.length !== 36) { port.postMessage(null); return; }
   const now = Date.now(), mono = performance.now();
-  // Bound volatile metadata, retaining live anchors even when a later storage write fails quota.
-  for (const [id, clock] of clocks) {
-    if (id !== data.id && Math.max(now - clock.wall, mono - clock.mono) + clock.elapsed >= clock.duration) clocks.delete(id);
+  // The caller holds the commit mutex and identifies the still-stored snapshot.
+  // Its expiry evidence must survive a replacement that fails quota. Older callers
+  // omit retainedId: conservatively keep their anchors (the map is still bounded).
+  if (data.type === "OFFLINE_CLOCK_SEED" && (data.retainedId === null || typeof data.retainedId === "string")) {
+    for (const [id, clock] of clocks) {
+      if (id !== data.id && id !== data.retainedId &&
+        Math.max(now - clock.wall, mono - clock.mono) + clock.elapsed >= clock.duration) clocks.delete(id);
+    }
   }
   if (data.type === "OFFLINE_CLOCK_SEED" && !clocks.has(data.id) && clocks.size < 128 &&
     Number.isFinite(data.elapsed) && data.elapsed >= 0 && Number.isFinite(data.duration) &&

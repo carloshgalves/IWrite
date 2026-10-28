@@ -2,7 +2,7 @@ import { offlineRuntime } from "@/test/offline-runtime";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflineScene,
-  checkOfflineReading, invalidateOfflineWorkingSet, rejectOfflineValidation } from "../../../public/offline/vault.js";
+  checkOfflineReading, invalidateOfflineWorkingSet, rejectOfflineValidation, suspendOfflineWorkingSet } from "../../../public/offline/vault.js";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { listDrafts, writeDraft } from "@/features/scenes/drafts/draft-store";
@@ -22,6 +22,13 @@ beforeEach(() => {
 });
 async function prepare() {
   expect(await saveOfflineScene(scene, beginOfflineValidation(scene.scope), password)).toBe(true);
+}
+function vaultDocument() {
+  const source = readFileSync("public/offline/vault.js", "utf8").replaceAll("export ", "");
+  return runInNewContext(`${source}\n({ openOfflineScene, suspendOfflineWorkingSet })`, {
+    window: new EventTarget(), Event, localStorage, crypto, navigator, TextEncoder, TextDecoder,
+    performance, Date, btoa, atob, Uint8Array, MessageChannel, setTimeout, clearTimeout,
+  }) as { openOfflineScene: typeof openOfflineScene; suspendOfflineWorkingSet: typeof suspendOfflineWorkingSet };
 }
 test("a server-authorized scene survives reload encrypted, without unrelated fields or a persisted key", async () => {
   await prepare();
@@ -196,6 +203,76 @@ test("a surviving worker detects 73 elapsed hours despite a restored document wa
   offlineRuntime();
   vi.spyOn(performance, "now").mockReturnValue(0);
   expect((await openOfflineScene(password)).scene).toBeNull();
+});
+
+test.each(["none", "suspension", "replacement", "queued replacement"] as const)("observed worker expiry stays binding across %s and restart", async interleaving => {
+  const runtime = offlineRuntime();
+  await prepare();
+  const held = runtime.holdInvalidClockReply();
+  vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
+  vi.spyOn(performance, "now").mockReturnValue(73 * 3600000);
+  let openingSettled = false;
+  const opening = openOfflineScene(password).finally(() => { openingSettled = true; });
+  let replacement: typeof scene | undefined;
+  try {
+    await held.reached; // The live worker has already observed expiry, before suspension.
+    if (interleaving !== "none") vaultDocument().suspendOfflineWorkingSet();
+    if (interleaving.includes("replacement")) {
+      replacement = { ...scene, sceneId: "new-scene", bookId: "new-book",
+        validatedAt: new Date(start + 3600000).toISOString(),
+        expiresAt: new Date(start + 3600000 + hours72).toISOString() };
+      if (interleaving === "queued replacement") {
+        const mutex = await runtime.hold(), queued = runtime.queued;
+        const preparing = saveOfflineScene(replacement, beginOfflineValidation(scene.scope), password);
+        try {
+          await vi.waitFor(() => expect(runtime.queued).toBeGreaterThan(queued), { timeout: 5000 });
+          expect(openingSettled).toBe(false); // A transport timeout cannot stand in for the held denial.
+          const beforeExpiry = runtime.queued;
+          held.release(); // B is queued first; expiry must compare after B's commit.
+          await vi.waitFor(() => expect(openingSettled || runtime.queued > beforeExpiry).toBe(true));
+        } finally { mutex.release(); await mutex.pending; }
+        expect(await preparing).toBe(true);
+      } else expect(await saveOfflineScene(replacement, beginOfflineValidation(scene.scope), password)).toBe(true);
+    }
+  } finally { held.release(); }
+  expect((await opening).scene).toBeNull();
+  // Discard both worker and document memory, retaining only actual origin storage.
+  offlineRuntime(); vi.resetModules();
+  const restarted = await import("../../../public/offline/vault.js");
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  for (const wall of [start + 3600000, start + 2 * 3600000]) {
+    vi.spyOn(Date, "now").mockReturnValue(wall);
+    expect((await restarted.openOfflineScene(password)).scene).toEqual(replacement ?? null);
+  }
+});
+
+test.each([false, true])("retained expiry survives a different scene's quota failure=%s and clock restoration", async failedReplacement => {
+  await prepare();
+  const other = vaultDocument(); // A separate live tab, sharing the same live worker.
+  const original = localStorage.getItem("iwrite.offline.v2");
+  vi.spyOn(Date, "now").mockReturnValue(start + 73 * 3600000);
+  vi.spyOn(performance, "now").mockReturnValue(73 * 3600000);
+  if (failedReplacement) {
+    const next = { ...scene, sceneId: "scene-b", bookId: "book-b",
+      validatedAt: new Date(start + 73 * 3600000).toISOString(),
+      expiresAt: new Date(start + 73 * 3600000 + hours72).toISOString() };
+    const setItem = Storage.prototype.setItem;
+    const quota = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function(this: Storage, key, value) {
+      if (key === "iwrite.offline.v2") throw new DOMException("quota", "QuotaExceededError");
+      setItem.call(this, key, value);
+    });
+    try { expect(await saveOfflineScene(next, beginOfflineValidation(scene.scope), password)).toBe(false); }
+    finally { quota.mockRestore(); }
+  }
+  expect(localStorage.getItem("iwrite.offline.v2")).toBe(original);
+  vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
+  // No worker/document restart or storage edits before the first denial.
+  expect((await other.openOfflineScene(password)).scene).toBeNull();
+  offlineRuntime();
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  expect((await vaultDocument().openOfflineScene(password)).scene).toBeNull();
+  vi.spyOn(Date, "now").mockReturnValue(start + 2 * 3600000);
+  expect((await vaultDocument().openOfflineScene(password)).scene).toBeNull();
 });
 
 test.each([false, true])("reader checkpoints retain the greatest observed time; interleaved=%s", async interleaved => {

@@ -39,9 +39,14 @@ export function offlineRuntime() {
     self: { addEventListener: (name: string, fn: (event: unknown) => void) => { (handlers[name] ??= []).push(fn); } },
     performance, Date, Map, Number,
   });
+  let holdInvalid: ((deliver: () => void) => void) | undefined;
   class Channel {
     port1 = { onmessage: null as null | ((event: { data: unknown }) => void), close() {} };
-    port2 = { postMessage: (data: unknown) => { this.port1.onmessage?.({ data }); }, close() {} };
+    port2 = { postMessage: (data: unknown) => {
+      const deliver = () => this.port1.onmessage?.({ data });
+      if ((data as { invalid?: boolean } | null)?.invalid && holdInvalid) holdInvalid(deliver);
+      else deliver();
+    }, close() {} };
   }
   const worker = {
     postMessage: (data: unknown, ports: unknown[]) => {
@@ -55,6 +60,13 @@ export function offlineRuntime() {
   });
   return {
     locks,
+    holdInvalidClockReply: () => {
+      let release!: () => void;
+      const reached = new Promise<void>(resolve => {
+        holdInvalid = deliver => { release = deliver; resolve(); };
+      });
+      return { reached, release: () => { holdInvalid = undefined; release?.(); } };
+    },
     get queued() { return queued; },
     hold: async () => {
       let release!: () => void;
