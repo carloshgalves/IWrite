@@ -47,6 +47,33 @@ describe("SessionGuard", () => {
   function seedDraft() { adoptDraftScope(session.draftScope); writeDraft(localDraft); }
   function drafts() { return listDrafts(session.draftScope, "book", "scene"); }
 
+  test("disconnection hides server operations while retaining pending drafts for reauthorization", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      seedDraft(); authApi.fetchSession.mockResolvedValue(session);
+      renderWithClient(<SessionGuard><p>Protected editor and AI operations</p></SessionGuard>);
+      expect(await screen.findByRole("link", { name: /Abrir consulta offline/ })).toBeVisible();
+      expect(screen.queryByText("Protected editor and AI operations")).not.toBeInTheDocument();
+      expect(drafts()).toEqual([localDraft]);
+    } finally { online.mockRestore(); }
+  });
+
+  test("reconnection waits for the current server session before remounting protected operations", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    let finish!: (value: typeof session) => void;
+    authApi.fetchSession.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    try {
+      renderWithClient(<SessionGuard><p>Revalidated editor</p></SessionGuard>);
+      await screen.findByRole("link", { name: /Abrir consulta offline/ });
+      online.mockReturnValue(true);
+      act(() => window.dispatchEvent(new Event("online")));
+      expect(screen.queryByText("Revalidated editor")).not.toBeInTheDocument();
+      await waitFor(() => expect(authApi.fetchSession).toHaveBeenCalled());
+      await act(async () => finish(session));
+      expect(await screen.findByText("Revalidated editor")).toBeVisible();
+    } finally { online.mockRestore(); }
+  });
+
   test("session restoration preserves drafts in the confirmed account and workspace", async () => {
     seedDraft(); authApi.fetchSession.mockResolvedValue(session);
     renderWithClient(<SessionGuard><p>Restored session</p></SessionGuard>);

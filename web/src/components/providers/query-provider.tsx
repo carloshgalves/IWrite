@@ -8,6 +8,7 @@ import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import { ApiError } from "@/lib/api/client";
 import { clearDrafts } from "@/features/scenes/drafts/draft-store";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
+import { invalidateOfflineWorkingSet } from "@/features/offline/working-set";
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => {
@@ -39,6 +40,9 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
     const client = new QueryClient({
       queryCache: new QueryCache({
         onError: (error) => {
+          // Non-enumerable 404 may mean revoked Book/Scene access. Discard this optional snapshot
+          // conservatively, without touching the independent pending-draft retention contract.
+          if (error instanceof ApiError && [403, 404].includes(error.status)) invalidateOfflineWorkingSet();
           if (error instanceof ApiError && error.status === 401) {
             endSessionOnUnauthorized();
           }
@@ -55,6 +59,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
           // or erase its device drafts. The current session still handles its own 401 normally.
           const client = created.client;
           if (client && isStaleMutation(client, mutation)) return;
+          if (error instanceof ApiError && [403, 404].includes(error.status)) invalidateOfflineWorkingSet();
           if (error instanceof ApiError && error.status === 401) {
             endSessionOnUnauthorized();
           }

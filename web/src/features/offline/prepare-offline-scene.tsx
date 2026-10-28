@@ -1,0 +1,42 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import { ApiError, apiRequest } from "@/lib/api/client";
+import { beginOfflineValidation, rejectOfflineValidation, saveOfflineScene, type OfflineScene } from "./working-set";
+import { installOfflineShell } from "./install-shell";
+
+export function PrepareOfflineScene({ sceneId, bookId, scope }: { sceneId: string; bookId: string; scope?: string }) {
+  const [pending, setPending] = useState(false), [message, setMessage] = useState("");
+  async function prepare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!scope || pending) return;
+    const form = event.currentTarget;
+    const password = new FormData(form).get("offlinePassword") as string;
+    form.reset();
+    const validation = beginOfflineValidation(scope);
+    setPending(true); setMessage("");
+    try {
+      await installOfflineShell();
+      const scene = await apiRequest<OfflineScene>(`/api/scenes/${sceneId}/offline`);
+      if (scene.sceneId !== sceneId || scene.bookId !== bookId) {
+        setMessage("Não foi possível preparar a consulta offline."); return;
+      }
+      setMessage(await saveOfflineScene(scene, validation, password)
+        ? "Cena disponível offline por até 72 horas após esta validação. Use a senha local para consultar."
+        : "Não foi possível armazenar a cena. A cópia anterior é preservada se ainda estiver autorizada. Revalide e tente novamente.");
+    } catch (error) {
+      if (error instanceof ApiError && [401, 403, 404].includes(error.status)) rejectOfflineValidation(validation);
+      setMessage("Não foi possível validar a cena ou instalar a consulta offline. É necessário HTTPS, armazenamento disponível e suporte a service worker.");
+    } finally { setPending(false); }
+  }
+  return <details className="border-b p-4">
+    <summary>Preparar consulta offline desta cena</summary>
+    <p>Uma cena por vez, somente leitura, por até 72 horas. Substitui a preparação anterior. Não use em dispositivo compartilhado sem uma senha local exclusiva. A senha não é recuperável; se a esquecer, prepare novamente online.</p>
+    <form onSubmit={prepare} className="flex flex-wrap items-center gap-3 py-3">
+      <label>Senha local (mínimo 16 caracteres)<input name="offlinePassword" type="password" autoComplete="new-password" minLength={16} required className="ml-2 rounded border p-2" /></label>
+      <button type="submit" disabled={pending || !scope} className="rounded border p-2">{pending ? "Preparando…" : "Preparar cena para consulta offline"}</button>
+    </form>
+    {message ? <p role="status">{message}</p> : null}
+    <a href="/offline/index.html">Abrir consulta offline</a>
+  </details>;
+}

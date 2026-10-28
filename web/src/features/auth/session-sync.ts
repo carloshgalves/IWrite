@@ -9,6 +9,7 @@ import {
 } from "@/features/auth/session-cache";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
+import { invalidateOfflineWorkingSet } from "@/features/offline/working-set";
 
 const CHANNEL_NAME = "iwrite-session-sync";
 const STORAGE_KEY = "iwrite-session-sync";
@@ -108,6 +109,7 @@ export function useSessionReconciliation(): boolean {
     unmountedRef.current = false;
 
     async function runReconciliation() {
+      invalidateOfflineWorkingSet();
       if (runningRef.current) {
         // A second (or third) trigger arrived mid-check — e.g. a fast logout-then-login in another
         // tab, or focus and visibilitychange landing back to back. Its answer might already be stale
@@ -154,7 +156,7 @@ export function useSessionReconciliation(): boolean {
     }
 
     function onFocusLike() {
-      if (document.visibilityState === "hidden") return;
+      if (!navigator.onLine || document.visibilityState === "hidden") return;
       // A broadcast/storage trigger is never deduped this way — every distinct remote announcement
       // still runs its own reconciliation (or queues one, above). Only focus and visibilitychange,
       // which routinely fire back to back, synchronously, for the same real-world event, are
@@ -170,6 +172,8 @@ export function useSessionReconciliation(): boolean {
       void runReconciliation();
     }
     window.addEventListener("focus", onFocusLike);
+    const onOnline = () => { void runReconciliation(); };
+    window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onFocusLike);
 
     return () => {
@@ -177,6 +181,7 @@ export function useSessionReconciliation(): boolean {
       channel?.close();
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", onFocusLike);
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onFocusLike);
     };
   }, [queryClient]);

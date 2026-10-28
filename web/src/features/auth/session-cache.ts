@@ -1,5 +1,6 @@
 import { hashKey, type Mutation, type QueryClient } from "@tanstack/react-query";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import { invalidateOfflineWorkingSet } from "@/features/offline/working-set";
 
 function isDomainQuery(queryKey: readonly unknown[]) {
   return hashKey(queryKey) !== hashKey(SESSION_QUERY_KEY);
@@ -18,6 +19,7 @@ function isDomainQuery(queryKey: readonly unknown[]) {
  *  still watching it is notified immediately - no remount required - and the query stays in the
  *  cache for refetchActiveDomainQueries to find afterwards. */
 export function purgeAuthenticatedCaches(client: QueryClient): void {
+  invalidateOfflineWorkingSet();
   client
     .getQueryCache()
     .findAll({ predicate: (query) => isDomainQuery(query.queryKey) })
