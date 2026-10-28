@@ -19,7 +19,11 @@ class HostE2ERunnerTests(unittest.TestCase):
 
     def test_exact_issue_head_and_fresh_disposable_database(self):
         source = self.source
-        self.assertIn("b5436a411a88ad032c84cad94ef0fdf43d8ed73c", source)
+        self.assertIn('branch="$(git -C "$wt" branch --show-current)"', source)
+        self.assertIn("git -C \"$wt\" fetch --quiet origin agent/orchestrate/issue-304", source)
+        self.assertIn('expected="$(git -C "$wt" rev-parse origin/agent/orchestrate/issue-304)"', source)
+        self.assertIn('[[ "$head" == "$expected" ]] ', source)
+        self.assertNotIn("b5436a411a88ad032c84cad94ef0fdf43d8ed73c", source)
         self.assertIn("--pull=never", source)
         self.assertIn("--tmpfs /var/lib/postgresql/data:rw,size=512m", source)
         self.assertIn("-p 127.0.0.1::5432", source)
