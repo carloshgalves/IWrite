@@ -91,3 +91,44 @@ be used on a pre-existing PostgreSQL because the test drops that database.
 Only small ignored test logs remain in `target/host-validation` as evidence.
 Archive their summary in the PR and remove old logs by *exact path* if
 needed; do not wipe unrelated build caches, Docker resources or projects.
+
+
+## E2E Playwright offline #307 — host WSL, sem stack Docker persistente
+
+A Draft PR #307 (`agent/orchestrate/issue-304`, SHA `7b1d162`) pode executar
+o E2E de consulta offline por meio do runner em
+`scripts/testing/verify-owner-offline-e2e.sh` da branch de ferramentas da
+Draft PR #299. Ele **não** usa o Compose do desenvolvedor.
+
+Execute em terminal WSL com ferramentas Java, Node e Playwright já presentes:
+
+```bash
+cd ~/dev/IWrite-orchestrator-fix
+git fetch origin --prune
+git switch --detach origin/fix/orchestrator-preflight-pr-identity-20261028
+bash -n scripts/testing/verify-owner-offline-e2e.sh
+PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s scripts/agents -p 'test_*.py'
+bash scripts/testing/verify-owner-offline-e2e.sh ~/dev/IWrite/.worktrees/orchestrate-304
+```
+
+O script exige a worktree no HEAD exato da PR #307, sem mudanças de
+código. Não baixa dependências nem instala navegador automaticamente: caso
+não existam, registre `NOT_RUN` e configure-as separadamente, com análise de
+uso de disco. Compila o backend e o frontend localmente, inicia a aplicação
+em portas livres 127.0.0.1, com banco PostgreSQL novo em tmpfs e credenciais
+demo sintéticas efêmeras. Executa unicamente
+`web/e2e/offline-consultation.e2e.ts`: preparação da cena, recarga realmente
+offline, desbloqueio, expiração simulada de 72h e checagem de cache.
+`page.clock.fastForward(259200000)` simula o tempo; não requer esperar
+três dias. A evidência fica em `target/host-e2e-<run-id>` com permissão
+restrita, sem armazenar a senha local nem credenciais da demo. O estado
+de cookies criado pelo Playwright é removido; um estado anterior é restaurado.
+
+O `trap` mata apenas os dois processos iniciados pelo runner, remove somente
+o PostgreSQL com a label única, e verifica contêineres/volumes/redes ligados
+ao run-id. Não cria imagens, redes nem volumes persistentes. Não usar prune.
+
+**Escopo:** a aprovação desse E2E focal **não** atesta instalação PWA real,
+todos os interleavings de duas abas, revogação, manipulação hostil de relógio
+ou revisão adversarial. Registrar essas lacunas como `NOT_RUN` e implementar
+os testes obrigatórios restantes antes de declarar a PR inteira pronta.
