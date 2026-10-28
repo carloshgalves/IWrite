@@ -38,7 +38,7 @@ stale="$(docker ps -aq --filter "label=$label")"
   echo "Inspect their labels/ownership before removing only those exact IDs." >&2
   exit 2
 }
-run_id="$(date -u +%Y%m%dT%H%M%SZ)-$-$RANDOM"
+run_id="$(date -u +%Y%m%dT%H%M%SZ)-$BASHPID-$RANDOM"
 db="iwrite-304-verify-$run_id"
 created=0
 cleanup() {
@@ -70,6 +70,20 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
 
+# Docker records --tmpfs configuration under HostConfig.Tmpfs, while
+# .Mounts can omit tmpfs entirely. Never infer missing tmpfs from .Mounts.
+# Independently refuse any actual bind mount or Docker persistent volume.
+verify_temporary_postgres_mounts() {
+  local id="$1"
+  local configured mounts
+  configured="$(docker inspect "$id" --format '{{with index .HostConfig.Tmpfs "/var/lib/postgresql/data"}}yes{{end}}')" || return 1
+  mounts="$(docker inspect "$id" --format '{{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}')" || return 1
+  if [[ "$configured" != yes || "$mounts" == *"volume:"* || "$mounts" == *"bind:"* ]]; then
+    echo "Unsafe PostgreSQL mounts: expected --tmpfs data directory and no persistent volumes/binds." >&2
+    return 1
+  fi
+}
+
 container_id="$(docker run -d --rm --pull=never \
   --name "$db" --label "$label=$run_id" \
   --tmpfs /var/lib/postgresql/data:rw,size=512m \
@@ -77,11 +91,7 @@ container_id="$(docker run -d --rm --pull=never \
   -e POSTGRES_PASSWORD=iwrite304temporary \
   -p 127.0.0.1::5432 "$image_ref")"
 created=1
-mounts="$(docker inspect "$container_id" --format '{{range .Mounts}}{{.Type}}:{{.Destination}} {{end}}')"
-[[ "$mounts" == *"tmpfs:/var/lib/postgresql/data"* && "$mounts" != *"volume:"* && "$mounts" != *"bind:"* ]] || {
-  echo "Unexpected mount. Refusing test against any persistent volume." >&2
-  exit 1
-}
+verify_temporary_postgres_mounts "$container_id" || exit 1
 mapping="$(docker port "$container_id" 5432/tcp)"
 [[ "$mapping" == "127.0.0.1:"* ]] || { echo "Unexpected published address" >&2; exit 1; }
 port="$(printf '%s\n' "$mapping" | awk -F: '{print $NF}')"
