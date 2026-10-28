@@ -10,9 +10,21 @@ import orchestrate as mod
 
 
 class HumanDecisionFlowTests(unittest.TestCase):
-    def _run(self, answer):
+    def _run(self, answer, *, pending_from_previous_run=False):
         with TemporaryDirectory() as directory:
             root = Path(directory)
+            if pending_from_previous_run:
+                saved = root / "target/model-orchestration/issue-111/state.json"
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                saved.write_text(json.dumps({
+                    "parent": 111, "issue": 111, "completed": [],
+                    "cycles": 0, "escalated": False,
+                    "pending_human_decision": {
+                        "issue": 111,
+                        "question": "Por quanto tempo o usuário pode editar offline?",
+                        "reason": "Authorization policy",
+                    },
+                }))
             item = {"number": 111, "title": "Offline Working Set", "body": "Spec",
                     "labels": [{"name": "status:ready"}, {"name": "priority:P1"}]}
             pr = {"number": 900, "title": "Draft", "body": "Fixes #111",
@@ -33,7 +45,7 @@ class HumanDecisionFlowTests(unittest.TestCase):
                 events.append(phase)
                 if phase == "tickets":
                     call_count += 1
-                    if call_count == 1:
+                    if call_count == 1 and not pending_from_previous_run:
                         return {"decision": "BLOCKED", "reason": "Authorization policy",
                                 "question": "Por quanto tempo o usuário pode editar offline?",
                                 "tickets": []}
@@ -98,6 +110,15 @@ class HumanDecisionFlowTests(unittest.TestCase):
         self.assertEqual(state["human_decisions"][0]["issue"], 111)
         self.assertNotIn("pending_human_decision", state)
         self.assertEqual(state["result"], "READY_FOR_HUMAN_REVIEW")
+
+    def test_saved_pending_question_is_asked_before_any_new_agent_call(self):
+        result, events, seen, state = self._run(
+            "Somente edição offline por 24 horas", pending_from_previous_run=True)
+        self.assertEqual(result, 0)
+        self.assertEqual(events, [
+            "tickets", "implement", "preflight", "tests", "review", "report"])
+        self.assertIn("Somente edição offline por 24 horas", seen[0])
+        self.assertNotIn("pending_human_decision", state)
 
     def test_cancellation_preserves_question_and_stops_before_implementation(self):
         result, events, seen, state = self._run(None)
