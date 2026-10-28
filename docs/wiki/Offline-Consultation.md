@@ -1,0 +1,21 @@
+# Consulta offline Owner — #304 / PR #307
+
+Esta fatia permite consultar uma cena previamente preparada pelo Owner. A [decisão de produto/segurança da #304, opção B](https://github.com/carloshgalves/IWrite/issues/304#issuecomment-6479041541), confirmada na [PR #307](https://github.com/carloshgalves/IWrite/pull/307#issuecomment-6479042397), autoriza reabrir o navegador/aplicativo e reiniciar o Service Worker sem rede dentro do lease original. A validação real de instalação e das jornadas pendentes ainda precisa de evidência em host isolado; este documento não constitui aceite da PR.
+
+O backend autentica sessão, identidade, membership, Workspace, Book e ownership antes de emitir a projeção mínima com `READ_MANUSCRIPT`, `validatedAt` e `expiresAt`. `draftScope` é somente namespace. EDITOR continua sem preparação offline: leitura por Book não comprova assignment. Edição, sincronização, exportação e colaboração editorial não são concedidas por essa cópia.
+
+## Prazo e limite de confiança
+
+A cópia cifra o prazo recebido na resposta autenticada do backend. O limite local é o menor entre `expiresAt` e início da requisição mais duração concedida, nunca superior a 72 horas. Recarga, leitura, reabertura e falha de rede não movem esse limite. O leitor verifica expiração ao abrir, por timer, ao receber foco e ao retomar a página; ocultar a página limpa o texto exibido. Expiração ou rollback detectado invalida a consulta, preservando os rascunhos pendentes da #278 e sua retenção independente de sete dias, recuperáveis após reautorização.
+
+O relógio de parede e o maior instante/orçamento observado ficam sujeitos a verificações best effort, inclusive entre abas. O tempo monotônico do documento e de um worker ainda vivo fornece evidência adicional: uma negação por expiração/rollback observado continua vinculante. Perder a memória do worker não é evidência de expiração e não exige revalidação por si só. Ao reiniciar, o leitor usa o prazo original protegido e os checkpoints persistidos; não cria outro lease nem uma nova âncora confiável.
+
+**Não há relógio offline confiável contra o proprietário do host.** `Date.now()`, `performance.now()` e armazenamento não comprovam tempo real entre processos. Um retorno normal após 73h é negado; restaurar o relógio depois de uma expiração observada não recupera a cópia. Retroceder abaixo do maior instante persistido também é detectável. Porém, se o navegador estiver fechado por 73h e o usuário restaurar relógio e/ou armazenamento para um estado indistinguível de um retorno válido, o aplicativo pode permitir a leitura. Esse risco residual foi aceito exclusivamente para Owner. Nenhuma assinatura/prazo autenticado torna o relógio de comparação inviolável. Os testes não afirmam detectar passagem de tempo que não foi observada por nenhuma fonte disponível.
+
+## Dispositivo, armazenamento e reconexão
+
+Há um único working set cifrado AES-GCM, limitado a 256 KiB antes da cifragem, com chave derivada da senha local (mínimo 16 caracteres). Senha e chave não são persistidas. Checkpoints contêm somente metadados de tempo/controle, sem conteúdo, e não são autoridade. Falha de quota preserva a cópia anterior; perda/limpeza do armazenamento ou senha esquecida exige preparar online novamente. HTTPS, WebCrypto, Web Locks, armazenamento e Service Worker são necessários para preparar o shell. O cache admite somente assets públicos estáticos; respostas autenticadas nunca são cacheadas indiscriminadamente.
+
+Em dispositivo compartilhado, use senha exclusiva e bloqueie ao se afastar. Em caso de perda, a proteção depende da senha local; revogação remota só será conhecida ao reconectar. Logout, troca de identidade/Workspace e negações observadas 401/404 mantêm as cercas persistidas, mutex entre abas e limpeza vigente. Respostas antigas não podem repovoar uma época invalidada. Reconectar oculta a consulta e exige revalidar identidade/permissões na biblioteca antes de exibir dados atualizados. IA e colaboração em tempo real não apresentam sucesso offline.
+
+O shell estático é recarregável sem rede e possui manifest/ícones para instalação onde suportada. Instalação PWA não acrescenta garantia temporal. Evidência local e lacunas desta remediação estão no [checkpoint da opção B](../agents/evidence/issue-304-option-b.md).

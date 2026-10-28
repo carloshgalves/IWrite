@@ -146,33 +146,56 @@ test("a stale commit queued across invalidation cannot destroy the newer prepara
   expect(await replacement).toBe(true);
   expect((await openOfflineScene(password)).scene).toEqual(newer);
 });
-test("a fresh browser clock context cannot reopen a lease that expired while closed with wall time restored", async () => {
+test("Owner reopens after worker and browser restart within the original lease without renewal", async () => {
   await prepare();
-  vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
-  vi.spyOn(performance, "now").mockReturnValue(3600000);
-  expect((await openOfflineScene(password)).scene).toEqual(scene);
   const ciphertext = localStorage.getItem("iwrite.offline.v2");
-  // 73 real hours later the browser/worker starts fresh and its wall clock is restored to +2h.
-  // There is intentionally no synthetic trusted real-time input to the application.
-  offlineRuntime();
+  vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
+  expect((await openOfflineScene(password)).scene).toEqual(scene);
+  offlineRuntime(); // No surviving worker anchor.
   vi.resetModules();
   const restarted = await import("../../../public/offline/vault.js");
-  vi.spyOn(Date, "now").mockReturnValue(start + 7200000);
+  vi.spyOn(Date, "now").mockReturnValue(start + hours72 - 1);
   vi.spyOn(performance, "now").mockReturnValue(0);
-  expect((await restarted.openOfflineScene(password)).reason).toBe("revalidation-required");
+  const reading = await restarted.openOfflineScene(password);
+  expect(reading.scene).toEqual(scene);
+  expect(reading.deadline).toBe(start + hours72);
   expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+  vi.spyOn(Date, "now").mockReturnValue(start + hours72);
+  expect(restarted.checkOfflineReading(reading)).toBe(false);
 });
 
-test("a document reload can unlock only while the same volatile worker clock continues", async () => {
+test("a restarted worker rejects observable rollback below a persisted high-water reading", async () => {
   await prepare();
+  vi.spyOn(Date, "now").mockReturnValue(start + 3 * 3600000);
+  expect((await openOfflineScene(password)).scene).toEqual(scene);
+  offlineRuntime();
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  vi.spyOn(Date, "now").mockReturnValue(start + 2 * 3600000);
+  expect((await openOfflineScene(password)).scene).toBeNull();
+  vi.spyOn(Date, "now").mockReturnValue(start + 4 * 3600000);
+  expect((await openOfflineScene(password)).scene).toBeNull();
+});
+
+test("restart at 73h rejects expiry and restoring the wall clock cannot reopen the observed expired lease", async () => {
+  await prepare();
+  offlineRuntime();
+  vi.spyOn(Date, "now").mockReturnValue(start + 73 * 3600000);
+  expect((await openOfflineScene(password)).scene).toBeNull();
   vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
-  vi.spyOn(performance, "now").mockReturnValue(3600000);
-  vi.resetModules();
-  const reloaded = await import("../../../public/offline/vault.js");
-  const reading = await reloaded.openOfflineScene(password);
-  expect(reading.scene).toEqual(scene);
-  vi.spyOn(Date, "now").mockReturnValue(start + hours72);
-  expect(reloaded.checkOfflineReading(reading)).toBe(false);
+  offlineRuntime();
+  expect((await openOfflineScene(password)).scene).toBeNull();
+});
+
+test("a surviving worker detects 73 elapsed hours despite a restored document wall clock", async () => {
+  await prepare();
+  // No reading checkpoint observes wall time advancing, but the live worker has
+  // monotonic evidence. This observable case remains denied under Option B.
+  vi.spyOn(Date, "now").mockReturnValue(start + 2 * 3600000);
+  vi.spyOn(performance, "now").mockReturnValue(73 * 3600000);
+  expect((await openOfflineScene(password)).scene).toBeNull();
+  offlineRuntime();
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  expect((await openOfflineScene(password)).scene).toBeNull();
 });
 
 test("an invalidation at A's storage write cannot overwrite B's already authorized replacement", async () => {

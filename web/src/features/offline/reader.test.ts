@@ -38,6 +38,18 @@ function reader(negativeTelemetryControl = false) {
   return { doc, win, article, fetch, unlock, consoleOutput };
 }
 
+test("Owner reader unlocks after worker restart and still hides content at the original deadline", async () => {
+  offlineRuntime();
+  vi.spyOn(Date, "now").mockReturnValue(start + duration - 1);
+  const a = reader(); a.unlock();
+  await vi.waitFor(() => expect(a.article.hidden).toBe(false));
+  expect(a.article.textContent).toContain(grant.contentText);
+  vi.spyOn(Date, "now").mockReturnValue(start + duration);
+  a.win.dispatchEvent(new Event("focus"));
+  expect(a.article.hidden).toBe(true);
+  expect(a.article.textContent).not.toContain(grant.contentText);
+});
+
 test.each(["logout", "identity/workspace switch", "observed revocation"])("an open reader loses plaintext on another tab's %s", async reason => {
   const a = reader(); a.unlock();
   await vi.waitFor(() => expect(a.article.hidden).toBe(false));

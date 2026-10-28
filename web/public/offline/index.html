@@ -11,7 +11,7 @@
 <body><main>
   <h1>Consulta offline</h1>
   <p>Somente leitura da cena preparada pelo proprietário. Edição, IA e colaboração exigem conexão.</p>
-  <p id="status" role="status">Desbloqueie a cena com sua senha local. A autorização dura até 72 horas desde a validação online, enquanto houver continuidade do relógio. Se o navegador encerrar a consulta em segundo plano, será necessário preparar novamente online.</p>
+  <p id="status" role="status">Desbloqueie a cena com sua senha local. A autorização dura até 72 horas desde a validação online. Reabrir o navegador ou o aplicativo não renova esse prazo. Ao expirar ou detectar retrocesso do relógio, será necessário revalidar online.</p>
   <form id="unlock">
     <label for="password">Senha local da consulta offline</label>
     <input id="password" type="password" autocomplete="off" required minlength="16">
@@ -19,6 +19,6 @@
   </form>
   <article id="scene" hidden><h2 id="title"></h2><p id="text"></p></article>
   <p><button id="lock" type="button">Bloquear</button> <button id="forget" type="button">Remover consulta deste dispositivo</button></p>
-  <p>Em dispositivo compartilhado, bloqueie ao se afastar. Se perder o dispositivo, troque sua senha de conta; a revogação será observada ao reconectar. O prazo offline continua limitado a 72 horas.</p>
+  <p>Em dispositivo compartilhado, bloqueie ao se afastar. Se perder o dispositivo, troque sua senha de conta; a revogação será observada ao reconectar. O aplicativo verifica o prazo offline com o relógio disponível no dispositivo; não pode garantir o vencimento se relógio e armazenamento forem adulterados enquanto estiver fechado.</p>
   <a href="/library">Reconectar e revalidar acesso</a>
 </main></body></html>

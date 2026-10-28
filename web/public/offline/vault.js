@@ -129,7 +129,7 @@ export async function saveOfflineScene(scene, token, password) {
       if (!current(token) || now < token.startedAt || now >= deadline || elapsed >= duration) return false;
       const id = crypto.randomUUID();
       const continuity = await workerClock("OFFLINE_CLOCK_SEED", id, elapsed, deadline - token.startedAt);
-      if (!continuity || !current(token) || Date.now() >= deadline) return false;
+      if (!Number.isFinite(continuity?.elapsed) || !current(token) || Date.now() >= deadline) return false;
       // One atomic storage replacement preserves the previous ciphertext on quota/write failure.
       localStorage.setItem(RECORD, JSON.stringify({ id, epoch: token.epoch.slice(token.epoch.lastIndexOf(":") + 1),
         scope: token.scope, salt: encode(salt), iv: encode(iv), cipher: encode(new Uint8Array(cipher)),
@@ -161,9 +161,16 @@ export async function openOfflineScene(password) {
       payload.deadline - payload.startedAt > MAX_MS || payload.deadline <= payload.startedAt) return unavailable("invalid");
     const lastMono = performance.now();
     const continuity = await workerClock("OFFLINE_CLOCK_READ", value.id);
-    if (!continuity || !Number.isFinite(continuity.elapsed)) return unavailable("revalidation-required");
+    // Option B (#304): worker loss is normal, not evidence of expiry. The protected
+    // server deadline and persisted high-water checks still apply after restart.
+    // A live worker's observable expiry/rollback remains binding. No offline clock
+    // can detect arbitrary host clock/storage restoration while the browser is closed.
+    if (continuity?.invalid) {
+      if (epoch() === stamp && record()?.id === value.id) await invalidateOfflineWorkingSet();
+      return unavailable("expired");
+    }
     const reading = { ...payload, id: value.id, epoch: stamp, lastWall: value.clock.wall,
-      lastMono, elapsed: Math.max(value.clock.elapsed, continuity.elapsed), reason: "ready" };
+      lastMono, elapsed: Math.max(value.clock.elapsed, Number.isFinite(continuity?.elapsed) ? continuity.elapsed : 0), reason: "ready" };
     return checkOfflineReading(reading) ? reading : unavailable("expired");
   } catch { return unavailable("locked"); }
 }

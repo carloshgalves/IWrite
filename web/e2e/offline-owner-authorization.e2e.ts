@@ -9,7 +9,7 @@ test.setTimeout(90_000);
 
 test("a backend-prepared Owner lease remains readable after worker stop and a truly disconnected reload", async ({ page, context, browserName }) => {
   test.skip(browserName !== "chromium", "Stopping only the worker requires Chromium CDP.");
-  test.info().annotations.push({ type: "unresolved-spec", description: "This assertion requires a solution or explicit scope decision; fail-closed worker loss currently denies it." });
+  test.info().annotations.push({ type: "product-decision", description: "#304 Option B: Owner reading survives worker restart within the original lease." });
   await withOwnerScene(page, async scene => {
     await prepareOwnerScene(page, scene);
     const cdp = await context.newCDPSession(page);
@@ -24,6 +24,42 @@ test("a backend-prepared Owner lease remains readable after worker stop and a tr
     } finally { await cdp.detach(); }
   });
 });
+
+for (const boundary of ["73h expiry", "observable rollback"] as const) {
+  test(`a restarted Owner reader denies ${boundary} and clock restoration cannot recover access`, async ({ page, context, browserName }) => {
+    test.skip(browserName !== "chromium", "Stopping only the worker requires Chromium CDP.");
+    await withOwnerScene(page, async scene => {
+      const grant = await prepareOwnerScene(page, scene);
+      const validatedAt = Date.parse(grant.validatedAt);
+      const cdp = await context.newCDPSession(page);
+      try {
+        await context.setOffline(true);
+        await cdp.send("ServiceWorker.enable");
+        if (boundary === "observable rollback") {
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await page.clock.install({ time: validatedAt + 3 * 3600000 });
+          await unlock(page); // Persist a high-water reading before restarting.
+        }
+        await cdp.send("ServiceWorker.stopAllWorkers");
+        await page.reload({ waitUntil: "domcontentloaded" });
+        if (boundary === "73h expiry") await page.clock.install({ time: validatedAt + 73 * 3600000 });
+        else await page.clock.setSystemTime(validatedAt + 2 * 3600000);
+        await page.getByLabel("Senha local da consulta offline").fill(localPassword);
+        await page.getByRole("button", { name: "Desbloquear cena" }).click();
+        await expect(page.getByRole("status")).toContainText("expirada");
+        await expect(page.locator("article#scene")).toBeHidden();
+        await page.clock.setSystemTime(validatedAt + 4 * 3600000);
+        await cdp.send("ServiceWorker.stopAllWorkers");
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.getByLabel("Senha local da consulta offline").fill(localPassword);
+        await page.getByRole("button", { name: "Desbloquear cena" }).click();
+        await expect(page.getByRole("status")).toContainText("indisponível");
+        await expect(page.locator("article#scene")).toBeHidden();
+        await expect(page.locator("article#scene")).not.toContainText(manuscriptCanary);
+      } finally { await cdp.detach(); }
+    });
+  });
+}
 
 test("real session revocation followed by 401 cannot be lost to another tab's suspension", async ({ page, context }) => {
   await withOwnerScene(page, async scene => {

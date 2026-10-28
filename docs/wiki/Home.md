@@ -86,6 +86,7 @@ Também permanecem abertas frentes de revisão editorial, busca, publicação PD
 
 ## Navegação
 
+- [Consulta offline Owner e limites de tempo (#304 / PR #307)](Offline-Consultation.md)
 - [Roadmap e estado atual](Roadmap.md)
 - [Diário de desenvolvimento](Development-Log.md)
 - [Arquitetura](Architecture.md)

@@ -2,12 +2,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, expect, test } from "@playwright/test";
-import { localPassword, prepareSyntheticScene } from "./helpers/offline-fixture";
+import { prepareSyntheticScene, unlock } from "./helpers/offline-fixture";
 
 // Opt-in host verification: requires a full Chrome with PWA support and a display.
 // MatchMedia emulation and manifest inspection alone are not installation evidence.
 test.use({ storageState: { cookies: [], origins: [] }, trace: "off", video: "off", screenshot: "off" });
-test("installed standalone shell launches with no network and fails closed after worker continuity is lost", async ({ baseURL }) => {
+test("installed standalone shell launches with no network and reads the Owner copy after worker restart", async ({ baseURL }) => {
   test.skip(process.env.IWRITE_PWA_INSTALL_E2E !== "1", "NOT_RUN: actual PWA installation requires an authorized Chrome host; no standalone emulation.");
   test.setTimeout(90_000);
   expect(baseURL).toBeTruthy();
@@ -34,10 +34,8 @@ test("installed standalone shell launches with no network and fails closed after
       const app = await launched;
       await expect(app.getByRole("heading", { name: "Consulta offline", exact: true })).toBeVisible();
       expect(await app.evaluate(() => matchMedia("(display-mode: standalone)").matches)).toBe(true);
-      await app.getByLabel("Senha local da consulta offline").fill(localPassword);
-      await app.getByRole("button", { name: "Desbloquear cena" }).click();
-      await expect(app.getByRole("status")).toContainText("Continuidade do relógio indisponível");
-      await expect(app.locator("article#scene")).toBeHidden();
+      await unlock(app);
+      await expect(app.getByRole("status")).toContainText("Offline — somente consulta");
     } finally {
       if (installed) await cdp.send("PWA.uninstall", { manifestId });
       await cdp.detach();

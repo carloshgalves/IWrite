@@ -39,9 +39,7 @@ form.addEventListener("submit", async event => {
   const result = await openOfflineScene(secret);
   if (mine !== attempt || document.visibilityState === "hidden") return;
   if (!result.scene) {
-    lock(result.reason === "revalidation-required"
-      ? "Continuidade do relógio indisponível. Reconecte e prepare a cena novamente."
-      : result.reason === "expired" ? "Autorização offline expirada. Reconecte para revalidar." : "Cena indisponível ou senha incorreta. Revalide online se necessário.");
+    lock(result.reason === "expired" ? "Autorização offline expirada. Reconecte para revalidar." : "Cena indisponível ou senha incorreta. Revalide online se necessário.");
     return;
   }
   reading = result; display();
