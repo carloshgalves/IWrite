@@ -6,7 +6,12 @@ from validation_gate import (
 
 class ValidationGateTests(unittest.TestCase):
     def test_exact_pass_is_required(self):
-        self.assertEqual(validation_decision({"result": "PASS", "evidence": ["pytest exit 0"]}), "PASS")
+        valid = {"result": "PASS", "evidence": ["pytest exit 0"], "executions": [
+            {"command": "pytest", "exit_code": 0, "head": "abc",
+             "scope": "unit", "artifact": "target/unit.log"}]}
+        self.assertEqual(validation_decision(valid), "PASS")
+        with self.assertRaisesRegex(RuntimeError, "structured"):
+            validation_decision({"result": "PASS", "evidence": ["NOT_RUN: Docker denied"]})
         with self.assertRaisesRegex(RuntimeError, "requires concrete execution evidence"):
             validation_decision({"result": "PASS", "evidence": []})
         with self.assertRaisesRegex(RuntimeError, "PASS requires"):
