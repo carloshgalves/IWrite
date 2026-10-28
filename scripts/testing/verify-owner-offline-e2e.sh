@@ -4,7 +4,19 @@
 set -Eeuo pipefail
 umask 077
 
-[[ "$#" -eq 1 ]] || { echo "Usage: bash scripts/testing/verify-owner-offline-e2e.sh ISSUE304_WORKTREE" >&2; exit 2; }
+[[ "$#" -ge 1 && "$#" -le 2 ]] || { echo "Usage: bash scripts/testing/verify-owner-offline-e2e.sh ISSUE304_WORKTREE [--security|--pwa]" >&2; exit 2; }
+mode="${2:---smoke}"
+case "$mode" in
+  --smoke) specs=(e2e/offline-consultation.e2e.ts);;
+  --security) specs=(e2e/offline-consultation.e2e.ts e2e/offline-isolation.e2e.ts e2e/offline-owner-authorization.e2e.ts);;
+  --pwa)
+    specs=(e2e/offline-installed.e2e.ts)
+    [[ -n "${DISPLAY:-}" ]] || { echo "[preflight] PWA install requires an authorized graphical Chrome session (DISPLAY missing)." >&2; exit 2; }
+    command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1 || {
+      echo "[preflight] System Google Chrome required for PWA installation test; no automatic browser install." >&2; exit 2;
+    };;
+  *) echo "Unexpected mode $mode; valid: --security or --pwa" >&2; exit 2;;
+esac
 wt="$(cd "$1" && pwd -P)"
 branch="$(git -C "$wt" branch --show-current)"
 [[ "$branch" == "agent/orchestrate/issue-304" ]] || {
@@ -191,15 +203,16 @@ fi
 auth_generated=1
 
 echo "[e2e] Synthetic isolated application at http://127.0.0.1:$frontend_port"
-echo "[e2e] Running real offline reload, decryption, expiry 72h and cache isolation."
+echo "[e2e] Mode=$mode; selected: ${specs[*]}"
 (
   cd "$wt/web"
   E2E_BASE_URL="http://127.0.0.1:$frontend_port" \
-    ./node_modules/.bin/playwright test e2e/offline-consultation.e2e.ts \
+    IWRITE_PWA_INSTALL_E2E="$([[ "$mode" == --pwa ]] && echo 1 || echo 0)" \
+    ./node_modules/.bin/playwright test "${specs[@]}" \
       --project=chromium --workers=1 --reporter=line \
       --output="$log_dir/playwright-artifacts"
 ) 2>&1 | tee "$log_dir/playwright.log" || {
   echo "[e2e] FAILED/NOT_RUN; inspect $log_dir/playwright.log" >&2
   exit 1
 }
-echo "[e2e] PASS: offline Playwright smoke on isolated application."
+echo "[e2e] PASS: selected Playwright $mode tests on isolated application (see $log_dir/playwright.log)."
