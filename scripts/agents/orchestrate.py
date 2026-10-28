@@ -646,10 +646,54 @@ def run(args: argparse.Namespace) -> int:
                 state.pop("result", None)
         return result
 
+    def diagnose_failed_tests(failed_result: dict, *, source: str) -> dict:
+        current_head = git(worktree, "rev-parse", "HEAD")
+        waiting = state.get("awaiting_diagnosis")
+        if not waiting:
+            state["awaiting_diagnosis"] = {
+                "head": current_head, "source": source,
+                "evidence": failed_result["evidence"],
+            }
+            save_state(state_path, state)  # Durable BEFORE model invocation.
+        elif waiting["head"] != current_head or waiting["source"] != source:
+            raise RuntimeError("Diagnosis checkpoint belongs to a different HEAD or phase")
+        try:
+            diagnosis = codex_run("diagnose", prompt("diagnose", issue, pr, evidence),
+                                  worktree, evidence, schema=REVIEW_SCHEMA)
+        except (Exception, KeyboardInterrupt) as exc:
+            blocked_checkpoint(state, head=current_head, phase="diagnose",
+                               status="BLOCKED_EXECUTION",
+                               evidence=["Diagnosis subprocess interrupted; inspect immutable attempt log",
+                                         *failed_result["evidence"][:3]])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: diagnosis interrupted; "
+                               "retry requires --retry-blocked, tests will not rerun") from exc
+        if git(worktree, "rev-parse", "HEAD") != current_head or safe_changes(worktree):
+            blocked_checkpoint(state, head=current_head, phase="diagnose",
+                               status="BLOCKED_HEAD_CHANGED",
+                               evidence=["Diagnosis must not modify source or advance HEAD"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: diagnosis changed worktree")
+        if (not isinstance(diagnosis, dict) or diagnosis.get("verdict") != "FINDINGS"
+            or not isinstance(diagnosis.get("findings"), list)
+            or not diagnosis["findings"]):
+            blocked_checkpoint(state, head=current_head, phase="diagnose",
+                               status="FAIL_UNCONFIRMED", evidence=failed_result["evidence"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: test FAIL lacks confirmed product findings")
+        state["pending_test_findings"] = diagnosis["findings"]
+        state.pop("awaiting_diagnosis", None)
+        state.pop("blocked_validation", None)
+        if state.get("result") == "VALIDATION_BLOCKED":
+            state.pop("result", None)
+        save_state(state_path, state)
+        return diagnosis
+
     for phase in ("implement", "tests"):
         if phase in state["completed"]:
             continue
         if phase == "tests" and (state.get("pending_test_findings") or
+                                 state.get("awaiting_diagnosis") or
                                  state.get("awaiting_post_remediation_validation")):
             # Resume diagnosed findings or a committed fix awaiting fresh tests.
             break
@@ -658,17 +702,7 @@ def run(args: argparse.Namespace) -> int:
                             codex_run(phase, prompt(phase, issue, pr, evidence),
                                       worktree, evidence))
             if phase == "tests" and validation_decision(stage_result) == "DIAGNOSE":
-                diagnosis = codex_run("diagnose", prompt("diagnose", issue, pr, evidence),
-                                      worktree, evidence, schema=REVIEW_SCHEMA)
-                if diagnosis["verdict"] != "FINDINGS" or not diagnosis["findings"]:
-                    blocked_checkpoint(state, head=git(worktree, "rev-parse", "HEAD"),
-                                       phase="diagnose", status="FAIL_UNCONFIRMED",
-                                       evidence=stage_result["evidence"])
-                    save_state(state_path, state)
-                    raise RuntimeError("Validation failed but no product defect was confirmed; "
-                                       "see diagnose-final.json. Manual environmental triage required.")
-                state["pending_test_findings"] = diagnosis["findings"]
-                save_state(state_path, state)
+                diagnose_failed_tests(stage_result, source="initial")
                 break
         except Exception:
             # Preserve implementation checkpoints but do not accidentally commit
@@ -693,15 +727,9 @@ def run(args: argparse.Namespace) -> int:
             raise RuntimeError("Pending post-remediation evidence belongs to a different HEAD")
         verified = validated_tests(awaiting["findings"])
         if validation_decision(verified) == "DIAGNOSE":
-            diagnosis = codex_run("diagnose",
-                                  prompt("diagnose", issue, pr, evidence, awaiting["findings"]),
-                                  worktree, evidence, schema=REVIEW_SCHEMA)
-            if diagnosis["verdict"] != "FINDINGS" or not diagnosis["findings"]:
-                blocked_checkpoint(state, head=awaiting["head"], phase="diagnose",
-                                   status="FAIL_UNCONFIRMED", evidence=verified["evidence"])
-                save_state(state_path, state)
-                raise RuntimeError("Post-remediation failure lacks confirmed product findings")
-            state["pending_test_findings"] = diagnosis["findings"]
+            # Persist diagnosis before delegating. A quota/crash does not
+            # reexecute the already-failing test suite on resumption.
+            diagnose_failed_tests(verified, source="post_remediation")
         else:
             checkpoint(worktree, issue["number"], "post-remediation-tests")
             state["tests_for_head"] = git(worktree, "rev-parse", "HEAD")
@@ -712,6 +740,17 @@ def run(args: argparse.Namespace) -> int:
         save_state(state_path, state)
 
     while True:
+        if state.get("awaiting_diagnosis"):
+            pending = state["awaiting_diagnosis"]
+            if pending["head"] != git(worktree, "rev-parse", "HEAD"):
+                raise RuntimeError("Saved failed-test diagnosis targets a stale HEAD")
+            diagnose_failed_tests({"result": "FAIL", "evidence": pending["evidence"]},
+                                  source=pending["source"])
+            if pending["source"] == "post_remediation":
+                state.pop("awaiting_post_remediation_validation", None)
+                state["cycles"] += 1
+                save_state(state_path, state)
+            continue
         if state.get("awaiting_post_remediation_validation"):
             # A prior interrupted attempt already committed its remediation.
             # Validate it; never run the implementation/remediation again.
