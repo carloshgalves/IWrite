@@ -499,14 +499,14 @@ def run(args: argparse.Namespace) -> int:
         "parent": issue["number"], "issue": issue["number"], "completed": [],
         "cycles": 0, "escalated": False,
     }
+    if state["parent"] != issue["number"]:
+        raise RuntimeError("State belongs to another Issue")
     state = reconcile_pr_checkpoint(state, issue, pr, evidence, state_path)
     if pr and "implement" not in state["completed"]:
         # Published feature Draft PR is the implementation checkpoint even with
         # a partially populated state file: never reimplement a committed PR.
         state["completed"] = sorted(set(state["completed"] + ["tickets", "implement"]))
         state["resume_kind"] = "existing_pr_validate_first"
-    if state["parent"] != issue["number"]:
-        raise RuntimeError("State belongs to another Issue")
     if state.get("finalized"):
         if pr:
             latest = gh_json(["pr", "view", str(pr["number"]),
