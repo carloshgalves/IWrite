@@ -539,15 +539,48 @@ def run(args: argparse.Namespace) -> int:
         # A Draft PR is already the chosen implementation slice; do not decompose again.
         state["completed"].append("tickets")
         save_state(state_path, state)
+    issue["_human_decisions"] = list(state.get("human_decisions", []))
     if "tickets" not in state["completed"]:
-        try:
-            result = codex_run("tickets", prompt("tickets", issue, pr, evidence),
-                               repo, evidence, schema=TICKET_SCHEMA)
-        except Exception:
+        # A blocked product-policy question is not a dead end. Persist the
+        # question BEFORE asking; a cancelled/noninteractive session resumes
+        # at precisely this prompt without spending another agent call.
+        while True:
+            pending = state.get("pending_human_decision")
+            if pending:
+                if pending.get("issue") != issue["number"]:
+                    raise RuntimeError("Saved human decision belongs to a different Issue")
+                answer = prompt_human_decision(pending["question"])
+                if answer is None:
+                    raise RuntimeError("Human product decision remains pending; "
+                                       "rerun --execute in an interactive terminal")
+                state.setdefault("human_decisions", []).append({
+                    "issue": issue["number"],
+                    "question": pending["question"],
+                    "answer": answer,
+                })
+                state.pop("pending_human_decision")
+                save_state(state_path, state)
+                issue["_human_decisions"] = list(state["human_decisions"])
+            try:
+                result = codex_run("tickets", prompt("tickets", issue, pr, evidence),
+                                   repo, evidence, schema=TICKET_SCHEMA)
+            except Exception:
+                save_state(state_path, state)
+                raise
+            if result["decision"] != "BLOCKED":
+                break
+            if len(state.get("human_decisions", [])) >= MAX_HUMAN_DECISIONS:
+                raise RuntimeError("Too many human decisions in one run. "
+                                   "Review the Issue/spec before continuing.")
+            question = (result.get("question") or result.get("reason") or "").strip()
+            if not question:
+                raise RuntimeError("Agent BLOCKED without a concrete product question")
+            state["pending_human_decision"] = {
+                "issue": issue["number"],
+                "question": question[:2000],
+                "reason": result.get("reason", "")[:3000],
+            }
             save_state(state_path, state)
-            raise
-        if result["decision"] == "BLOCKED":
-            raise RuntimeError("Needs human decision: " + result["reason"])
         if result["decision"] == "SPLIT":
             tickets = result["tickets"]
             if not 1 <= len(tickets) <= MAX_TICKETS:
