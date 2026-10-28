@@ -139,6 +139,13 @@ class RemediationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "max-cycles"):
                 rem.run(args)
 
+    def test_wrong_issue_or_pr_is_refused_before_git(self):
+        args = SimpleNamespace(issue=111, pr=307, max_cycles=1, execute=False)
+        with patch.object(rem.engine, "repo_root") as git:
+            with self.assertRaisesRegex(RuntimeError, "only to Issue #304"):
+                rem.run(args)
+            git.assert_not_called()
+
     def test_no_docker_merge_deploy_or_parent_state_bypass(self):
         source = Path(rem.__file__).read_text()
         self.assertIn('engine.codex_run("remediate"', source)
