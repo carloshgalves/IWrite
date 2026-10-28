@@ -122,24 +122,29 @@ class RoutingTests(unittest.TestCase):
                         preflight_crash=False, test_crash=False,
                         test_mutated_source=False, diagnose_crash=False,
                         retry_diagnosis=False, head_advanced=False,
-                        resume_head_advanced=False, remediation_crash=False):
+                        resume_head_advanced=False, remediation_crash=False,
+                        resume_remediation_wip=False):
         import json
         from argparse import Namespace
         with TemporaryDirectory() as d:
             root = Path(d)
             if (old_state or resume_post_tests or stale_test_evidence or
-                resume_head_advanced or retry_diagnosis or remediation_crash):
+                resume_head_advanced or retry_diagnosis or
+                remediation_crash or resume_remediation_wip):
                 state_path = root / "target/model-orchestration/issue-278/state.json"
                 state_path.parent.mkdir(parents=True)
                 state_path.write_text(json.dumps({
                     "parent": 278, "issue": 278,
                     "completed": ["tickets", "implement", "tests"],
                     "cycles": 0, "escalated": False,
-                    "tests_for_head": "older123" if stale_test_evidence else "abc123",
+                    "tests_for_head": "older123" if stale_test_evidence or resume_remediation_wip else "abc123",
                     **({"awaiting_diagnosis": {"head": "abc123",
                         "source": "initial", "evidence": ["assertion exit 1"]}}
                         if retry_diagnosis else {}),
-                    **({"remediation_attempts": 1} if remediation_crash else {}),
+                    **({"remediation_attempts": 1} if remediation_crash or resume_remediation_wip else {}),
+                    **({"active_remediation": {"head": "old123",
+                        "findings": ["stale 401"], "attempt": 1}}
+                        if resume_remediation_wip else {}),
                     **({"awaiting_post_remediation_validation": {
                         "head": "old123" if resume_head_advanced else "abc123",
                         "findings": ["stale 401"],
@@ -338,6 +343,14 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(self.last_fake_state["remediation_attempts"], 2)
         self.assertEqual(self.last_fake_state["blocked_validation"]["phase"], "remediate")
         self.assertIn("remediation_wip_head", self.last_fake_state)
+
+    def test_interrupted_remediation_resumes_wip_under_bounded_budget(self):
+        result, phases = self.execute_fake_pr(
+            resume_remediation_wip=True, remediation_crash=True)
+        self.assertEqual(result, 2)
+        self.assertEqual(phases, ["remediate"])
+        self.assertEqual(self.last_fake_state["remediation_attempts"], 2)
+        self.assertEqual(self.last_fake_state["blocked_validation"]["phase"], "remediate")
 
     def test_old_result_file_does_not_survive_fresh_codex_invocation(self):
         import json
