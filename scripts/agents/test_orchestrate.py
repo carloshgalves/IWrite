@@ -186,6 +186,13 @@ class RoutingTests(unittest.TestCase):
                     return {"verdict": "PASS", "findings": [],
                             "escalation_reason": "", "affected_areas": []}
                 if name == "tests":
+                    # Model must produce new evidence in the directory created
+                    # for this exact test attempt, never a previously saved log.
+                    evidence_dir = Path(
+                        _args[0].split("VALIDATION_EVIDENCE_DIR=", 1)[1].splitlines()[0])
+                    evidence_dir.mkdir(parents=True, exist_ok=True)
+                    (evidence_dir / "test.log").write_text("1 unit test passed; exit 0")
+                    fresh_artifact = str((evidence_dir / "test.log").relative_to(root))
                     if test_crash:
                         raise RuntimeError("Synthetic output-schema execution error")
                     if fail_initial_tests and phases.count("tests") == 1:
@@ -196,7 +203,7 @@ class RoutingTests(unittest.TestCase):
                             "executions": [] if fail_post_tests else [{
                                 "command": "python -m unittest", "exit_code": 0,
                                 "head": "abc123", "scope": "unit",
-                                "artifact": "target/synthetic-tests.log"}]}
+                                "artifact": fresh_artifact}]}
             from contextlib import ExitStack
             with ExitStack() as stack:
                 mocks = [
