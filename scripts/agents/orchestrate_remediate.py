@@ -111,8 +111,19 @@ def prompt_remediation(issue: dict, pr: dict, evidence: Path,
         *[f"EXTERNAL #208 (NOT TO FIX HERE): {f}" for f in external],
         "Inspect current HEAD, design minimal negative-control regressions, preserve security contracts.",
         "Do not commit, push, merge, deploy, invoke Docker or edit protected files.",
-        "Preserve 72h lease, independent 7-day drafts, Owner-only endpoint and Editor denial.",
-        "Fail closed on an unresolved product/security choice; never invent an offline trusted clock.",
+        "PRODUCT/SECURITY DECISION ALREADY APPROVED IN ISSUE #304: OPTION B (Owner ONLY).",
+        "Owner may reopen an encrypted scene offline within the original 72h lease even after",
+        "browser/Service Worker restart. Do NOT require a surviving worker-memory clock anchor.",
+        "Use the authenticated backend-issued expiry and best-effort persisted high-water clock",
+        "checks to detect observable rollback. State explicitly in docs that offline time cannot",
+        "resist arbitrary host clock/storage manipulation while the browser is closed.",
+        "Never invent a trusted offline clock or claim absolute expiry enforcement.",
+        "Normal 73h expiry, detectable rollback, no offline renewal, known 401/404 revocation,",
+        "logout, identity/workspace switches, inter-tab fences and delayed denials remain binding.",
+        "Align offline-installed and offline-owner-authorization E2E expectations with OPTION B;",
+        "retain negative tests, and do NOT turn expected success into fail-closed assertions.",
+        "Preserve independent 7-day pending drafts, Owner-only endpoint and Editor denial.",
+        "Read decision: Issue #304 comment 6479041541; PR #307 comment 6479042397.",
         "Avoid unrelated export, AI permissions, and editorial collaboration.",
         "Do not repeat green browser/backend suites: focused TDD only. Do not claim PASS yourself.",
     ])
@@ -129,7 +140,15 @@ def review_fresh(repo: Path, issue: dict, pr: dict, worktree: Path,
         "Full-book export in BookExportService.java is preexisting and tracked by Issue #208: "
         "do not call it resolved or change its code in #307; identify it as EXTERNAL #208 if repeated. "
         "Report all new/in-scope defects; avoid conflating missing host E2E with a CI PASS. "
-        "Human release approval remains mandatory; no automatic merge.\n")
+        "PRODUCT DECISION APPROVED (Issue #304 comment 6479041541): OPTION B Owner-only; "
+        "reopening encrypted data offline through worker/browser restart within 72h is REQUIRED, "
+        "normal expiry/no offline renewal and observed revocation remain required, "
+        "detect observable rollback best-effort. The unavoidable risk of a malicious device "
+        "owner changing time/storage while closed is ACCEPTED and must be documented, "
+        "not reported as an unresolved architecture decision or claimed impossible to eliminate. "
+        "Do not suppress demonstrable leaks, 401/404 bypasses, concurrency bugs, "
+        "or missing dynamic browser validation. Human release approval remains mandatory; "
+        "no automatic merge.\n")
     raw = engine.codex_run("review", instruction, worktree, proof, schema=engine.REVIEW_SCHEMA)
     if not isinstance(raw, dict) or raw.get("verdict") not in ("PASS", "FINDINGS", "BLOCKED"):
         raise RuntimeError("Independent reviewer returned invalid verdict")
