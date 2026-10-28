@@ -29,8 +29,16 @@ docker image inspect "$image_ref" >/dev/null 2>&1 || {
   exit 2
 }
 
-run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$-$RANDOM"
 label="iwrite.test.owner-offline.run"
+# Never accumulate resources from a crashed/killed previous run. Stop and
+# require ownership-verified manual recovery rather than pruning blindly.
+stale="$(docker ps -aq --filter "label=$label")"
+[[ -z "$stale" ]] || {
+  echo "Previous test-labeled container(s) still exist: $stale" >&2
+  echo "Inspect their labels/ownership before removing only those exact IDs." >&2
+  exit 2
+}
+run_id="$(date -u +%Y%m%dT%H%M%SZ)-$-$RANDOM"
 db="iwrite-304-verify-$run_id"
 created=0
 cleanup() {
