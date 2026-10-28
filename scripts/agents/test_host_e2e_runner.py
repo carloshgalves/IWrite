@@ -1,0 +1,61 @@
+"""Static regression guards for isolated host browser E2E (never start Docker)."""
+from pathlib import Path
+import subprocess
+import unittest
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / "testing" / "verify-owner-offline-e2e.sh"
+
+
+class HostE2ERunnerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = SCRIPT.read_text(encoding="utf-8")
+
+    def test_bash_syntax(self):
+        result = subprocess.run(["bash", "-n", str(SCRIPT)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_exact_issue_head_and_fresh_disposable_database(self):
+        source = self.source
+        self.assertIn("7b1d16242faa45a6f9a1c0bf192b40984075633b", source)
+        self.assertIn("--pull=never", source)
+        self.assertIn("--tmpfs /var/lib/postgresql/data:rw,size=512m", source)
+        self.assertIn("-p 127.0.0.1::5432", source)
+        self.assertIn("docker image inspect postgres:16", source)
+        self.assertNotIn("docker compose up", source)
+        self.assertNotIn("docker system prune", source)
+        self.assertNotIn("docker volume prune", source)
+
+    def test_cleanup_is_registered_before_resource_creation(self):
+        source = self.source
+        self.assertLess(source.index("trap cleanup EXIT"),
+                        source.index('container_id="$(docker run'))
+        self.assertIn("docker rm -fv $ids", source)
+        self.assertIn('left="$(docker ps -aq --filter', source)
+        self.assertIn('volumes="$(docker volume ls -q --filter', source)
+        self.assertIn('networks="$(docker network ls -q --filter', source)
+        self.assertIn('if [[ "$failed" != 0 ]]', source)
+        self.assertIn('kill "$pid"', source)
+
+    def test_local_build_and_browser_no_automatic_install(self):
+        source = self.source
+        self.assertIn("npm run build", source)
+        self.assertIn("java -jar", source)
+        self.assertIn("./node_modules/.bin/playwright test", source)
+        self.assertIn("offline-consultation.e2e.ts", source)
+        self.assertIn('--output="$log_dir/playwright-artifacts"', source)
+        self.assertNotIn("playwright install", source)
+        self.assertNotIn("npm ci", source)
+
+    def test_do_not_leave_or_overwrite_authenticated_browser_data(self):
+        source = self.source
+        self.assertIn("preexisting-auth-state.json", source)
+        self.assertIn('mv -- "$auth_state"', source)
+        self.assertIn('rm -f -- "$auth_state"', source)
+        self.assertIn("umask 077", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
