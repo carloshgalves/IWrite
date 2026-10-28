@@ -509,26 +509,53 @@ def run(args: argparse.Namespace) -> int:
     head = git(worktree, "rev-parse", "HEAD")
     assert_retry_allowed(state, head=head,
                          retry_requested=getattr(args, "retry_blocked", False))
+    # A previously completed test checkpoint is bound to its exact HEAD.
+    # When the PR advances independently, only test evidence becomes stale:
+    # never replay implementation or re-use a green result from the old SHA.
+    if ("tests" in state["completed"] and
+        not state.get("awaiting_post_remediation_validation") and
+        state.get("tests_for_head") != head):
+        state["completed"].remove("tests")
+        state.pop("result", None)
     state["branch"] = branch
     state["worktree"] = str(worktree)
     save_state(state_path, state)
 
     def validated_tests(findings: list[str] | None = None) -> dict:
         current_head = git(worktree, "rev-parse", "HEAD")
-        probe = codex_run("preflight", prompt("preflight", issue, pr, evidence),
-                          worktree, evidence, schema=PREFLIGHT_SCHEMA)
+
+        def invoke_checked(phase: str, schema: dict, findings: list[str] | None = None):
+            # A model can time out, exhaust its quota, exit nonzero, or emit
+            # invalid structured JSON before returning a typed result.
+            # Preserve that failure as a recoverable checkpoint, not a free
+            # retry or a source-code bug. The log is the authority for cause.
+            try:
+                result = codex_run(phase, prompt(phase, issue, pr, evidence, findings),
+                                   worktree, evidence, schema=schema)
+                action = (preflight_decision(result) if phase == "preflight"
+                          else validation_decision(result))
+                return result, action
+            except (RuntimeError, OSError, ValueError, TypeError, KeyError) as exc:
+                blocked_checkpoint(state, head=current_head, phase=phase,
+                                   status="BLOCKED_EXECUTION",
+                                   evidence=[f"{phase} raised {type(exc).__name__}; "
+                                             f"inspect {phase}.log and {phase}-final.json"])
+                save_state(state_path, state)
+                raise RuntimeError(f"VALIDATION_BLOCKED: {phase} could not return a "
+                                   "valid result; checkpoint retained. No automatic "
+                                   "retry or model downgrade.") from exc
+
+        probe, probe_action = invoke_checked("preflight", PREFLIGHT_SCHEMA)
         if safe_changes(worktree):
             raise RuntimeError("Read-only sandbox preflight changed tracked/untracked source")
-        if preflight_decision(probe) == "BLOCK":
+        if probe_action == "BLOCK":
             blocked_checkpoint(state, head=current_head, phase="preflight",
                                status="BLOCKED_ENVIRONMENT", evidence=probe["evidence"])
             save_state(state_path, state)
             raise RuntimeError("VALIDATION_BLOCKED: required capabilities unavailable inside "
                                "Codex sandbox. Inspect preflight-final.json and state.json; "
                                "external host access does not authorize sandbox bypass.")
-        result = codex_run("tests", prompt("tests", issue, pr, evidence, findings),
-                           worktree, evidence, schema=TESTS_SCHEMA)
-        action = validation_decision(result)
+        result, action = invoke_checked("tests", TESTS_SCHEMA, findings)
         if action == "BLOCK":
             blocked_checkpoint(state, head=current_head, phase="tests",
                                status=result["result"], evidence=result["evidence"])
@@ -537,6 +564,8 @@ def run(args: argparse.Namespace) -> int:
                                "tests-final.json. No rerun or sandbox escalation by default.")
         if action == "PASS":
             state.pop("blocked_validation", None)
+            if state.get("result") == "VALIDATION_BLOCKED":
+                state.pop("result", None)
         return result
 
     for phase in ("implement", "tests"):
