@@ -120,12 +120,15 @@ class RoutingTests(unittest.TestCase):
                         preflight_blocked=False, fail_initial_tests=False,
                         resume_post_tests=False, stale_test_evidence=False,
                         preflight_crash=False, test_crash=False,
-                        test_mutated_source=False):
+                        test_mutated_source=False, diagnose_crash=False,
+                        retry_diagnosis=False, head_advanced=False,
+                        resume_head_advanced=False, remediation_crash=False):
         import json
         from argparse import Namespace
         with TemporaryDirectory() as d:
             root = Path(d)
-            if old_state or resume_post_tests or stale_test_evidence:
+            if (old_state or resume_post_tests or stale_test_evidence or
+                resume_head_advanced or retry_diagnosis or remediation_crash):
                 state_path = root / "target/model-orchestration/issue-278/state.json"
                 state_path.parent.mkdir(parents=True)
                 state_path.write_text(json.dumps({
@@ -133,9 +136,14 @@ class RoutingTests(unittest.TestCase):
                     "completed": ["tickets", "implement", "tests"],
                     "cycles": 0, "escalated": False,
                     "tests_for_head": "older123" if stale_test_evidence else "abc123",
+                    **({"awaiting_diagnosis": {"head": "abc123",
+                        "source": "initial", "evidence": ["assertion exit 1"]}}
+                        if retry_diagnosis else {}),
+                    **({"remediation_attempts": 1} if remediation_crash else {}),
                     **({"awaiting_post_remediation_validation": {
-                        "head": "abc123", "findings": ["stale 401"],
-                    }} if resume_post_tests else {}),
+                        "head": "old123" if resume_head_advanced else "abc123",
+                        "findings": ["stale 401"],
+                    }} if resume_post_tests or resume_head_advanced else {}),
                 }))
             target = issue(278, "status:ready")
             pr = {"number": 294, "headRefName": "feat/278-draft-recovery",
@@ -162,6 +170,8 @@ class RoutingTests(unittest.TestCase):
                             "evidence": ["socket bind and docker info exit 0"],
                             "blocked_capabilities": []}
                 if name == "diagnose":
+                    if diagnose_crash and phases.count("diagnose") == 1:
+                        raise RuntimeError("synthetic diagnosis quota failure")
                     return {"verdict": "FINDINGS", "findings": ["Reproduced lost-update regression"],
                             "escalation_reason": "", "affected_areas": []}
                 if name == "review":
@@ -170,6 +180,8 @@ class RoutingTests(unittest.TestCase):
                                 "escalation_reason": "", "affected_areas": []}
                     return {"verdict": "PASS", "findings": [],
                             "escalation_reason": "", "affected_areas": []}
+                if name == "remediate" and remediation_crash:
+                    raise RuntimeError("synthetic remediation quota failure")
                 if name == "closure":
                     return {"verdict": "PASS", "findings": [],
                             "escalation_reason": "", "affected_areas": []}
@@ -177,7 +189,8 @@ class RoutingTests(unittest.TestCase):
                     if test_crash:
                         raise RuntimeError("Synthetic output-schema execution error")
                     if fail_initial_tests and phases.count("tests") == 1:
-                        return {"result": "FAIL", "evidence": ["repeatable assertion failure"]}
+                        return {"result": "FAIL", "evidence": ["repeatable assertion failure"],
+                                "executions": []}
                     return {"result": "NOT_RUN" if fail_post_tests else "PASS",
                             "evidence": ["synthetic test environment unavailable"] if fail_post_tests else ["synthetic command exit 0"],
                             "executions": [] if fail_post_tests else [{
@@ -194,7 +207,10 @@ class RoutingTests(unittest.TestCase):
                         ["web/src/accidental-change.ts"] if test_mutated_source and "tests" in phases
                         else []
                     )}),
-                    (mod, "git", {"return_value": "abc123"}),
+                    (mod, "git", {"side_effect": lambda *_a: (
+                        "nextsha" if head_advanced and "tests" in phases
+                        else "abc123"
+                    )}),
                     (mod, "checkpoint", {"return_value": False}),
                     (mod, "persist_review", {}),
                     (mod, "command", {"return_value": ""}),
@@ -205,7 +221,8 @@ class RoutingTests(unittest.TestCase):
                     stack.enter_context(patch.object(obj, name, **kwargs))
                 args = Namespace(issue=278, execute=True, allow_astra_xhigh=False)
                 if (fail_post_tests or preflight_blocked or preflight_crash or
-                    test_crash or test_mutated_source):
+                    test_crash or test_mutated_source or
+                    diagnose_crash or remediation_crash or head_advanced):
                     with self.assertRaisesRegex(RuntimeError, "VALIDATION_BLOCKED"):
                         mod.run(args)
                     result = 2
@@ -281,6 +298,53 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(phases, ["preflight", "tests"])
         self.assertEqual(self.last_fake_state["blocked_validation"]["status"], "BLOCKED_MUTATION")
         self.assertNotIn("tests", self.last_fake_state["completed"])
+
+    def test_head_advances_while_tests_run_never_credit_new_commit(self):
+        result, phases = self.execute_fake_pr(head_advanced=True)
+        self.assertEqual(result, 2)
+        self.assertEqual(phases, ["preflight", "tests"])
+        self.assertEqual(self.last_fake_state["blocked_validation"]["status"], "BLOCKED_HEAD_CHANGED")
+
+    def test_pending_post_remediation_retargets_new_clean_head(self):
+        result, phases = self.execute_fake_pr(resume_head_advanced=True)
+        self.assertEqual(result, 0)
+        self.assertEqual(phases, ["preflight", "tests", "closure", "report"])
+        self.assertEqual(self.last_fake_state["tests_for_head"], "abc123")
+
+    def test_interrupted_diagnosis_preserves_failed_test_evidence(self):
+        result, phases = self.execute_fake_pr(fail_initial_tests=True, diagnose_crash=True)
+        self.assertEqual(result, 2)
+        self.assertEqual(phases, ["preflight", "tests", "diagnose"])
+        self.assertEqual(self.last_fake_state["awaiting_diagnosis"]["source"], "initial")
+        self.assertEqual(self.last_fake_state["blocked_validation"]["phase"], "diagnose")
+
+    def test_diagnosis_checkpoint_resumes_without_repeating_failed_tests(self):
+        result, phases = self.execute_fake_pr(retry_diagnosis=True)
+        self.assertEqual(result, 0)
+        self.assertEqual(phases, ["diagnose", "remediate", "preflight", "tests", "closure", "report"])
+        self.assertNotIn("awaiting_diagnosis", self.last_fake_state)
+
+    def test_remediation_failure_spends_budget_before_error_and_preserves_wip(self):
+        result, phases = self.execute_fake_pr(old_state=True, remediation_crash=True)
+        self.assertEqual(result, 2)
+        self.assertEqual(phases, ["review", "remediate"])
+        self.assertEqual(self.last_fake_state["remediation_attempts"], 2)
+        self.assertEqual(self.last_fake_state["blocked_validation"]["phase"], "remediate")
+        self.assertIn("remediation_wip_head", self.last_fake_state)
+
+    def test_old_result_file_does_not_survive_fresh_codex_invocation(self):
+        import json
+        import subprocess
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "tests-final.json").write_text(json.dumps({
+                "result": "PASS", "evidence": ["OLD HEAD passed"],
+                "executions": [],
+            }))
+            with patch.object(mod.subprocess, "run",
+                              return_value=subprocess.CompletedProcess(["codex"], 0)):
+                with self.assertRaisesRegex(RuntimeError, "no fresh output"):
+                    mod.codex_run("tests", "synthetic", root, root, schema=mod.TESTS_SCHEMA)
 
     def test_prompts_prohibit_merging_and_recursive_calls(self):
         sample = issue(278, "status:ready")
