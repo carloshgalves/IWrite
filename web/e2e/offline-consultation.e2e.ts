@@ -20,6 +20,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("Owner can truly reload without network, unlock one scene, and lose access at 72h", async ({ page, context }) => {
+  // Install the Playwright clock BEFORE loading any page scripts: the static
+  // offline reader schedules its expiry checks via setTimeout on load. When
+  // installed after unlock, fastForward moves Date but does not necessarily
+  // control the timer registered before installation, producing false RED.
+  await page.clock.install();
   const password = "synthetic offline passphrase";
   const book = await create(page.request, "/api/books", { title: `Synthetic offline ${randomUUID()}` });
   try {
@@ -47,8 +52,14 @@ test("Owner can truly reload without network, unlock one scene, and lose access 
     await page.getByRole("button", { name: "Desbloquear cena" }).click();
     await expect(page.getByRole("article")).toContainText("SYNTHETIC OFFLINE READING CANARY");
     await expect(page.getByRole("button", { name: /Exportar|Salvar|Analisar/ })).toHaveCount(0);
-    await page.clock.install();
-    await page.clock.fastForward(259200000);
+    // Advance to a safe point inside the lease first, then past the true
+    // boundary. The server validates a few seconds after clock.install(), so
+    // never assume exact equality of browser and server instants here; unit
+    // tests cover the millisecond-exact 72h boundary.
+    await page.clock.fastForward(71 * 60 * 60 * 1000);
+    await expect(page.getByRole("article")).toContainText("SYNTHETIC OFFLINE READING CANARY");
+    await expect(page.getByRole("status")).toContainText("Válida até");
+    await page.clock.fastForward(2 * 60 * 60 * 1000);
     await expect(page.getByRole("status")).toContainText("expirada");
     await expect(page.getByRole("article")).toBeHidden();
     const cached = await page.evaluate(async () => {
