@@ -53,13 +53,24 @@ TICKET_SCHEMA = {
 }
 TESTS_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["result", "evidence"],
+    "required": ["result", "evidence", "executions"],
     "properties": {
         "result": {"type": "string", "enum": [
             "PASS", "FAIL", "NOT_RUN", "BLOCKED_ENVIRONMENT", "BLOCKED_QUOTA",
         ]},
         "evidence": {"type": "array", "minItems": 1, "items": {"type": "string"}},
         "blockers": {"type": "array", "items": {"type": "string"}},
+        "executions": {"type": "array", "items": {"type": "object",
+            "additionalProperties": False,
+            "required": ["command", "exit_code", "head", "scope", "artifact"],
+            "properties": {
+                "command": {"type": "string"},
+                "exit_code": {"type": "integer"},
+                "head": {"type": "string"},
+                "scope": {"type": "string"},
+                "artifact": {"type": "string"},
+            },
+        }},
     },
 }
 PREFLIGHT_SCHEMA = {
@@ -338,6 +349,11 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
                   "resource teardown evidence. Classify actual product assertion failures as "
                   "FAIL; a required socket/Docker sandbox denial as BLOCKED_ENVIRONMENT, "
                   "a quota rejection as BLOCKED_QUOTA, and unexecuted checks as NOT_RUN. "
+                  "For PASS provide executions with exact command, numeric exit_code=0, "
+                  "SHA of tested HEAD, scope and the relative path of an actual test log "
+                  "stored inside the current worktree; do NOT count textual claims of PASS "
+                  "or reused reports as an execution. For blocked/failed tests set "
+                  "executions to [] or records of actual commands. "
                   "Record blockers explicitly and do not call them regressions. "
                   "Prior reports are context, not proof on this HEAD without independently "
                   "verifiable logs/exit codes and unchanged behavior. "
@@ -531,6 +547,21 @@ def run(args: argparse.Namespace) -> int:
     state["worktree"] = str(worktree)
     save_state(state_path, state)
 
+    def enforce_test_artifacts(result: dict, checked_head: str) -> None:
+        if result["result"] != "PASS":
+            return
+        for run in result["executions"]:
+            if run["head"] != checked_head:
+                raise RuntimeError("Test execution recorded a different HEAD")
+            relative = Path(run["artifact"])
+            if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+                raise RuntimeError("Unsafe test evidence path")
+            artifact = (worktree / relative).resolve()
+            if not artifact.is_relative_to(worktree.resolve()) or not artifact.is_file():
+                raise RuntimeError("Missing current test execution artifact")
+            if not artifact.stat().st_size:
+                raise RuntimeError("Empty current test execution artifact")
+
     def validated_tests(findings: list[str] | None = None) -> dict:
         current_head = git(worktree, "rev-parse", "HEAD")
 
@@ -544,6 +575,8 @@ def run(args: argparse.Namespace) -> int:
                                    worktree, evidence, schema=schema)
                 action = (preflight_decision(result) if phase == "preflight"
                           else validation_decision(result))
+                if phase == "tests":
+                    enforce_test_artifacts(result, current_head)
                 return result, action
             except (RuntimeError, OSError, ValueError, TypeError, KeyError) as exc:
                 blocked_checkpoint(state, head=current_head, phase=phase,
@@ -558,6 +591,12 @@ def run(args: argparse.Namespace) -> int:
         probe, probe_action = invoke_checked("preflight", PREFLIGHT_SCHEMA)
         if safe_changes(worktree):
             raise RuntimeError("Read-only sandbox preflight changed tracked/untracked source")
+        if git(worktree, "rev-parse", "HEAD") != current_head:
+            blocked_checkpoint(state, head=current_head, phase="preflight",
+                               status="BLOCKED_HEAD_CHANGED",
+                               evidence=["HEAD advanced during sandbox preflight"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: HEAD changed during preflight")
         if probe_action == "BLOCK":
             blocked_checkpoint(state, head=current_head, phase="preflight",
                                status="BLOCKED_ENVIRONMENT", evidence=probe["evidence"])
@@ -569,6 +608,12 @@ def run(args: argparse.Namespace) -> int:
         # Test evidence belongs to the exact source tree it exercised. A child
         # may have made tracked edits even while reporting PASS; never commit
         # such edits and label the resulting new SHA as already tested.
+        if git(worktree, "rev-parse", "HEAD") != current_head:
+            blocked_checkpoint(state, head=current_head, phase="tests",
+                               status="BLOCKED_HEAD_CHANGED",
+                               evidence=["HEAD advanced during tests; old evidence cannot validate new HEAD"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: HEAD changed during test execution")
         if safe_changes(worktree):
             blocked_checkpoint(state, head=current_head, phase="tests",
                                status="BLOCKED_MUTATION",
