@@ -322,8 +322,10 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
         except subprocess.TimeoutExpired:
             raise RuntimeError(f"{phase} timed out; inspect {log_path}. No automatic retry.")
     if exit_code:
-        raise RuntimeError(f"{phase} exited {exit_code}; inspect {log_path}. 
-                           "No automatic retry or model downgrade.")
+        raise RuntimeError(
+            f"{phase} exited {exit_code}; inspect {log_path}. "
+            "No automatic retry or model downgrade."
+        )
     if not output_path.is_file() or output_path.stat().st_size == 0:
         raise RuntimeError(f"{phase} reported success but produced no fresh output at {output_path}")
     if schema:
