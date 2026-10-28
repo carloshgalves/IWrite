@@ -789,14 +789,34 @@ def run(args: argparse.Namespace) -> int:
                      [output["escalation_reason"]]), worktree, evidence,
                      high_astra=args.allow_astra_xhigh)
             state["escalated"] = True
+        if state.get("remediation_attempts", state["cycles"]) >= MAX_REVIEW_CYCLES:
+            state["result"] = "BLOCKED_MAX_REMEDIATION_ATTEMPTS"
+            state["open_findings"] = output["findings"]
+            save_state(state_path, state)
+            raise RuntimeError("Remediation attempts exhausted; requires human triage")
+        state["remediation_attempts"] = state.get("remediation_attempts", state["cycles"]) + 1
+        state["active_remediation"] = {
+            "head": git(worktree, "rev-parse", "HEAD"),
+            "findings": output["findings"],
+            "attempt": state["remediation_attempts"],
+        }
+        save_state(state_path, state)  # Spend the budget BEFORE dispatch.
         try:
             codex_run("remediate", prompt("remediate", issue, pr, evidence,
                       output["findings"]), worktree, evidence)
-        except Exception:
-            checkpoint(worktree, issue["number"], "remediate", wip=True)
-            save_state(state_path, state)
-            raise
+        except (Exception, KeyboardInterrupt) as exc:
+            try:
+                checkpoint(worktree, issue["number"], "remediate", wip=True)
+            finally:
+                blocked_checkpoint(state, head=git(worktree, "rev-parse", "HEAD"),
+                                   phase="remediate", status="BLOCKED_EXECUTION",
+                                   evidence=["Remediation interrupted; inspect attempts/logs and WIP"])
+                state["remediation_wip_head"] = git(worktree, "rev-parse", "HEAD")
+                save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: remediation interrupted; "
+                               "explicit retry only, attempt budget retained") from exc
         checkpoint(worktree, issue["number"], "remediate")
+        state.pop("active_remediation", None)
         # Persist the exact amended HEAD BEFORE validation. If interrupted,
         # restart at tests, never rerun a committed remediation.
         state["awaiting_post_remediation_validation"] = {
