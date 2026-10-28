@@ -72,7 +72,6 @@ def assert_retry_allowed(state: dict[str, Any], *, head: str, retry_requested: b
             "resolve the environment or arrange independently verified external validation. "
             "Then pass --retry-blocked to explicitly repeat. No sandbox bypass is automatic."
         )
-    if retry_requested:
-        state.pop("blocked_validation", None)
-        if state.get("result") == "VALIDATION_BLOCKED":
-            state.pop("result", None)
+    # A retry authorizes one new attempt; it does not erase the existing
+    # checkpoint. Keep the original evidence until a new result supersedes it.
+    # Losing it here makes a killed retry indistinguishable from a fresh run.
