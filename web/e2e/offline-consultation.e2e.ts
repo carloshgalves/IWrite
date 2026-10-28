@@ -4,14 +4,19 @@ import { randomUUID } from "node:crypto";
 // Synthetic content only. Never record credentials/manuscripts in browser artifacts.
 test.use({ storageState: { cookies: [], origins: [] }, trace: "off", video: "off", screenshot: "off" });
 test.setTimeout(90_000);
-test.beforeEach(async ({ request }) => {
+test.beforeEach(async ({ page }) => {
+  // The test creates resources with page.request, which shares the browser
+  // context's cookies. The standalone Playwright `request` fixture has an
+  // independent cookie jar, so logging into it leaves page.request anonymous.
+  const request = page.request;
   await request.get("/api/auth/csrf");
   const token = (await request.storageState()).cookies.find(cookie => cookie.name === "XSRF-TOKEN")?.value;
+  expect(token, "A session CSRF cookie must be issued before login").toBeTruthy();
   const response = await request.post("/api/auth/login", {
     headers: { "X-XSRF-TOKEN": token ?? "" },
     data: { email: "autor-a@iwrite.local", password: process.env.IWRITE_DEMO_AUTOR_A_PASSWORD },
   });
-  expect(response.status()).toBe(200);
+  expect(response.status(), "Demo author login in the browser context must succeed").toBe(200);
 });
 
 test("Owner can truly reload without network, unlock one scene, and lose access at 72h", async ({ page, context }) => {
@@ -58,5 +63,6 @@ test("Owner can truly reload without network, unlock one scene, and lose access 
 async function create(request: APIRequestContext, path: string, data: unknown) {
   const token = (await request.storageState()).cookies.find(cookie => cookie.name === "XSRF-TOKEN")?.value;
   const response = await request.post(path, { data, headers: { "X-XSRF-TOKEN": token ?? "" } });
-  expect(response.ok()).toBeTruthy(); return response.json();
+  expect(response.ok(), `POST ${path} returned HTTP ${response.status()} ${response.statusText()}`).toBeTruthy();
+  return response.json();
 }
