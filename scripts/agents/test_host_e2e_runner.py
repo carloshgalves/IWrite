@@ -19,7 +19,7 @@ class HostE2ERunnerTests(unittest.TestCase):
 
     def test_exact_issue_head_and_fresh_disposable_database(self):
         source = self.source
-        self.assertIn("e8bf4a2558fd0073cca15d7ddbd110e149781f5b", source)
+        self.assertIn("b5436a411a88ad032c84cad94ef0fdf43d8ed73c", source)
         self.assertIn("--pull=never", source)
         self.assertIn("--tmpfs /var/lib/postgresql/data:rw,size=512m", source)
         self.assertIn("-p 127.0.0.1::5432", source)
