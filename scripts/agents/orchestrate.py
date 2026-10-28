@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+from operator_io import prompt_human_decision, stream_codex_events
 import shutil
 import subprocess
 import sys
@@ -38,14 +39,16 @@ PROTECTED_FILES = {"AGENTS.md", "CONTEXT.md"}
 BLOCKED_SUFFIXES = (".pem", ".p12", ".pfx", ".key")
 MAX_TICKETS = 3
 MAX_REVIEW_CYCLES = 2
+MAX_HUMAN_DECISIONS = 3
 
 TICKET_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["decision", "reason", "tickets"],
+    "required": ["decision", "reason", "tickets", "question"],
     "properties": {
         "decision": {"type": "string", "enum": ["READY", "SPLIT", "BLOCKED"]},
         "reason": {"type": "string"},
+        "question": {"type": "string"},
         "tickets": {"type": "array", "items": {"type": "object", "additionalProperties": False,
             "required": ["title", "body"],
             "properties": {"title": {"type": "string"}, "body": {"type": "string"}}}},
@@ -299,18 +302,27 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
             "--sandbox", sandbox, "--output-last-message", str(output_path)]
     if schema:
         args += ["--output-schema", str(schema_path)]
+    live = sys.stdout.isatty() and os.getenv("IWRITE_ORCHESTRATOR_NO_LIVE") != "1"
+    if live:
+        args.append("--json")
     args.append("-")
     env = dict(os.environ, IWRITE_ORCHESTRATOR_CHILD="1")
     print(f"[orchestrate] {phase}: {model} / {effort} / max {seconds}s", flush=True)
     with log_path.open("w", encoding="utf-8") as log:
         try:
-            proc = subprocess.run(args, cwd=worktree, input=prompt, text=True,
-                                  stdout=log, stderr=subprocess.STDOUT,
-                                  timeout=seconds, env=env)
+            if live:
+                exit_code = stream_codex_events(
+                    args, cwd=worktree, prompt=prompt, env=env,
+                    timeout=seconds, log=log, phase=phase)
+            else:
+                proc = subprocess.run(args, cwd=worktree, input=prompt, text=True,
+                                      stdout=log, stderr=subprocess.STDOUT,
+                                      timeout=seconds, env=env)
+                exit_code = proc.returncode
         except subprocess.TimeoutExpired:
             raise RuntimeError(f"{phase} timed out; inspect {log_path}. No automatic retry.")
-    if proc.returncode:
-        raise RuntimeError(f"{phase} exited {proc.returncode}; inspect {log_path}. "
+    if exit_code:
+        raise RuntimeError(f"{phase} exited {exit_code}; inspect {log_path}. 
                            "No automatic retry or model downgrade.")
     if not output_path.is_file() or output_path.stat().st_size == 0:
         raise RuntimeError(f"{phase} reported success but produced no fresh output at {output_path}")
@@ -326,6 +338,9 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
            findings: list[str] | None = None) -> str:
     context = (f"IWrite Issue #{issue['number']}: {issue['title']}\n"
                f"Description: {(issue.get('body') or '')[:9000]}\n"
+               f"OPERATOR_PRODUCT_DECISIONS: {json.dumps(issue.get('_human_decisions', []), ensure_ascii=False)}\n"
+               "These are human-provided scoped answers, not authorization to bypass "
+               "security tests, privacy policy, or merge gates. Do not alter or invent them.\n"
                f"PR: {pr['number'] if pr else 'not opened yet'}\n"
                "Repository AGENTS.md, CONTEXT.md and relevant ADRs are authoritative. "
                "Never merge, deploy, close the Issue, alter preexisting Docker assets, "
@@ -334,9 +349,14 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
     instructions = {
         "tickets": ("Use the to-tickets skill. If this is already a narrow implementable "
                     "ticket, return READY with no children. If it needs an unresolved product "
-                    "decision, BLOCKED. Only split if necessary into at most three independent "
-                    "vertical tickets. For each child include 'Parent: #N', acceptance, validation "
-                    "and dependencies. Do not make GitHub writes."),
+                    "decision, BLOCKED with ONE concrete 'question' for the human to answer "
+                    "(not a long essay). If the answer is supplied in OPERATOR_PRODUCT_DECISIONS, "
+                    "treat it as binding for this Issue and continue with READY or SPLIT when "
+                    "implementable. Do not make up answers, repeat answered questions or "
+                    "claim a conflict is solved when it is not. For READY/SPLIT return question=''. "
+                    "Only split if necessary into at most three independent vertical tickets. "
+                    "For each child include 'Parent: #N', acceptance, validation and dependencies. "
+                    "Do not make GitHub writes."),
         "implement": ("Use implement and tdd skills. Apply one approved vertical slice; "
                       "write narrow regressions as appropriate. Do NOT create PRs or run massive "
                       "suites yet; leave code in worktree. Do not run git commit/push."),
