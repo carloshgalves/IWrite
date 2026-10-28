@@ -119,7 +119,8 @@ class RoutingTests(unittest.TestCase):
     def execute_fake_pr(self, *, old_state=False, fail_post_tests=False,
                         preflight_blocked=False, fail_initial_tests=False,
                         resume_post_tests=False, stale_test_evidence=False,
-                        preflight_crash=False, test_crash=False):
+                        preflight_crash=False, test_crash=False,
+                        test_mutated_source=False):
         import json
         from argparse import Namespace
         with TemporaryDirectory() as d:
@@ -183,7 +184,10 @@ class RoutingTests(unittest.TestCase):
                     (mod, "repo_root", {"return_value": root}),
                     (mod, "gh_json", {"side_effect": fake_gh}),
                     (mod, "prepare_worktree", {"return_value": (root, pr["headRefName"])}),
-                    (mod, "safe_changes", {"return_value": []}),
+                    (mod, "safe_changes", {"side_effect": lambda _wt: (
+                        ["web/src/accidental-change.ts"] if test_mutated_source and "tests" in phases
+                        else []
+                    )}),
                     (mod, "git", {"return_value": "abc123"}),
                     (mod, "checkpoint", {"return_value": False}),
                     (mod, "persist_review", {}),
@@ -194,7 +198,8 @@ class RoutingTests(unittest.TestCase):
                 for obj, name, kwargs in mocks:
                     stack.enter_context(patch.object(obj, name, **kwargs))
                 args = Namespace(issue=278, execute=True, allow_astra_xhigh=False)
-                if fail_post_tests or preflight_blocked or preflight_crash or test_crash:
+                if (fail_post_tests or preflight_blocked or preflight_crash or
+                    test_crash or test_mutated_source):
                     with self.assertRaisesRegex(RuntimeError, "VALIDATION_BLOCKED"):
                         mod.run(args)
                     result = 2
@@ -263,6 +268,13 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(phases, ["preflight", "tests"])
         self.assertEqual(self.last_fake_state["blocked_validation"]["phase"], "tests")
         self.assertEqual(self.last_fake_state["blocked_validation"]["status"], "BLOCKED_EXECUTION")
+
+    def test_test_agent_mutations_cannot_receive_green_head_evidence(self):
+        result, phases = self.execute_fake_pr(test_mutated_source=True)
+        self.assertEqual(result, 2)
+        self.assertEqual(phases, ["preflight", "tests"])
+        self.assertEqual(self.last_fake_state["blocked_validation"]["status"], "BLOCKED_MUTATION")
+        self.assertNotIn("tests", self.last_fake_state["completed"])
 
     def test_prompts_prohibit_merging_and_recursive_calls(self):
         sample = issue(278, "status:ready")
