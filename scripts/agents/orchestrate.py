@@ -361,9 +361,16 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
                     "Only split if necessary into at most three independent vertical tickets. "
                     "For each child include 'Parent: #N', acceptance, validation and dependencies. "
                     "Do not make GitHub writes."),
-        "implement": ("Use implement and tdd skills. Apply one approved vertical slice; "
-                      "write narrow regressions as appropriate. Do NOT create PRs or run massive "
-                      "suites yet; leave code in worktree. Do not run git commit/push."),
+        "implement": ("Use implement and tdd skills. Before changing anything, inspect "
+                      "the current worktree HEAD, latest commits, source changes and prior "
+                      "per-Issue evidence. An earlier run may have timed out AFTER checkpointing "
+                      "a substantial WIP implementation: CONTINUE that work and validate what "
+                      "already exists; do not restart, overwrite or duplicate it. Apply one "
+                      "approved vertical slice; write narrow regressions as appropriate. "
+                      "Prioritize finishing implementation over running entire suites and "
+                      "browser E2E here: the later tests stage owns comprehensive validation. "
+                      "Do NOT create PRs or run massive suites yet; leave code in worktree. "
+                      "Do not run git commit/push."),
         "preflight": ("Before any expensive tests, inspect the originating spec and identify "
                       "whether Docker/PostgreSQL and loopback TCP bind are required. In THIS child "
                       "sandbox (not the host WSL), run a read-only docker info probe and a tiny "
