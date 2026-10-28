@@ -14,6 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 from validation_gate import (
     assert_retry_allowed, blocked_checkpoint, preflight_decision, validation_decision,
@@ -260,9 +261,13 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
     if phase == "escalate" and high_astra:
         effort = "xhigh"
     evidence.mkdir(parents=True, exist_ok=True)
-    schema_path = evidence / f"{phase}-schema.json"
-    output_path = evidence / f"{phase}-final.json" if schema else evidence / f"{phase}-final.txt"
-    log_path = evidence / f"{phase}.log"
+    # Every invocation writes into a NEW directory. A zero-exit subprocess
+    # cannot inherit a JSON PASS (or READY) from the previous attempt/HEAD.
+    attempt = Path(tempfile.mkdtemp(prefix=f"{phase}-", dir=evidence))
+    schema_path = attempt / "schema.json"
+    output_path = attempt / ("final.json" if schema else "final.txt")
+    log_path = attempt / "agent.log"
+    (evidence / f"{phase}-last-attempt.txt").write_text(str(attempt) + "\n", encoding="utf-8")
     if schema:
         schema_path.write_text(json.dumps(schema), encoding="utf-8")
     args = ["codex", "exec", "-C", str(worktree), "-m", model,
@@ -283,8 +288,13 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
     if proc.returncode:
         raise RuntimeError(f"{phase} exited {proc.returncode}; inspect {log_path}. "
                            "No automatic retry or model downgrade.")
+    if not output_path.is_file() or output_path.stat().st_size == 0:
+        raise RuntimeError(f"{phase} reported success but produced no fresh output at {output_path}")
     if schema:
-        return json.loads(output_path.read_text(encoding="utf-8"))
+        try:
+            return json.loads(output_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"{phase} produced malformed JSON at {output_path}") from exc
     return None
 
 
