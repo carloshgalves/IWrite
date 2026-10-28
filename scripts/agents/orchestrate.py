@@ -538,11 +538,23 @@ def run(args: argparse.Namespace) -> int:
     # A previously completed test checkpoint is bound to its exact HEAD.
     # When the PR advances independently, only test evidence becomes stale:
     # never replay implementation or re-use a green result from the old SHA.
-    if ("tests" in state["completed"] and
-        not state.get("awaiting_post_remediation_validation") and
-        state.get("tests_for_head") != head):
+    if ("tests" in state["completed"] and state.get("tests_for_head") != head):
         state["completed"].remove("tests")
         state.pop("result", None)
+    if (state.get("awaiting_post_remediation_validation") and
+        state["awaiting_post_remediation_validation"]["head"] != head):
+        # Remote PR/head equivalence and a clean worktree were checked above.
+        # Do not strand a resumed remediation when the owner advances the PR.
+        # Keep the original findings, but invalidate its old test identity.
+        waiting = state["awaiting_post_remediation_validation"]
+        waiting["superseded_head"] = waiting["head"]
+        waiting["head"] = head
+        state.pop("tests_for_head", None)
+    if state.get("awaiting_diagnosis") and state["awaiting_diagnosis"]["head"] != head:
+        # A failed test on an old HEAD must not be diagnosed as current.
+        state.pop("awaiting_diagnosis")
+        if not state.get("awaiting_post_remediation_validation"):
+            state["completed"] = [x for x in state["completed"] if x != "tests"]
     state["branch"] = branch
     state["worktree"] = str(worktree)
     save_state(state_path, state)
