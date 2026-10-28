@@ -22,14 +22,14 @@ from validation_gate import (
 )
 
 ROUTES = {
-    "tickets": ("gpt-6.1-sol", "medium", 420, "read-only"),
+    "tickets": ("gpt-6.1-sol", "medium", 900, "read-only"),
     "preflight": ("gpt-6-luna", "medium", 120, "workspace-write"),
-    "diagnose": ("gpt-6.1-sol", "high", 360, "read-only"),
-    "implement": ("gpt-6.1-sol", "high", 840, "workspace-write"),
-    "tests": ("gpt-6.1-sol", "medium", 600, "workspace-write"),
-    "review": ("gpt-6.1-sol", "high", 600, "read-only"),
-    "closure": ("gpt-6.1-sol", "medium", 420, "read-only"),
-    "remediate": ("gpt-6.1-sol", "high", 720, "workspace-write"),
+    "diagnose": ("gpt-6.1-sol", "high", 900, "read-only"),
+    "implement": ("gpt-6.1-sol", "high", 3600, "workspace-write"),
+    "tests": ("gpt-6.1-sol", "medium", 1800, "workspace-write"),
+    "review": ("gpt-6.1-sol", "high", 1800, "read-only"),
+    "closure": ("gpt-6.1-sol", "medium", 900, "read-only"),
+    "remediate": ("gpt-6.1-sol", "high", 3600, "workspace-write"),
     "report": ("gpt-6-luna", "medium", 180, "read-only"),
     "escalate": ("gpt-6-astra", "high", 480, "read-only"),
 }
