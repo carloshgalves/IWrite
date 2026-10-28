@@ -100,3 +100,16 @@ so that interruptions resume at validation rather than redoing the fix.
   cannot validate a commit subsequently constructed from those changes.
 - These protections do not establish real-world Docker access, external model
   entitlement, CI availability or beta release readiness.
+
+## Independent review remediations (PR #298)
+
+Per-attempt Codex output and test logs must be fresh; a zero-exit agent that
+does not write a current structured artifact is blocked. Each PASS requires
+actual command/exit/HEAD/scope/log records; the log must belong to the current
+isolated test attempt and the HEAD must remain unchanged through validation.
+
+Checkpoint a FAIL before diagnosing it. A diagnosis interruption resumes from
+the saved failure without rerunning tests. Attempt budgets are consumed before
+remediation dispatch, including killed/interrupted attempts. A committed WIP
+must not be treated as fully fixed or sent through unrelated tests. No hidden
+quota retries, automatic sandbox elevation, merge or deploy.
