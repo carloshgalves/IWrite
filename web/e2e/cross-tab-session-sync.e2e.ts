@@ -32,8 +32,10 @@ test("logging out and back in as a different author in tab 2 reconciles tab 1 wi
   await page.getByLabel("Email").fill("autor-a@iwrite.local");
   await page.getByLabel("Senha").fill(passwordA!);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page).toHaveURL(/\/library/);
-  await expect(page.getByText("A Cidade de Vidro")).toBeVisible();
+  // The first UI login also warms CSRF/authentication and the library on a fresh
+  // stack. Give it the same bounded budget as the cross-tab reconciliation below.
+  await expect(page).toHaveURL(/\/library/, { timeout: 20_000 });
+  await expect(page.getByText("A Cidade de Vidro")).toBeVisible({ timeout: 20_000 });
 
   // Tab 2: same browser context, so the same cookie jar and the same origin - exactly what
   // BroadcastChannel and localStorage need to reach tab 1 for real.

@@ -91,10 +91,14 @@ test("account replacement cleans local manuscript and returning to A cannot resu
   await page.getByTestId("scene-content-editor").fill("Synthetic private draft of A");
   await login(page.request, "b");
   await page.goto(url);
+  // A hidden editor can still mean session restoration is pending. Cleanup follows
+  // the confirmed identity, so wait for B before checking its local storage.
+  await expect(page.getByText("Autor B", { exact: true })).toBeVisible();
   await expect(page.getByTestId("scene-content-editor")).toBeHidden();
   await expect(page.getByRole("button", { name: "Recuperar rascunho" })).toBeHidden();
   expect(await localDraftCount(page)).toBe(0);
   await login(page.request, "a"); await page.goto(url);
+  await expect(page.getByTestId("scene-content-editor")).toBeVisible();
   await expect(page.getByTestId("scene-content-editor")).not.toContainText("Synthetic private draft of A");
   await expect(page.getByRole("button", { name: "Recuperar rascunho" })).toBeHidden();
 });

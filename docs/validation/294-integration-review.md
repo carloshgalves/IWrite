@@ -61,3 +61,70 @@ Cada execução de banco cria seu próprio PostgreSQL 16 com porta efêmera quan
 A inspeção das capturas do Edge confirmou o aviso de texto apenas no dispositivo, a comparação em campos separados e a escolha explícita antes de substituir a revisão. Sem outros findings confirmados pendentes nos três eixos, no recorte revisado.
 
 Não houve merge ou deploy. Esta revisão técnica não substitui QA humano pós-deploy (#276), restore/rollback (#279/#85) ou aprovação do piloto (#274).
+
+## Continuação após a integração da #298 — 27/10/2026
+
+Worktree inicialmente limpa, `HEAD` e branch remota em `52b64d1608f17c9fc44cf1c4dc20134882174bd8`, divergência `0/0` após fetch. Merge **sem squash**, sem conflitos, reset ou force-push: `c0a6bad1f6b68330c5d752244c194e56a485e2ba`, pais `52b64d1` e `origin/master@3a455a85c44024f88ba506b848aafac467fa9d68` (#298 integrada).
+
+O delta trazido da master tem 44 arquivos de ferramentas/documentação de agentes. `git diff 52b64d1 c0a6bad -- src web tools .github pom.xml` é vazio. A implementação da #278 e as correções anteriores foram preservadas. Os 517/178 testes e E2E registrados acima são histórico; os resultados abaixo foram novamente executados sobre o merge, antes deste checkpoint de testes/documentação. O **SHA publicado, a execução E2E posterior ao checkpoint, os checks e o parecer atual ficam registrados na PR #294**; não se atribui automaticamente evidência de outro SHA ao HEAD final.
+
+### Impacto reconciliado com o diff
+
+| Superfície e fluxo verificado | Estado e prova nesta continuação |
+|---|---|
+| Login/cadastro/`me` → `AuthSessionService` → `SessionGuard` | COVERED: namespace opaco derivado de usuário + tenant; `invitationToken` de entrada e `draftScope` de saída preservados. Autenticação e resolução de tenant na seleção backend. Namespace não é autoridade. |
+| Troca A/B, logout/revogação → geração de mutations/epoch local → limpeza de cache e rascunhos | COVERED: testes com QueryProvider real, guard/reconciliação e controles negativos de respostas atrasadas. UI protegida continua oculta durante revalidação. |
+| Editor → armazenamento síncrono → reload → acesso à cena → recuperação | COVERED: escopo conta/workspace/livro/cena, retenção/quota, cópias distintas entre abas, falha 500 e recuperação. Nenhuma fila offline/PWA adicionada. |
+| Autosave/manual → SceneService → autorização sob lock → revisão/fingerprint/ledger/histórico | COVERED: seleção backend, testes de editor e E2E de resposta perdida, conflito explícito, restauração e exportação Markdown. Retry conserva requisição imutável. |
+| Cadastro → admissão transacional → V39 | COVERED: upgrade V38→V39 com dados legados, constraints, rollback e registro; seed aceito só em banco E2E. Nenhuma migration nova na #278 nem nesta integração. |
+| Skills/bridges → ferramentas de orquestração da master | COVERED: 40 testes Python e validador de 25 skills/bridges; controle negativo do gate de evidência. Execução real de providers/quotas não foi exercitada (UNVERIFIED). |
+| Release, imagens da aplicação, scan de segurança, backup/restore e ambiente implantado | UNVERIFIED nesta continuação. Os testes usam processos locais, não validam imagens/produção. Gates #274/#276/#279/#85 continuam separados; não houve deploy. |
+
+Não há passo novo irreversível de schema ou necessidade nova de rollback causada pelo merge. O contrato existente de armazenamento local sem criptografia, retenção de sete dias, quota e limpeza permanece em `docs/draft-recovery.md`. Não foi feita auditoria completa de callers MCP/IA nem da suíte backend inteira; não se declara cobertura dessas superfícies por associação.
+
+### Execuções e resultados anteriores ao checkpoint
+
+Scripts, comandos e logs locais: `target/validation-294-master/` (ignorado pelo Git), separados das evidências anteriores em `target/validation-294/`. Java 21.0.12.1, Node 22.22.1, PostgreSQL 16.14, Edge 156.0.4314.50; somente identidades/conteúdo sintéticos.
+
+| Verificação real | Exit code e resultado |
+|---|---|
+| `python3 -m unittest discover -s scripts/agents -p 'test_*.py'`, com `PYTHONDONTWRITEBYTECODE=1` na rechecagem | 0; 40 testes, inclusive após restaurar o controle negativo |
+| `node .agents/validate-skills.mjs` | 0; 25 skills / 25 bridges |
+| `npm --prefix web test -- --maxWorkers=1 --reporter=dot`, execução final com loopback permitido e `NODE_OPTIONS=--max-old-space-size=384` | 0; 517/517, 55 arquivos, 89,26% de linhas (`frontend-restored.log`) |
+| `npm --prefix web run lint` | 0 |
+| Build com `BACKEND_ORIGIN=http://127.0.0.1:18086 CIRCLE_NODE_TOTAL=2 NODE_OPTIONS=--max-old-space-size=512 npm --prefix web run build` | 0; produção, lint integrado e TypeScript |
+| Maven `package`, seleção abaixo, PostgreSQL novo | 0; 178 testes, zero falhas/erros/skips, cleanup confirmado |
+| Seed beta: banco errado e banco E2E, PostgreSQL novo | 0; recusa antes de mutação e três grants sintéticos válidos, cleanup confirmado |
+| Chromium completo após sincronizar o teste de troca A/B | 0; 16/16, sem retries, cleanup confirmado |
+| Edge completo antes de ajustar o prazo da entrada inicial | 1; 15/16. NÃO é PASS. Falha na biblioteca inicial, antes da abertura da segunda aba. Cleanup confirmado. |
+| Diff | 0; `git diff --check`; nenhuma mutação temporária de produto retida |
+
+Seleção Maven: `AuthenticationIntegrationTest,AuthenticatedTenantResolutionIntegrationTest,*Registration*,BetaAdmission*,AuthControllerSessionOwnershipConcurrencyTest,SceneContentServiceIntegrationTest,SceneContentSaveTelemetryIntegrationTest,ManuscriptContentSaveConcurrencyIntegrationTest,ManuscriptHierarchyTenantIsolationIntegrationTest`, com `-o -s .mvn/local-settings.xml -Dmaven.repo.local=/home/carlos/dev/IWrite/.m2/repository -Dspring.test.context.cache.maxSize=2` e limites de heap de 192/384 MiB. Não foi executada novamente a suíte backend inteira.
+
+A primeira tentativa frontend terminou com exit 1: 510 aprovados, um timeout de navegação e seis casos impedidos por `listen EPERM` no sandbox. A rechecagem dos dois arquivos passou 9/9 com loopback permitido; depois a suíte completa passou 517/517, sem alterar produto ou aumentar seus timeouts.
+
+### Regression audit e revisão adversarial
+
+Cada controle temporário teve baseline focada exit 0, negativo exit 1 **pelo motivo pretendido**, restauração e novo exit 0. O JSON dos quatro controles frontend e seus logs ficam no diretório local de validação.
+
+| Garantia enfraquecida temporariamente | Sinal vermelho observado |
+|---|---|
+| Remover filtro de geração de mutation no handler global de 401 | `401 atrasado de A...`: rascunho de B apagado, lista vazia |
+| Remover epoch do erro de save antigo | Três casos `a delayed 401/403/404...`: cópia da nova sessão apagada |
+| Remover filtro de escopo da leitura local | `survives a new reader...`: outra conta/workspace recebe a cópia |
+| Gerar requisição nova no lugar de repetir a pendente | `500 then reload...`: `operationId` divergente |
+| Aceitar PASS da ferramenta sem registros estruturados | `test_exact_pass_is_required`: ausência da exceção esperada |
+
+O seed executado no banco errado também foi um controle negativo real, com verificação de política fechada e zero grants. Não se declara auditoria por mutação de todos os invariantes backend, telemetria e constraints; estes foram exercitados pela seleção de integração, não pelos quatro controles frontend.
+
+**Spec:** nenhum novo desvio confirmado. Escopo #278 preservado, incluindo limites de recuperação e reautorização; release do piloto continua na #274.
+
+**Engineering — Medium, sincronização E2E corrigida:** a ausência de editor em `draft-recovery.e2e.ts` também era verdadeira durante carregamento de sessão. A asserção de limpeza podia ocorrer antes de B ser confirmado; o retorno a A também precisava aguardar o editor real para provar ausência de resíduo. Agora ambas as esperas positivas são explícitas. A tentativa inicial Chromium teve 14/16, incluindo esse falso vermelho; a execução posterior completa passou 16/16. Não houve correção de produto para esse caso.
+
+**Engineering — prazo da entrada inicial corrigido e diagnóstico focado verde:** o teste entre abas falhou antes de abrir a segunda aba, em tentativas Chromium/Edge. Sem outra suíte concorrente, houve uma execução focada 3/3 e uma completa Chromium 16/16, mas o Edge ainda excedeu os cinco segundos iniciais. Instrumentação temporária mediu CSRF + login em 5,079 s, resposta 200 de login e início de GET da biblioteca; registrou somente método/caminho/status/tempo. As duas esperas da entrada inicial agora têm prazo explícito de 20 s, igual ao usado na reconciliação entre abas. O teste completo conserva orçamento de 60 s, sem sleeps/retries ou mudanças de autenticação/cache. A cópia diagnóstica com os prazos corrigidos passou 2/2 no Edge em outra stack nova: GET da biblioteca respondeu 200 em 1,189 s, e a troca entre abas concluiu. A instrumentação e a cópia foram removidas. A suíte completa posterior e sua conclusão pertencem ao registro do HEAD final na PR; não presumir PASS completo desta alteração a partir do resultado focado.
+
+**Engineering — Low, documentação corrigida:** `Architecture.md` ainda dizia V38; agora informa V39, correspondente ao schema real e ao upgrade executado.
+
+**IWrite invariants:** nenhum novo defeito de produto confirmado no recorte inspecionado. Geração/epoch, autoridade do backend, revisão, requisição imutável, privacidade e limpeza continuam preservados. As falhas E2E e suas tentativas permanecem registradas, sem reinterpretá-las como uma suíte verde ou aprovação independente.
+
+Cada execução Docker usa `--rm`, `tmpfs`, label exclusiva, porta efêmera e trap antes da criação. Cleanup só atua no ID/label criado pela própria execução; nenhum banco/container/volume preexistente é alvo de teste ou teardown. A ausência dos recursos é verificada no encerramento, inclusive em falhas. Os resultados do checkpoint publicado e a inspeção de CI, com o respectivo SHA, devem ser consultados na PR #294 antes da decisão humana de merge. QA humano pós-deploy, restore/rollback e aprovação do piloto permanecem pendentes em suas Issues.
