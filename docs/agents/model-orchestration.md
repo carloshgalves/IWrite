@@ -146,3 +146,34 @@ integration/browser checks that cannot run must still produce
 No privileged sandbox escalation or Docker-volume access is authorized.
 A failed test phase still checkpoints and requires explicit retry on the same
 HEAD. The goal is productive partial validation, **not** bypassing acceptance.
+
+## Interactive human decisions and live agent trace
+
+When executed directly in an **interactive Ubuntu/WSL terminal**,
+`python3 scripts/agents/orchestrate.py --execute` now streams live Codex
+JSONL events (commands started/finished, file changes, agent messages and
+phase completion) while saving full raw logs in unique per-attempt directories
+under `target/model-orchestration/issue-N/`. Only visible status summaries
+are displayed, not hidden reasoning. Use
+`IWRITE_ORCHESTRATOR_NO_LIVE=1` to retain the previous file-only logging.
+
+A tickets-phase `BLOCKED` with an unresolved product policy now returns a
+**single explicit question**. The runner persists it as
+`pending_human_decision` before displaying it, and asks the human in the
+original terminal for a written decision. Answers are persisted in
+`human_decisions`, scoped to the Issue, and included verbatim as binding
+context for subsequent ticketing and implementation. The agent must reassess
+the answer instead of inventing details. A maximum of three human answers
+prevents an unbounded question loop.
+
+On `cancelar`, Ctrl+C, EOF, or noninteractive CI: the runner stops without
+assuming approval, retaining the pending question for the next interactive
+invocation. Neither product decisions nor displayed live events authorize
+sandbox bypass, free access to user Docker resources, merge, deploy or
+conversion of `NOT_RUN` into PASS.
+
+For Issue #111, seven-day *draft retention* is not equivalent to seven-day
+*offline authorization*. The owner must explicitly decide the offline
+capability/expiry/revocation policy; the CLI will ask rather than derive
+authorization policy from retention time. Answers should ultimately be
+documented in the Issue/ADR through the normal human review gate.
