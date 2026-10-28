@@ -29,6 +29,12 @@ class RoutingTests(unittest.TestCase):
         self.assertGreaterEqual(mod.ROUTES["tests"][2], 1800)
         self.assertGreaterEqual(mod.ROUTES["review"][2], 1800)
 
+    def test_validation_prompt_requires_docker_cleanup_and_teardown_proof(self):
+        message = mod.prompt("tests", issue(304), None, Path("/tmp/evidence"))
+        self.assertIn("Remove EVERY newly created", message)
+        self.assertIn("Teardown verification failure prohibits PASS", message)
+        self.assertIn("Never prune or touch pre-existing resources", message)
+
     def test_implementation_prompt_resumes_prior_timeout_wip(self):
         message = mod.prompt("implement", issue(111), None, Path("/tmp/agent-evidence"))
         self.assertIn("CONTINUE that work", message)
