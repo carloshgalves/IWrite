@@ -71,6 +71,35 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(picked["number"], 300)
         self.assertIsNone(selected_pr)
 
+    def test_mislinked_ci_checkpoint_is_archived_not_reused(self):
+        import json
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            state_file = root / "state.json"
+            legacy = {
+                "parent": 236, "issue": 236, "cycles": 0,
+                "completed": ["tickets", "implement"], "escalated": False,
+                "branch": "ci/236-freellmapi-cloud-bounded-sessions-20261022",
+                "resume_kind": "existing_pr_validate_first",
+            }
+            state_file.write_text(json.dumps(legacy))
+            repaired = mod.reconcile_pr_checkpoint(
+                legacy, issue(236, "status:ready", "area:ux"),
+                None, root, state_file)
+            self.assertEqual(repaired["completed"], [])
+            self.assertEqual(repaired["issue"], 236)
+            self.assertEqual(json.loads((root / "state-unrelated-pr.json").read_text()), legacy)
+            self.assertEqual(json.loads(state_file.read_text())["completed"], [])
+
+    def test_unrelated_branch_cannot_replace_genuine_feature_checkpoint(self):
+        with TemporaryDirectory() as directory:
+            state = {"branch": "ci/236-automation", "completed": ["implement"]}
+            pr = {"headRefName": "feat/236-navigation"}
+            with self.assertRaisesRegex(RuntimeError, "conflicts"):
+                mod.reconcile_pr_checkpoint(
+                    state, issue(236), pr, Path(directory),
+                    Path(directory) / "state.json")
+
     def test_sensitive_paths_refused_before_stage(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
