@@ -6,7 +6,7 @@ umask 077
 
 [[ "$#" -eq 1 ]] || { echo "Usage: bash scripts/testing/verify-owner-offline-e2e.sh ISSUE304_WORKTREE" >&2; exit 2; }
 wt="$(cd "$1" && pwd -P)"
-expected="7b1d16242faa45a6f9a1c0bf192b40984075633b"
+expected="bfaed1ecde8393a02b0bbc9646b116e8cb90e5f7"
 head="$(git -C "$wt" rev-parse HEAD)"
 [[ "$head" == "$expected" ]] || { echo "Unexpected #304 HEAD $head (expected $expected)" >&2; exit 2; }
 [[ -z "$(git -C "$wt" status --porcelain=v1 --untracked-files=all)" ]] || { echo "Worktree has source changes. Preserve them and verify separately." >&2; exit 2; }
