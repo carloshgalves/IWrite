@@ -350,7 +350,9 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
         "tickets": ("Use the to-tickets skill. If this is already a narrow implementable "
                     "ticket, return READY with no children. If it needs an unresolved product "
                     "decision, BLOCKED with ONE concrete 'question' for the human to answer "
-                    "(not a long essay). If the answer is supplied in OPERATOR_PRODUCT_DECISIONS, "
+                    "(not a long essay). For an infrastructure/tool blocker with no human "
+                    "product decision, set question='' and describe it in reason. "
+                    "If the answer is supplied in OPERATOR_PRODUCT_DECISIONS, "
                     "treat it as binding for this Issue and continue with READY or SPLIT when "
                     "implementable. Do not make up answers, repeat answered questions or "
                     "claim a conflict is solved when it is not. For READY/SPLIT return question=''. "
@@ -572,9 +574,10 @@ def run(args: argparse.Namespace) -> int:
             if len(state.get("human_decisions", [])) >= MAX_HUMAN_DECISIONS:
                 raise RuntimeError("Too many human decisions in one run. "
                                    "Review the Issue/spec before continuing.")
-            question = (result.get("question") or result.get("reason") or "").strip()
+            question = (result.get("question") or "").strip()
             if not question:
-                raise RuntimeError("Agent BLOCKED without a concrete product question")
+                raise RuntimeError("BLOCKED without a human product decision: "
+                                   + (result.get("reason") or "unknown cause")[:900])
             state["pending_human_decision"] = {
                 "issue": issue["number"],
                 "question": question[:2000],
