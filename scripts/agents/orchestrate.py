@@ -56,7 +56,7 @@ TICKET_SCHEMA = {
 }
 TESTS_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["result", "evidence", "executions"],
+    "required": ["result", "evidence", "blockers", "executions"],
     "properties": {
         "result": {"type": "string", "enum": [
             "PASS", "FAIL", "NOT_RUN", "BLOCKED_ENVIRONMENT", "BLOCKED_QUOTA",
@@ -282,11 +282,36 @@ def checkpoint(worktree: Path, issue: int, phase: str, *, wip: bool = False) -> 
     return True
 
 
+def assert_codex_schema_compatible(schema: dict, *, path: str = "$") -> None:
+    """Fail fast for the strict structured-output subset required by Codex.
+
+    Codex rejects object schemas containing properties missing from required.
+    Validate recursively, including array items, before any expensive model
+    invocation or checkpoint creation.
+    """
+    kind = schema.get("type")
+    if kind == "object":
+        if schema.get("additionalProperties") is not False:
+            raise ValueError(f"{path}: object schema must set additionalProperties=false")
+        properties = schema.get("properties")
+        required = schema.get("required")
+        if not isinstance(properties, dict) or not isinstance(required, list):
+            raise ValueError(f"{path}: object schema requires properties and required")
+        if len(required) != len(set(required)) or set(required) != set(properties):
+            raise ValueError(f"{path}: required must list every property exactly once")
+        for name, child in properties.items():
+            assert_codex_schema_compatible(child, path=f"{path}.{name}")
+    elif kind == "array" and isinstance(schema.get("items"), dict):
+        assert_codex_schema_compatible(schema["items"], path=f"{path}[]")
+
+
 def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
               *, schema: dict | None = None, high_astra: bool = False) -> dict | None:
     model, effort, seconds, sandbox = ROUTES[phase]
     if phase == "escalate" and high_astra:
         effort = "xhigh"
+    if schema:
+        assert_codex_schema_compatible(schema)
     evidence.mkdir(parents=True, exist_ok=True)
     # Every invocation writes into a NEW directory. A zero-exit subprocess
     # cannot inherit a JSON PASS (or READY) from the previous attempt/HEAD.
@@ -398,7 +423,9 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
                   "stored inside the current worktree; do NOT count textual claims of PASS "
                   "or reused reports as an execution. For blocked/failed tests set "
                   "executions to [] or records of actual commands. "
-                  "Record blockers explicitly and do not call them regressions. "
+                  "Always return blockers as a JSON array (empty [] for PASS); "
+                  "enumerate unexecuted required checks on NOT_RUN or BLOCKED. "
+                  "Do not call infrastructure blockers test regressions. "
                   "Prior reports are context, not proof on this HEAD without independently "
                   "verifiable logs/exit codes and unchanged behavior. "
                   "Do not commit/push."),
@@ -498,6 +525,9 @@ def reconcile_pr_checkpoint(state: dict, issue: dict, pr: dict | None,
 def run(args: argparse.Namespace) -> int:
     if os.getenv("IWRITE_ORCHESTRATOR_CHILD") == "1":
         raise RuntimeError("Nested orchestrator prohibited")
+    # All schemas are checked before tickets or implementation consumes tokens.
+    for output_schema in (TICKET_SCHEMA, TESTS_SCHEMA, PREFLIGHT_SCHEMA, REVIEW_SCHEMA):
+        assert_codex_schema_compatible(output_schema)
     repo = repo_root()
     issues = gh_json(["issue", "list", "--state", "open", "--limit", "100",
                       "--json", "number,title,body,labels"])
