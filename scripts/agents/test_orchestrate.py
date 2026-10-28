@@ -422,7 +422,8 @@ class RoutingTests(unittest.TestCase):
                 "executions": [],
             }))
             with patch.object(mod.subprocess, "run",
-                              return_value=subprocess.CompletedProcess(["codex"], 0)):
+                              return_value=subprocess.CompletedProcess(["codex"], 0)), \
+                 patch.dict(mod.os.environ, {"IWRITE_ORCHESTRATOR_NO_LIVE": "1"}):
                 with self.assertRaisesRegex(RuntimeError, "no fresh output"):
                     mod.codex_run("tests", "synthetic", root, root, schema=mod.TESTS_SCHEMA)
 
