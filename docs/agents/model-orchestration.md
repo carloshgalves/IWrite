@@ -123,3 +123,26 @@ HEAD and another independent review:
 A successful local unit-test suite and a current independent review remain
 required. This mechanism does not grant Docker permissions or accept absent
 integration checks as successful. No merge/deploy authority changes.
+
+## Preventing nonessential sandbox blocks and false PR matches
+
+A CI/workflow-only PR is not an implementation checkpoint. `linked_pr()`
+ignores CI/docs/chore/build/test/dependency branches and requires an explicit
+closing reference or a recognized implementation branch naming the Issue.
+For example, `ci/236-freellmapi-cloud-bounded-sessions-20261022` (PR #288)
+does **not** implement the editor-navigation Issue #236.
+
+If an earlier run saved `completed=["tickets","implement"]` using that
+misidentified branch, the orchestrator archives its state at
+`state-unrelated-pr.json` before starting a fresh, non-CI worktree. It never
+silently resets a checkpoint for a legitimate feature PR.
+
+Preflight is now **advisory**, not an unconditional stop: when an optional or
+environment-limited capability such as Docker or loopback is unavailable, the
+orchestrator records the limitation and instructs the test agent to execute
+independent unit, lint, typecheck and build validations first. Mandatory
+integration/browser checks that cannot run must still produce
+`NOT_RUN`/`BLOCKED_ENVIRONMENT` and block the final approval.
+No privileged sandbox escalation or Docker-volume access is authorized.
+A failed test phase still checkpoints and requires explicit retry on the same
+HEAD. The goal is productive partial validation, **not** bypassing acceptance.
