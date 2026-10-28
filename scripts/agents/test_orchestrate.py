@@ -146,6 +146,8 @@ class RoutingTests(unittest.TestCase):
                 if args[:2] == ["pr", "view"]:
                     return {"headRefOid": "abc123", "isDraft": True}
                 raise AssertionError(args)
+            (root / "target").mkdir(exist_ok=True)
+            (root / "target" / "synthetic-tests.log").write_text("1 passed, exit 0")
             phases = []
             def fake_model(name, *_args, **_kwargs):
                 phases.append(name)
@@ -177,7 +179,11 @@ class RoutingTests(unittest.TestCase):
                     if fail_initial_tests and phases.count("tests") == 1:
                         return {"result": "FAIL", "evidence": ["repeatable assertion failure"]}
                     return {"result": "NOT_RUN" if fail_post_tests else "PASS",
-                            "evidence": ["synthetic test environment unavailable"] if fail_post_tests else ["synthetic command exit 0"]}
+                            "evidence": ["synthetic test environment unavailable"] if fail_post_tests else ["synthetic command exit 0"],
+                            "executions": [] if fail_post_tests else [{
+                                "command": "python -m unittest", "exit_code": 0,
+                                "head": "abc123", "scope": "unit",
+                                "artifact": "target/synthetic-tests.log"}]}
             from contextlib import ExitStack
             with ExitStack() as stack:
                 mocks = [
