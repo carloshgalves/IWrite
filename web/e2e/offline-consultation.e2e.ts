@@ -27,7 +27,11 @@ test("Owner can truly reload without network, unlock one scene, and lose access 
     const chapter = await create(page.request, `/api/sections/${section.id}/chapters`, { title: "Synthetic chapter", sortOrder: 0 });
     const scene = await create(page.request, `/api/chapters/${chapter.id}/scenes`, {
       title: "Synthetic offline scene", status: "DRAFT", sortOrder: 0,
-      contentText: "SYNTHETIC OFFLINE READING CANARY", contentJson: '{"type":"doc"}',
+      contentText: "SYNTHETIC OFFLINE READING CANARY",
+      contentJson: JSON.stringify({
+        type: "doc",
+        content: [{ type: "paragraph", content: [{ type: "text", text: "SYNTHETIC OFFLINE READING CANARY" }] }],
+      }),
     });
     await page.goto(`/books/${book.id}?sceneId=${scene.id}`);
     await page.getByText("Preparar consulta offline desta cena", { exact: true }).click();
