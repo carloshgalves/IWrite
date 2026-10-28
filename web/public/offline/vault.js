@@ -4,11 +4,21 @@ const CLOCK = "iwrite.offline-clock.v2", FENCE = "iwrite.offline-fence.v2";
 const MAX_MS = 259200000, MAX_BYTES = 256 * 1024;
 export const OFFLINE_CHANGED = "iwrite-offline-changed";
 let generation = 0;
+let checkpointKey;
+// Plaintext/keys may be discarded on lock; observable document time must survive it.
+// Snapshot ids and clock metadata only. This is not a clock across browser restarts.
+const documentClocks = new Map();
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const notify = () => window.dispatchEvent(new Event(OFFLINE_CHANGED));
 const epoch = () => `${generation}:${localStorage.getItem(FENCE) ?? ""}:${localStorage.getItem(EPOCH) ?? ""}`;
 const encode = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
 const decode = text => Uint8Array.from(atob(text), char => char.charCodeAt(0));
+const clockKeys = () => Object.keys(localStorage).filter(key => key === CLOCK || key.startsWith(`${CLOCK}:`));
+function pruneClocks(keepId) {
+  for (const key of clockKeys()) {
+    if (JSON.parse(localStorage.getItem(key) ?? "null")?.id !== keepId) localStorage.removeItem(key);
+  }
+}
 function ownerScope() {
   const raw = localStorage.getItem(OWNER);
   // Existing v2 copies stored the namespace alone. New adoptions also identify the write
@@ -34,7 +44,7 @@ export function invalidateOfflineWorkingSet() {
     if (!navigator.locks) return Promise.resolve();
     return navigator.locks.request("iwrite-offline-commit", () => {
       if (localStorage.getItem(EPOCH) !== invalidation || localStorage.getItem(RECORD) !== doomed) return;
-      localStorage.removeItem(RECORD); localStorage.removeItem(CLOCK);
+      localStorage.removeItem(RECORD); pruneClocks(null);
       if (localStorage.getItem(OWNER) === owner) localStorage.removeItem(OWNER);
       notify();
     }).catch(() => { /* Fenced ciphertext stays inaccessible if cleanup is unavailable. */ });
@@ -135,6 +145,8 @@ export async function saveOfflineScene(scene, token, password) {
         scope: token.scope, salt: encode(salt), iv: encode(iv), cipher: encode(new Uint8Array(cipher)),
         clock: { wall: now, elapsed } }));
       if (!current(token) || record()?.id !== id) return false;
+      pruneClocks(id);
+      documentClocks.set(id, { wall: now, mono: performance.now(), elapsed });
       notify(); return true;
     });
   } catch { return false; }
@@ -179,10 +191,15 @@ export function checkOfflineReading(reading, checkpoint = true) {
   try {
     if (!reading.scene || epoch() !== reading.epoch) return false;
     const value = record(), now = Date.now(), mono = performance.now();
-    const clock = JSON.parse(localStorage.getItem(CLOCK) ?? "null");
-    if (value && clock?.id === value.id) {
-      value.clock.wall = Math.max(value.clock.wall, clock.wall);
-      value.clock.elapsed = Math.max(value.clock.elapsed, clock.elapsed);
+    const anchor = documentClocks.get(reading.id);
+    // One writer per document key: a paused tab cannot overwrite another tab's
+    // greater observation. Also read the legacy shared key for existing snapshots.
+    for (const key of clockKeys()) {
+      const clock = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (value && clock?.id === value.id) {
+        value.clock.wall = Math.max(value.clock.wall, clock.wall);
+        value.clock.elapsed = Math.max(value.clock.elapsed, clock.elapsed);
+      }
     }
     if (!value || value.id !== reading.id || value.scope !== reading.scene.scope ||
       !Number.isFinite(value.clock.wall) || !Number.isFinite(value.clock.elapsed) || value.clock.elapsed < 0 ||
@@ -191,13 +208,22 @@ export function checkOfflineReading(reading, checkpoint = true) {
       return false;
     }
     const deltaMono = Math.max(0, mono - reading.lastMono);
-    if (now - reading.lastWall + 2000 < deltaMono) { invalidateOfflineWorkingSet(); return false; }
-    const elapsed = Math.max(value.clock.elapsed, reading.elapsed + deltaMono, now - reading.startedAt);
+    const documentDelta = anchor ? mono - anchor.mono : 0;
+    if (now - reading.lastWall + 2000 < deltaMono ||
+      (anchor && (documentDelta < 0 || now < anchor.wall || now - anchor.wall + 2000 < documentDelta))) {
+      invalidateOfflineWorkingSet(); return false;
+    }
+    const elapsed = Math.max(value.clock.elapsed, reading.elapsed + deltaMono,
+      anchor ? anchor.elapsed + documentDelta : 0, now - reading.startedAt);
     if (now >= reading.deadline || elapsed >= reading.deadline - reading.startedAt) { invalidateOfflineWorkingSet(); return false; }
     value.clock = { wall: now, elapsed };
     // Checkpoints never rewrite ciphertext: another tab may have prepared a newer scene meanwhile.
-    if (checkpoint) localStorage.setItem(CLOCK, JSON.stringify({ id: reading.id, ...value.clock }));
+    if (checkpoint) {
+      checkpointKey ??= `${CLOCK}:${crypto.randomUUID()}`;
+      localStorage.setItem(checkpointKey, JSON.stringify({ id: reading.id, ...value.clock }));
+    }
     reading.lastWall = now; reading.lastMono = mono; reading.elapsed = elapsed;
+    documentClocks.set(reading.id, { wall: now, mono, elapsed });
     return true;
   } catch { return false; }
 }

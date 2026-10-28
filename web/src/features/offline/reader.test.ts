@@ -50,6 +50,31 @@ test("Owner reader unlocks after worker restart and still hides content at the o
   expect(a.article.textContent).not.toContain(grant.contentText);
 });
 
+test.each(["lock", "hide"])("%s retains document time after worker loss and denies re-unlock at 73 monotonic hours", async action => {
+  const a = reader(); a.unlock();
+  await vi.waitFor(() => expect(a.article.hidden).toBe(false));
+  if (action === "lock") a.doc.querySelector("#lock")!.dispatchEvent(new Event("click"));
+  else {
+    vi.spyOn(a.doc, "visibilityState", "get").mockReturnValue("hidden");
+    a.doc.dispatchEvent(new Event("visibilitychange"));
+  }
+  expect(a.article.hidden).toBe(true);
+  expect(a.article.textContent).not.toContain(grant.contentText);
+  offlineRuntime(); // Worker memory is gone; the document is still alive.
+  vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
+  vi.spyOn(performance, "now").mockReturnValue(73 * 3600000);
+  vi.spyOn(a.doc, "visibilityState", "get").mockReturnValue("visible");
+  a.unlock();
+  await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("expirada"));
+  expect(a.article.hidden).toBe(true);
+  expect(a.article.textContent).not.toContain(grant.contentText);
+  // Neither restoring wall time nor restarting the worker erases observed expiry.
+  vi.spyOn(Date, "now").mockReturnValue(start + 2 * 3600000);
+  offlineRuntime(); a.unlock();
+  await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("indisponível"));
+  expect(a.article.hidden).toBe(true);
+});
+
 test.each(["logout", "identity/workspace switch", "observed revocation"])("an open reader loses plaintext on another tab's %s", async reason => {
   const a = reader(); a.unlock();
   await vi.waitFor(() => expect(a.article.hidden).toBe(false));
@@ -87,6 +112,16 @@ test("a network-only online event blocks the reader but retains ciphertext and i
   a.unlock();
   await vi.waitFor(() => expect(a.article.hidden).toBe(false));
   expect(a.doc.querySelector("#status")!.textContent).toContain("Válida até");
+});
+
+test("another document's clock checkpoint keeps a valid reader visible without writing feedback", async () => {
+  const a = reader(); a.unlock();
+  await vi.waitFor(() => expect(a.article.hidden).toBe(false));
+  const setItem = vi.spyOn(Storage.prototype, "setItem");
+  a.win.dispatchEvent(new StorageEvent("storage", { key: "iwrite.offline-clock.v2:other-document" }));
+  expect(a.article.hidden).toBe(false);
+  expect(a.article.textContent).toContain(grant.contentText);
+  expect(setItem).not.toHaveBeenCalled();
 });
 
 test("a delayed /me response from the old reader cannot delete a newer identity's preparation", async () => {

@@ -198,6 +198,49 @@ test("a surviving worker detects 73 elapsed hours despite a restored document wa
   expect((await openOfflineScene(password)).scene).toBeNull();
 });
 
+test.each([false, true])("reader checkpoints retain the greatest observed time; interleaved=%s", async interleaved => {
+  await prepare();
+  offlineRuntime(); // No shared worker anchor can mask a regressing storage checkpoint.
+  const source = readFileSync("public/offline/vault.js", "utf8").replaceAll("export ", "");
+  function tab() {
+    const time = { wall: start, mono: 0 };
+    const api = runInNewContext(`${source}\n({ openOfflineScene, checkOfflineReading })`, {
+      window: new EventTarget(), Event, localStorage, crypto, navigator, TextEncoder, TextDecoder,
+      performance: { now: () => time.mono }, Date: { now: () => time.wall, parse: Date.parse },
+      btoa, atob, Uint8Array, MessageChannel, setTimeout, clearTimeout,
+    }) as { openOfflineScene: typeof openOfflineScene; checkOfflineReading: typeof checkOfflineReading };
+    return { time, ...api };
+  }
+  const a = tab(), b = tab();
+  const aReading = await a.openOfflineScene(password), bReading = await b.openOfflineScene(password);
+  expect(aReading.scene).toEqual(scene); expect(bReading.scene).toEqual(scene);
+  a.time.wall = start + 3600000; a.time.mono = 3600000;
+  b.time.wall = start + 2 * 3600000; b.time.mono = 2 * 3600000;
+  const setItem = Storage.prototype.setItem;
+  let paused = false;
+  if (interleaved) vi.spyOn(Storage.prototype, "setItem").mockImplementation(function(this: Storage, key, value) {
+    if (key.startsWith("iwrite.offline-clock.v2") && !paused) {
+      paused = true;
+      // A has computed +1h but is paused immediately before the atomic write.
+      // B's separate document observes and commits +2h before A resumes.
+      expect(b.checkOfflineReading(bReading)).toBe(true);
+    }
+    setItem.call(this, key, value);
+  });
+  expect(a.checkOfflineReading(aReading)).toBe(true);
+  if (interleaved) expect(paused).toBe(true);
+  else expect(b.checkOfflineReading(bReading)).toBe(true);
+  const id = JSON.parse(localStorage.getItem("iwrite.offline.v2")!).id;
+  const checkpoints = Object.keys(localStorage).filter(key => key.startsWith("iwrite.offline-clock.v2"))
+    .map(key => JSON.parse(localStorage.getItem(key)!)).filter(clock => clock.id === id);
+  expect(Math.max(...checkpoints.map(clock => clock.wall))).toBe(start + 2 * 3600000);
+  expect(Math.max(...checkpoints.map(clock => clock.elapsed))).toBe(2 * 3600000);
+  a.time.wall = start + 1.5 * 3600000; a.time.mono = 1.5 * 3600000;
+  expect((await a.openOfflineScene(password)).scene).toBeNull();
+  a.time.wall = start + 3 * 3600000; a.time.mono = 3 * 3600000;
+  expect((await a.openOfflineScene(password)).scene).toBeNull();
+});
+
 test("an invalidation at A's storage write cannot overwrite B's already authorized replacement", async () => {
   const runtime = offlineRuntime();
   const newer = { ...scene, contentText: "NEWER COMMITTED COPY B", contentRevision: 3 };

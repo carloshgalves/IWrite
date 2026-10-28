@@ -60,6 +60,7 @@ window.addEventListener("focus", () => { if (reading) display(); });
 window.addEventListener(OFFLINE_CHANGED, () => lock("Consulta invalidada. Revalide online."));
 window.addEventListener("storage", event => {
   // Checkpoint writes from a second reader do not expose or replace this reader's identity.
-  if (["iwrite.offline.v2", "iwrite.offline-clock.v2"].includes(event.key) && reading && checkOfflineReading(reading, false)) return;
+  if ((["iwrite.offline.v2", "iwrite.offline-clock.v2"].includes(event.key) ||
+    event.key?.startsWith("iwrite.offline-clock.v2:")) && reading && checkOfflineReading(reading, false)) return;
   if (event.key?.startsWith("iwrite.offline") || event.key === null) lock("Consulta alterada em outra aba. Desbloqueie novamente após revalidar.");
 });

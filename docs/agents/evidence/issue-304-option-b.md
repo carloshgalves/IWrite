@@ -1,5 +1,7 @@
 # #304 / Draft PR #307 — remediação Owner, opção B
 
+Atualização de 28/10/2026: a remediação dos findings temporais sobre `d36ffff2d20c6d120e7db9913f0b408ee89db867` está no [checkpoint do ciclo 5](issue-304-cycle-5.md). O registro abaixo é histórico; suas execuções não certificam o diff posterior. A evidência de host permanece `VALIDATION_BLOCKED`.
+
 28/10/2026. HEAD preservado: `60ab127e6bb7b02837db7e9ace8440c3a66d97ac`; comparação com `master` local `e0ae013b7cbb282d38248cbe41f1d18df3564ebe`. Worktree inicialmente limpa. Este checkpoint descreve **alterações locais sem commit/push**, não um novo SHA remoto. Skills aplicadas: `tdd` e `iwrite-review`. Escopo: somente os dois findings confirmados pelo operador; nenhum Docker, backend, exportação, domínio editorial ou orquestração recursiva.
 
 ## Autoridade e correção
