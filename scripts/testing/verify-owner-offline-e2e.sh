@@ -6,9 +6,14 @@ umask 077
 
 [[ "$#" -eq 1 ]] || { echo "Usage: bash scripts/testing/verify-owner-offline-e2e.sh ISSUE304_WORKTREE" >&2; exit 2; }
 wt="$(cd "$1" && pwd -P)"
-expected="b5436a411a88ad032c84cad94ef0fdf43d8ed73c"
+branch="$(git -C "$wt" branch --show-current)"
+[[ "$branch" == "agent/orchestrate/issue-304" ]] || {
+  echo "Unexpected feature worktree branch $branch; require agent/orchestrate/issue-304." >&2; exit 2;
+}
+git -C "$wt" fetch --quiet origin agent/orchestrate/issue-304
+expected="$(git -C "$wt" rev-parse origin/agent/orchestrate/issue-304)"
 head="$(git -C "$wt" rev-parse HEAD)"
-[[ "$head" == "$expected" ]] || { echo "Unexpected #304 HEAD $head (expected $expected)" >&2; exit 2; }
+[[ "$head" == "$expected" ]] || { echo "Unexpected #304 HEAD $head (expected latest remote $expected)" >&2; exit 2; }
 [[ -z "$(git -C "$wt" status --porcelain=v1 --untracked-files=all)" ]] || { echo "Worktree has source changes. Preserve them and verify separately." >&2; exit 2; }
 for file in web/e2e/offline-consultation.e2e.ts web/server.mjs web/next.config.mjs pom.xml; do
   [[ -f "$wt/$file" ]] || { echo "Missing $file" >&2; exit 2; }
