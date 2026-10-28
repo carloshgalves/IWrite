@@ -52,6 +52,25 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(mod.linked_pr(278, prs)["number"], 294)
         self.assertIsNone(mod.linked_pr(274, prs))
 
+    def test_ci_only_pr_does_not_steal_issue_236(self):
+        ci = {
+            "number": 288, "headRefName": "ci/236-freellmapi-cloud-bounded-sessions-20261022",
+            "title": "ci(agents): FreeLLMAPI workflow for issue #236",
+            "body": "Issue #236: automate workflow; not an editor implementation",
+            "isDraft": True,
+        }
+        self.assertIsNone(mod.linked_pr(236, [ci]))
+        actual = {"number": 400, "headRefName": "feat/236-scene-navigation",
+                  "title": "feat(editor): previous and next scene",
+                  "body": "Fixes #236", "isDraft": True}
+        self.assertEqual(mod.linked_pr(236, [ci, actual])["number"], 400)
+        picked, selected_pr = mod.pick_issue([
+            issue(236, "status:ready", "priority:P2"),
+            issue(300, "status:ready", "priority:P0"),
+        ], [ci])
+        self.assertEqual(picked["number"], 300)
+        self.assertIsNone(selected_pr)
+
     def test_sensitive_paths_refused_before_stage(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -123,7 +142,8 @@ class RoutingTests(unittest.TestCase):
                         test_mutated_source=False, diagnose_crash=False,
                         retry_diagnosis=False, head_advanced=False,
                         resume_head_advanced=False, remediation_crash=False,
-                        resume_remediation_wip=False):
+                        resume_remediation_wip=False,
+                        preflight_optional=False):
         import json
         from argparse import Namespace
         with TemporaryDirectory() as d:
@@ -203,9 +223,10 @@ class RoutingTests(unittest.TestCase):
                     if fail_initial_tests and phases.count("tests") == 1:
                         return {"result": "FAIL", "evidence": ["repeatable assertion failure"],
                                 "executions": []}
-                    return {"result": "NOT_RUN" if fail_post_tests else "PASS",
-                            "evidence": ["synthetic test environment unavailable"] if fail_post_tests else ["synthetic command exit 0"],
-                            "executions": [] if fail_post_tests else [{
+                    blocked_test = fail_post_tests or (preflight_blocked and not preflight_optional)
+                    return {"result": "NOT_RUN" if blocked_test else "PASS",
+                            "evidence": ["synthetic integration NOT_RUN after focused tests"] if blocked_test else ["synthetic command exit 0"],
+                            "executions": [] if blocked_test else [{
                                 "command": "python -m unittest", "exit_code": 0,
                                 "head": "abc123", "scope": "unit",
                                 "artifact": fresh_artifact}]}
@@ -232,7 +253,8 @@ class RoutingTests(unittest.TestCase):
                 for obj, name, kwargs in mocks:
                     stack.enter_context(patch.object(obj, name, **kwargs))
                 args = Namespace(issue=278, execute=True, allow_astra_xhigh=False)
-                if (fail_post_tests or preflight_blocked or preflight_crash or
+                if (fail_post_tests or (preflight_blocked and not preflight_optional) or
+                    preflight_crash or
                     test_crash or test_mutated_source or
                     diagnose_crash or remediation_crash or head_advanced):
                     with self.assertRaisesRegex(RuntimeError, "VALIDATION_BLOCKED"):
@@ -259,10 +281,19 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(result, 2)
         self.assertEqual(phases, ["review", "remediate", "preflight", "tests"])
 
-    def test_sandbox_preflight_blocks_before_expensive_tests(self):
+    def test_unavailable_sandbox_capability_does_not_block_independent_tests(self):
         result, phases = self.execute_fake_pr(preflight_blocked=True)
         self.assertEqual(result, 2)
-        self.assertEqual(phases, ["preflight"])
+        self.assertEqual(phases, ["preflight", "tests"])
+        self.assertEqual(self.last_fake_state["blocked_validation"]["status"], "NOT_RUN")
+        self.assertEqual(self.last_fake_state["preflight_warning"]["blocked_capabilities"], ["docker_socket"])
+
+    def test_nonessential_capability_denial_can_still_pass_unit_only_scope(self):
+        result, phases = self.execute_fake_pr(
+            preflight_blocked=True, preflight_optional=True)
+        self.assertEqual(result, 0)
+        self.assertEqual(phases, ["preflight", "tests", "review", "report"])
+        self.assertIn("preflight_warning", self.last_fake_state)
 
     def test_interrupted_post_remediation_resumes_at_tests_without_reimplementing(self):
         result, phases = self.execute_fake_pr(resume_post_tests=True)
