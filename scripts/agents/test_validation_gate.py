@@ -26,7 +26,7 @@ class ValidationGateTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "contradicts"):
             preflight_decision({"result": "READY", "evidence": ["docker denied"], "blocked_capabilities": ["docker_socket"]})
         with self.assertRaisesRegex(RuntimeError, "without identifying"):
-            preflight_decision({"result": "BLOCKED_ENVIRONMENT", "evidence": ["failure"], "blocked_capabilities": [])
+            preflight_decision({"result": "BLOCKED_ENVIRONMENT", "evidence": ["failure"], "blocked_capabilities": []})
 
     def test_blocked_checkpoint_requires_explicit_retry_on_same_head(self):
         state = {"completed": ["tickets", "implement"]}
