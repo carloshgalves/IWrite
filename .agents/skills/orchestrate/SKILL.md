@@ -113,3 +113,16 @@ the saved failure without rerunning tests. Attempt budgets are consumed before
 remediation dispatch, including killed/interrupted attempts. A committed WIP
 must not be treated as fully fixed or sent through unrelated tests. No hidden
 quota retries, automatic sandbox elevation, merge or deploy.
+
+## Feature-PR identity and advisory capability probes
+
+Never treat `ci/*`, workflow automation, documentation or maintenance PRs
+merely mentioning an Issue as implementation of that Issue. An existing Draft
+PR may be reused only when it is genuinely the code change; archive previous
+mislinked state before starting a new implementation branch.
+
+A denied Docker/socket probe is not permission to skip all tests. Run unit,
+lint, build and other available independent checks before reporting what
+could not run. A required browser/integration check still blocks the final
+PASS when unavailable. No sandbox bypass, Docker escalation or false-green
+evidence is permitted.
