@@ -96,6 +96,28 @@ class ReviewOnlyTests(unittest.TestCase):
                     self.assertFalse((root / "target/model-orchestration/issue-111/state.json").exists())
                     file.unlink()
 
+    def test_existing_findings_republish_without_repeating_codex_or_returning_pass(self):
+        import json
+        with TemporaryDirectory() as td:
+            root = Path(td)
+            issue, pr, wt, sha = details(root)
+            saved = root / "target/model-orchestration/issue-304/adversarial" / sha / "review-result.json"
+            saved.parent.mkdir(parents=True)
+            saved.write_text(json.dumps({
+                "kind": "READ_ONLY_ADVISORY", "head": sha,
+                "verdict": "FINDINGS",
+                "review": {"verdict": "FINDINGS", "findings": ["HIGH: case"]},
+            }))
+            with patch.object(review.engine, "repo_root", return_value=root), \
+                 patch.object(review, "validate_review_target", return_value=(issue, pr, wt, sha)), \
+                 patch.object(review.engine, "codex_run") as codex, \
+                 patch.object(review.engine, "persist_review") as comment:
+                status = review.run_review(
+                    SimpleNamespace(issue=304, pr=307, execute=True, retry_review=False))
+                self.assertEqual(status, 2)
+                codex.assert_not_called()
+                comment.assert_called_once()
+
     def test_no_automatic_remediation_tests_or_merge(self):
         source = Path(review.__file__).read_text()
         self.assertIn('engine.codex_run("review"', source)
