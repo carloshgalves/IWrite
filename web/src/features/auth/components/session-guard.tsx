@@ -9,6 +9,8 @@ import { BACKEND_UNAVAILABLE_MESSAGE } from "@/features/auth/components/login-fo
 import { adoptDraftScope } from "@/features/scenes/drafts/draft-store";
 import { useSession } from "@/features/auth/session";
 import { useSessionReconciliation } from "@/features/auth/session-sync";
+import { OfflineReader, useOnline } from "@/features/offline/offline-reader";
+import { adoptOfflineScope } from "@/features/offline/working-set";
 
 const LOGIN_ROUTE = "/login";
 const REGISTER_ROUTE = "/register";
@@ -29,20 +31,22 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   // Mounted unconditionally (not just on protected routes) so a login in another tab is still
   // picked up while this tab happens to be sitting on /login.
   const isReconciling = useSessionReconciliation();
+  const online = useOnline();
   const isPublicAuthRoute = PUBLIC_AUTH_ROUTES.includes(pathname);
   const hadSession = useRef(false);
   const [adoptedDraftScope, setAdoptedDraftScope] = useState<string | null | undefined>(null);
 
   useEffect(() => {
-    if (isPending || isError || isReconciling) return;
+    if (!online || isPending || isError || isReconciling) return;
     // Only an accepted query result may affect local drafts. Putting this in fetchSession would
     // let a cancelled, late /me response clear another account's drafts as a side effect.
     adoptDraftScope(session?.draftScope ?? null);
+    adoptOfflineScope(session?.draftScope ?? null);
     setAdoptedDraftScope(session?.draftScope);
-  }, [isPending, isError, isReconciling, session]);
+  }, [online, isPending, isError, isReconciling, session]);
 
   useEffect(() => {
-    if (isPending || isError) {
+    if (!online || isPending || isError) {
       return;
     }
 
@@ -59,7 +63,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
       // which is the difference between "your session expired" and a plain login screen.
       replace(hadSession.current ? `${LOGIN_ROUTE}?reason=expired` : LOGIN_ROUTE);
     }
-  }, [isPending, isError, session, isPublicAuthRoute, replace]);
+  }, [online, isPending, isError, session, isPublicAuthRoute, replace]);
 
   // Login and register render whatever the session says: they are the destination of every
   // redirect, and gating them on a resolved session would leave a logged-out reader looking at a
@@ -67,6 +71,8 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   if (isPublicAuthRoute) {
     return <>{children}</>;
   }
+
+  if (!online) return <OfflineReader />;
 
   // Another tab's login/logout, or this tab regaining focus, means the cookie underneath this app
   // may no longer name the identity the cache was built for. Nothing protected renders — not even

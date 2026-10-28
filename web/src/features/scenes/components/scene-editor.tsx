@@ -12,6 +12,7 @@ import {
 } from "@/features/scenes/components/scene-ai-analysis-panel";
 import { SceneContentEditor } from "@/features/scenes/components/scene-content-editor";
 import { SceneEditorHeader, type ContentSaveStatus } from "@/features/scenes/components/scene-editor-header";
+import { PrepareOfflineScene } from "@/features/offline/prepare-offline-scene";
 import { SceneEmptyState } from "@/features/scenes/components/scene-empty-state";
 import { SceneMetadataForm } from "@/features/scenes/components/scene-metadata-form";
 import { ScenePlanningPanel } from "@/features/scenes/components/scene-planning-panel";
@@ -913,6 +914,7 @@ export function SceneEditor({
             : "max-w-7xl grid-rows-[auto_auto_auto_auto_auto] shadow-xl shadow-zinc-200/70"
         }`}
       >
+        <PrepareOfflineScene key={`${draftScope}:${scene.id}`} sceneId={scene.id} scope={draftScope} />
         <SceneEditorHeader
           scene={scene}
           metadataFormId={METADATA_FORM_ID}

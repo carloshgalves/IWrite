@@ -8,15 +8,18 @@ test.beforeEach(async ({ page }) => {
   page.on("dialog", dialog => void dialog.accept());
   await login(page.request, "a");
 });
-test("offline typing survives F5 and is recovered after the connection and session return", async ({ page, context }, testInfo) => {
+test("pending typing survives disconnection and F5 and is recovered after the session returns", async ({ page, context }, testInfo) => {
   const { book, scene, url } = await seed(page);
   const editor = page.getByTestId("scene-content-editor");
-  // Before a debounce or request can confirm the new text, cut the actual browser network.
-  await context.setOffline(true);
+  // Prevent confirmation while the editor is online. Offline consultation itself is read-only (#300).
+  await page.route(`**/api/scenes/${scene.id}/content`, route => route.abort("failed"));
   await editor.fill("Synthetic offline draft survives refresh");
   await expect(page.getByText(/Há texto apenas neste dispositivo/)).toBeVisible();
+  await context.setOffline(true);
+  await expect(page.getByRole("status")).toContainText("Offline — somente consulta");
   await page.reload({ waitUntil: "domcontentloaded" }).catch(() => undefined);
   await context.setOffline(false);
+  await page.unrouteAll();
   // This slice intentionally does not cache an authenticated app shell or permit offline login.
   await page.goto(url);
   await page.getByRole("button", { name: "Recuperar rascunho" }).click();

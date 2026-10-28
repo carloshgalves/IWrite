@@ -1,5 +1,6 @@
 package com.iwrite.scene.service;
 
+import com.iwrite.auth.AuthSessionService;
 import com.iwrite.book.authorization.BookAccessContext;
 import com.iwrite.book.authorization.BookCapability;
 import com.iwrite.book.entity.Book;
@@ -24,6 +25,7 @@ import com.iwrite.scene.dto.SceneContentRequest;
 import com.iwrite.scene.dto.ScenePlanningRequest;
 import com.iwrite.scene.dto.SceneRequest;
 import com.iwrite.scene.dto.SceneResponse;
+import com.iwrite.scene.dto.OfflineSceneResponse;
 import com.iwrite.scene.dto.SceneUpdateRequest;
 import com.iwrite.scene.entity.Scene;
 import com.iwrite.scene.entity.SceneStatus;
@@ -44,6 +46,9 @@ import com.iwrite.writingprogress.ledger.service.WordCountRequestFingerprint;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -121,6 +126,21 @@ public class SceneService {
     public SceneResponse findById(UUID sceneId) {
         AccessibleScene accessible = requireAccessibleScene(sceneId, BookCapability.READ_MANUSCRIPT);
         return SceneResponse.fromEntity(accessible.scene(), accessible.access());
+    }
+
+    @Transactional(readOnly = true)
+    public OfflineSceneResponse findOfflineById(UUID sceneId) {
+        // Start before the authorization read: processing/response delays never extend the grant.
+        Instant validatedAt = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+        AccessibleScene accessible = requireAccessibleScene(sceneId, BookCapability.READ_MANUSCRIPT);
+        Scene scene = accessible.scene();
+        BookAccessContext access = accessible.access();
+        return new OfflineSceneResponse(
+                AuthSessionService.draftScope(access.userId(), access.tenantId()),
+                scene.getId(), scene.getBook().getId(), scene.getTitle(),
+                scene.getContentText() == null ? "" : scene.getContentText(), scene.getContentRevision(),
+                validatedAt, validatedAt.plus(Duration.ofHours(24))
+        );
     }
 
     @Transactional

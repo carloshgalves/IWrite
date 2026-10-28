@@ -47,6 +47,22 @@ describe("SessionGuard", () => {
   function seedDraft() { adoptDraftScope(session.draftScope); writeDraft(localDraft); }
   function drafts() { return listDrafts(session.draftScope, "book", "scene"); }
 
+  test("disconnecting replaces server operations with a read-only offline surface", async () => {
+    authApi.fetchSession.mockResolvedValue(session);
+    renderWithClient(<SessionGuard><button>Server operation</button></SessionGuard>);
+    await screen.findByRole("button", { name: "Server operation" });
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    try {
+      fireEvent(window, new Event("offline"));
+      expect(screen.queryByRole("button", { name: "Server operation" })).not.toBeInTheDocument();
+      expect(screen.getByRole("status")).toHaveTextContent("Offline — somente consulta");
+    } finally {
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+      fireEvent(window, new Event("online"));
+      await screen.findByRole("button", { name: "Server operation" });
+    }
+  });
+
   test("session restoration preserves drafts in the confirmed account and workspace", async () => {
     seedDraft(); authApi.fetchSession.mockResolvedValue(session);
     renderWithClient(<SessionGuard><p>Restored session</p></SessionGuard>);

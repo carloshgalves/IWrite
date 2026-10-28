@@ -30,6 +30,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.ZoneId;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,6 +46,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * The #207 capability rules at the HTTP contract.
@@ -120,6 +125,33 @@ class ManuscriptContractRoleMatrixIntegrationTest extends PostgresIntegrationTes
         assertContentSaveNotFound(world);
     }
 
+    @Test
+    void offlineValidationUsesServerIdentityAndRevocationStopsFurtherGrants() throws Exception {
+        StoryWorld world = createStoryWorld("Synthetic offline authorization");
+        var owner = objectMapper.readTree(mockMvc.perform(get("/api/scenes/{sceneId}/offline", world.scene().id()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        UUID editorId = grantRole(world.book().id(), BookRole.EDITOR);
+        switchTo(editorId);
+        var editor = objectMapper.readTree(mockMvc.perform(get("/api/scenes/{sceneId}/offline", world.scene().id())
+                        .param("scope", owner.get("scope").asText()).param("userId", DEFAULT_USER_ID.toString()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertNotEquals(owner.get("scope").asText(), editor.get("scope").asText());
+        assertEquals(Duration.ofHours(24), Duration.between(
+                Instant.parse(editor.get("validatedAt").asText()), Instant.parse(editor.get("expiresAt").asText())));
+        collaboratorRepository.delete(collaboratorRepository
+                .findByBook_IdAndTenant_IdAndUser_Id(world.book().id(), DEFAULT_TENANT_ID, editorId).orElseThrow());
+        collaboratorRepository.flush();
+        assertNotFound(get("/api/scenes/{sceneId}/offline", world.scene().id()), "Scene not found");
+        assertNotFound(get("/api/scenes/{sceneId}/offline", UUID.randomUUID()), "Scene not found");
+    }
+
+    @Test
+    void offlineSceneIdentifiersCannotReadAnotherWorkspace() throws Exception {
+        StoryWorld world = createStoryWorld("Synthetic cross-workspace offline");
+        currentUserProvider.switchTo(DEFAULT_USER_ID, UUID.randomUUID(), ZoneId.of("UTC"));
+        assertNotFound(get("/api/scenes/{sceneId}/offline", world.scene().id()), "Scene not found");
+    }
+
     // Mirrors BookCapabilityPolicy: READ_MANUSCRIPT for Author, Editor and the legacy role;
     // MUTATE_MANUSCRIPT_STRUCTURE and an effective content save only for the legacy role.
     private static boolean canReadManuscript(BookRole role) {
@@ -140,6 +172,13 @@ class ManuscriptContractRoleMatrixIntegrationTest extends PostgresIntegrationTes
     }
 
     private void assertOutlineAndSceneReadable(StoryWorld world, boolean canEditContent) throws Exception {
+        mockMvc.perform(get("/api/scenes/{sceneId}/offline", world.scene().id()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.sceneId").value(world.scene().id().toString()))
+                .andExpect(jsonPath("$.contentText").value("scene words"))
+                .andExpect(jsonPath("$.canEditContent").doesNotExist())
+                .andExpect(jsonPath("$.planningNotes").doesNotExist());
         mockMvc.perform(get("/api/books/{bookId}/outline", world.book().id()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.sections[0].id").value(world.section().id().toString()));
@@ -151,6 +190,7 @@ class ManuscriptContractRoleMatrixIntegrationTest extends PostgresIntegrationTes
     }
 
     private void assertOutlineAndSceneNotFound(StoryWorld world) throws Exception {
+        assertNotFound(get("/api/scenes/{sceneId}/offline", world.scene().id()), "Scene not found");
         assertNotFound(get("/api/books/{bookId}/outline", world.book().id()), "Book not found");
         assertNotFound(get("/api/scenes/{sceneId}", world.scene().id()), "Scene not found");
     }
