@@ -94,3 +94,32 @@ in force; no automatic sandbox escalation, paid infrastructure, merge or deploy.
   cannot validate a commit subsequently constructed from those changes.
 - These protections do not establish real-world Docker access, external model
   entitlement, CI availability or beta release readiness.
+
+## Finding closure: attempt identity, diagnoses, and bounded WIP
+
+The independent PR #298 review identified five findings (two HIGH, three MEDIUM)
+against `40abdb0`. The following changes require fresh validation on the new
+HEAD and another independent review:
+
+- Every `codex_run` invocation writes into a **new directory**, and a
+  successful process with no fresh result is rejected. Prior output remains
+  available for audit, not as the answer for a new attempt.
+- A PASS must include structured `executions` with command, exit code,
+  exact HEAD, scope and an actual nonempty log written beneath a **new
+  per-attempt test evidence directory inside the worktree**. Old logs, prose
+  claims and changed HEADs cannot authorize PASS. This is an integrity gate,
+  not a cryptographic assertion that an agent could never fabricate evidence.
+- Test FAIL is checkpointed as `awaiting_diagnosis` **before** the independent
+  diagnosis. If diagnosis stops, retry continues with diagnosis rather than
+  paying for the same failed tests again.
+- A clean, manually advanced Draft PR invalidates evidence from the old HEAD
+  and retargets pending post-remediation validation without replaying the
+  implementation or discarding previous findings.
+- Each remediation **attempt** consumes its budget before dispatch. Interrupted
+  WIP is checkpointed and can be resumed only by an explicit retry, without
+  testing incomplete source; no more than `MAX_REVIEW_CYCLES` attempts are
+  automatically allowed.
+
+A successful local unit-test suite and a current independent review remain
+required. This mechanism does not grant Docker permissions or accept absent
+integration checks as successful. No merge/deploy authority changes.
