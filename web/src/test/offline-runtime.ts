@@ -40,6 +40,7 @@ export function offlineRuntime() {
     performance, Date, Map, Number,
   });
   let holdInvalid: ((deliver: () => void) => void) | undefined;
+  let holdSeed: { stage: "processing" | "reply"; pause: (resume: () => void) => void } | undefined;
   class Channel {
     port1 = { onmessage: null as null | ((event: { data: unknown }) => void), close() {} };
     port2 = { postMessage: (data: unknown) => {
@@ -50,7 +51,17 @@ export function offlineRuntime() {
   }
   const worker = {
     postMessage: (data: unknown, ports: unknown[]) => {
-      handlers.message.forEach(handler => handler({ data, ports, waitUntil: (promise: Promise<unknown>) => promise }));
+      const seed = (data as { type?: string })?.type === "OFFLINE_CLOCK_SEED";
+      const process = () => {
+        const replyPorts = seed ? [{ postMessage: (value: unknown) => {
+          const deliver = () => (ports[0] as { postMessage: (data: unknown) => void }).postMessage(value);
+          if (holdSeed?.stage === "reply") holdSeed.pause(deliver);
+          else deliver();
+        } }] : ports;
+        handlers.message.forEach(handler => handler({ data, ports: replyPorts, waitUntil: (promise: Promise<unknown>) => promise }));
+      };
+      if (seed && holdSeed?.stage === "processing") holdSeed.pause(process);
+      else process();
     },
   };
   vi.stubGlobal("MessageChannel", Channel);
@@ -60,6 +71,13 @@ export function offlineRuntime() {
   });
   return {
     locks,
+    holdSeedClock: (stage: "processing" | "reply") => {
+      let release!: () => void;
+      const reached = new Promise<void>(resolve => {
+        holdSeed = { stage, pause: resume => { release = resume; resolve(); } };
+      });
+      return { reached, release: () => { holdSeed = undefined; release?.(); } };
+    },
     holdInvalidClockReply: () => {
       let release!: () => void;
       const reached = new Promise<void>(resolve => {

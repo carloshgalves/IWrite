@@ -25,10 +25,11 @@ async function prepare() {
 }
 function vaultDocument() {
   const source = readFileSync("public/offline/vault.js", "utf8").replaceAll("export ", "");
-  return runInNewContext(`${source}\n({ openOfflineScene, suspendOfflineWorkingSet })`, {
+  return runInNewContext(`${source}\n({ openOfflineScene, checkOfflineReading, suspendOfflineWorkingSet })`, {
     window: new EventTarget(), Event, localStorage, crypto, navigator, TextEncoder, TextDecoder,
     performance, Date, btoa, atob, Uint8Array, MessageChannel, setTimeout, clearTimeout,
-  }) as { openOfflineScene: typeof openOfflineScene; suspendOfflineWorkingSet: typeof suspendOfflineWorkingSet };
+  }) as { openOfflineScene: typeof openOfflineScene; checkOfflineReading: typeof checkOfflineReading;
+    suspendOfflineWorkingSet: typeof suspendOfflineWorkingSet };
 }
 test("a server-authorized scene survives reload encrypted, without unrelated fields or a persisted key", async () => {
   await prepare();
@@ -103,6 +104,64 @@ test("a frozen wall clock cannot outlive the monotonic 72-hour budget", async ()
   await prepare(); const reading = await openOfflineScene(password);
   vi.spyOn(performance, "now").mockReturnValue(hours72);
   expect(checkOfflineReading(reading)).toBe(false);
+});
+
+test.each([
+  ["processing", 0], ["processing", 72], ["processing", 73],
+  ["reply", 0], ["reply", 72], ["reply", 73],
+] as const)("preparation with seed %s delayed by %sh enforces the original budget", async (stage, hours) => {
+  const runtime = offlineRuntime(), held = runtime.holdSeedClock(stage);
+  let settled = false;
+  const saving = saveOfflineScene(scene, beginOfflineValidation(scene.scope), password)
+    .finally(() => { settled = true; });
+  try {
+    await held.reached;
+    expect(settled).toBe(false); // Neither transport timeout nor a missing worker is the denial.
+    expect(localStorage.getItem("iwrite.offline.v2")).toBeNull();
+    if (hours) {
+      vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
+      vi.spyOn(performance, "now").mockReturnValue(hours * 3600000);
+    }
+  } finally { held.release(); }
+  expect(await saving).toBe(hours === 0);
+  expect(settled).toBe(true);
+  expect((await openOfflineScene(password)).scene).toEqual(hours === 0 ? scene : null);
+  if (hours) {
+    expect(localStorage.getItem("iwrite.offline.v2")).toBeNull();
+    // Losing worker/document evidence and restoring wall time must not revive a denied write.
+    offlineRuntime();
+    vi.spyOn(Date, "now").mockReturnValue(start);
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    expect((await vaultDocument().openOfflineScene(password)).scene).toBeNull();
+  }
+});
+
+test.each([
+  ["processing", "document"], ["processing", "storage"],
+  ["reply", "document"], ["reply", "storage"],
+] as const)("preparation retains seed %s delay in the %s budget", async (stage, evidence) => {
+  const runtime = offlineRuntime(), held = runtime.holdSeedClock(stage);
+  const saving = saveOfflineScene(scene, beginOfflineValidation(scene.scope), password);
+  try {
+    await held.reached;
+    vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
+    vi.spyOn(performance, "now").mockReturnValue(71 * 3600000);
+  } finally { held.release(); }
+  expect(await saving).toBe(true); // Still within the original budget.
+  offlineRuntime(); // Worker evidence cannot mask loss in either committed anchor.
+  if (evidence === "document") {
+    vi.spyOn(Date, "now").mockReturnValue(start + 2 * 3600000);
+    vi.spyOn(performance, "now").mockReturnValue(hours72);
+    expect((await openOfflineScene(password)).scene).toBeNull();
+  } else {
+    vi.spyOn(performance, "now").mockReturnValue(0);
+    const restarted = vaultDocument();
+    const reading = await restarted.openOfflineScene(password);
+    expect(reading.scene).toEqual(scene);
+    vi.spyOn(Date, "now").mockReturnValue(start + 2 * 3600000);
+    vi.spyOn(performance, "now").mockReturnValue(3600000);
+    expect(restarted.checkOfflineReading(reading)).toBe(false);
+  }
 });
 
 test.each([

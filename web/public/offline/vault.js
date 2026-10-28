@@ -139,14 +139,20 @@ export async function saveOfflineScene(scene, token, password) {
       if (!current(token) || now < token.startedAt || now >= deadline || elapsed >= duration) return false;
       const id = crypto.randomUUID();
       const continuity = await workerClock("OFFLINE_CLOCK_SEED", id, elapsed, deadline - token.startedAt, record()?.id ?? null);
-      if (!Number.isFinite(continuity?.elapsed) || !current(token) || Date.now() >= deadline) return false;
+      // The worker may process or reply long after the seed was sent. Consume all
+      // observed time before committing, and use this same sample for both anchors.
+      const commitWall = Date.now(), commitMono = performance.now();
+      const commitElapsed = Math.max(elapsed, continuity?.elapsed ?? 0,
+        commitWall - token.startedAt, commitMono - token.startedMono);
+      if (!Number.isFinite(continuity?.elapsed) || !current(token) || commitWall < now ||
+        commitWall >= deadline || commitElapsed >= deadline - token.startedAt) return false;
       // One atomic storage replacement preserves the previous ciphertext on quota/write failure.
       localStorage.setItem(RECORD, JSON.stringify({ id, epoch: token.epoch.slice(token.epoch.lastIndexOf(":") + 1),
         scope: token.scope, salt: encode(salt), iv: encode(iv), cipher: encode(new Uint8Array(cipher)),
-        clock: { wall: now, elapsed } }));
+        clock: { wall: commitWall, elapsed: commitElapsed } }));
       if (!current(token) || record()?.id !== id) return false;
       pruneClocks(id);
-      documentClocks.set(id, { wall: now, mono: performance.now(), elapsed });
+      documentClocks.set(id, { wall: commitWall, mono: commitMono, elapsed: commitElapsed });
       notify(); return true;
     });
   } catch { return false; }
