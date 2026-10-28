@@ -39,13 +39,13 @@ cleanup() {
   set +e
   local cleanup_failed=0
   local ids remaining volumes networks
-  ids="$(docker ps -aq --filter "label=$label=$run_id" 2>/dev/null)"
+  ids="$(docker ps -aq --filter "label=$label=$run_id" 2>/dev/null)" || cleanup_failed=1
   if [[ -n "$ids" ]]; then
     docker rm -fv $ids >/dev/null 2>&1 || cleanup_failed=1
   fi
-  remaining="$(docker ps -aq --filter "label=$label=$run_id" 2>/dev/null)"
-  volumes="$(docker volume ls -q --filter "label=$label=$run_id" 2>/dev/null)"
-  networks="$(docker network ls -q --filter "label=$label=$run_id" 2>/dev/null)"
+  remaining="$(docker ps -aq --filter "label=$label=$run_id" 2>/dev/null)" || cleanup_failed=1
+  volumes="$(docker volume ls -q --filter "label=$label=$run_id" 2>/dev/null)" || cleanup_failed=1
+  networks="$(docker network ls -q --filter "label=$label=$run_id" 2>/dev/null)" || cleanup_failed=1
   [[ -z "$remaining" && -z "$volumes" && -z "$networks" ]] || cleanup_failed=1
   if [[ "$cleanup_failed" -ne 0 ]]; then
     echo "[cleanup] FAILED. Inspect exclusively label $label=$run_id" >&2
