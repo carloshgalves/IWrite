@@ -505,6 +505,19 @@ def reconcile_pr_checkpoint(state: dict, issue: dict, pr: dict | None,
     A conflicting branch for a genuine implementation PR is a human-review
     blocker; do not reset it or risk crossing worktrees.
     """
+    # After SPLIT, state.parent remains the requested umbrella Issue while
+    # state.issue and state.branch belong to its selected child. Reconcile
+    # against the *child* or we would archive live work as an unrelated PR
+    # and accidentally re-run tickets/implementation on resume.
+    child = state.get("issue", issue["number"])
+    if child != issue["number"]:
+        if (not isinstance(child, int) or "tickets" not in state.get("completed", [])
+                or pr is not None):
+            raise RuntimeError("Split child checkpoint conflicts with selected parent PR")
+        child_branch = f"agent/orchestrate/issue-{child}"
+        if state.get("branch") not in (None, child_branch):
+            raise RuntimeError("Split child checkpoint branch mismatch; preserve state for review")
+        return state
     expected = pr["headRefName"] if pr else f"agent/orchestrate/issue-{issue['number']}"
     if not state.get("branch") or state["branch"] == expected:
         return state
