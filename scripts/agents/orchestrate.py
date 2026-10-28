@@ -559,7 +559,8 @@ def run(args: argparse.Namespace) -> int:
     state["worktree"] = str(worktree)
     save_state(state_path, state)
 
-    def enforce_test_artifacts(result: dict, checked_head: str) -> None:
+    def enforce_test_artifacts(result: dict, checked_head: str,
+                               execution_root: Path) -> None:
         if result["result"] != "PASS":
             return
         for run in result["executions"]:
@@ -569,26 +570,35 @@ def run(args: argparse.Namespace) -> int:
             if relative.is_absolute() or ".." in relative.parts or not relative.parts:
                 raise RuntimeError("Unsafe test evidence path")
             artifact = (worktree / relative).resolve()
-            if not artifact.is_relative_to(worktree.resolve()) or not artifact.is_file():
-                raise RuntimeError("Missing current test execution artifact")
+            if (not artifact.is_relative_to(execution_root.resolve()) or
+                not artifact.is_file()):
+                raise RuntimeError("Missing fresh current-attempt test execution artifact")
             if not artifact.stat().st_size:
                 raise RuntimeError("Empty current test execution artifact")
 
     def validated_tests(findings: list[str] | None = None) -> dict:
         current_head = git(worktree, "rev-parse", "HEAD")
 
-        def invoke_checked(phase: str, schema: dict, findings: list[str] | None = None):
+        def invoke_checked(phase: str, schema: dict, findings: list[str] | None = None,
+                           execution_root: Path | None = None):
             # A model can time out, exhaust its quota, exit nonzero, or emit
             # invalid structured JSON before returning a typed result.
             # Preserve that failure as a recoverable checkpoint, not a free
             # retry or a source-code bug. The log is the authority for cause.
             try:
-                result = codex_run(phase, prompt(phase, issue, pr, evidence, findings),
-                                   worktree, evidence, schema=schema)
+                instructions = prompt(phase, issue, pr, evidence, findings)
+                if phase == "tests":
+                    instructions += (
+                        f"\nVALIDATION_EVIDENCE_DIR={execution_root}\n"
+                        "Write new command stdout/stderr logs in this exact empty directory. "
+                        "executions[].artifact must be a worktree-relative path inside "
+                        "that directory, never an older report."
+                    )
+                result = codex_run(phase, instructions, worktree, evidence, schema=schema)
                 action = (preflight_decision(result) if phase == "preflight"
                           else validation_decision(result))
                 if phase == "tests":
-                    enforce_test_artifacts(result, current_head)
+                    enforce_test_artifacts(result, current_head, execution_root)
                 return result, action
             except (RuntimeError, OSError, ValueError, TypeError, KeyError) as exc:
                 blocked_checkpoint(state, head=current_head, phase=phase,
@@ -616,7 +626,13 @@ def run(args: argparse.Namespace) -> int:
             raise RuntimeError("VALIDATION_BLOCKED: required capabilities unavailable inside "
                                "Codex sandbox. Inspect preflight-final.json and state.json; "
                                "external host access does not authorize sandbox bypass.")
-        result, action = invoke_checked("tests", TESTS_SCHEMA, findings)
+        # A new directory per test phase prevents reuse of a historical log as
+        # proof of the current run even when its claimed HEAD is altered.
+        proof_parent = worktree / "target" / "model-orchestration" / f"issue-{issue['number']}"
+        proof_parent.mkdir(parents=True, exist_ok=True)
+        proof_root = Path(tempfile.mkdtemp(prefix="tests-", dir=proof_parent))
+        result, action = invoke_checked("tests", TESTS_SCHEMA, findings,
+                                        execution_root=proof_root)
         # Test evidence belongs to the exact source tree it exercised. A child
         # may have made tracked edits even while reporting PASS; never commit
         # such edits and label the resulting new SHA as already tested.
