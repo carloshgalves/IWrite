@@ -125,6 +125,75 @@ class RoutingTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Sensitive"):
                     mod.safe_changes(root)
 
+    def test_all_codex_output_schemas_are_strictly_accepted(self):
+        # A missing required property caused HTTP 400 AFTER 71 frontend and
+        # 123 backend tests had run in #304. Catch schema drift at startup.
+        for schema in (
+            mod.TICKET_SCHEMA, mod.TESTS_SCHEMA,
+            mod.PREFLIGHT_SCHEMA, mod.REVIEW_SCHEMA,
+        ):
+            with self.subTest(schema=schema["properties"].keys()):
+                mod.assert_codex_schema_compatible(schema)
+        self.assertIn("blockers", mod.TESTS_SCHEMA["required"])
+
+    def test_schema_validation_rejects_unrequired_nested_properties(self):
+        faulty = {
+            "type": "object", "additionalProperties": False,
+            "required": ["result"],
+            "properties": {
+                "result": {"type": "string"},
+                "executions": {"type": "array", "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["command"],
+                    "properties": {
+                        "command": {"type": "string"},
+                        "exit_code": {"type": "integer"},
+                    },
+                }},
+            },
+        }
+        with self.assertRaisesRegex(ValueError, "required must list every property"):
+            mod.assert_codex_schema_compatible(faulty)
+        faulty["required"].append("executions")
+        with self.assertRaisesRegex(ValueError, "executions"):
+            mod.assert_codex_schema_compatible(faulty)
+
+    def test_split_child_checkpoint_survives_parent_resume(self):
+        import json
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            state_path = root / "state.json"
+            state = {
+                "parent": 111, "issue": 304,
+                "completed": ["tickets", "implement"],
+                "branch": "agent/orchestrate/issue-304",
+                "worktree": "/tmp/worktrees/issue-304",
+                "blocked_validation": {
+                    "head": "7b1d162", "phase": "tests",
+                    "status": "BLOCKED_EXECUTION", "evidence": ["invalid schema"],
+                },
+            }
+            state_path.write_text(json.dumps(state))
+            returned = mod.reconcile_pr_checkpoint(
+                state, issue(111, "status:ready"), None, root, state_path)
+            self.assertEqual(returned, state)
+            self.assertEqual(returned["completed"], ["tickets", "implement"])
+            self.assertEqual(returned["branch"], "agent/orchestrate/issue-304")
+            self.assertFalse((root / "state-unrelated-pr.json").exists())
+            self.assertEqual(json.loads(state_path.read_text()), state)
+
+    def test_split_child_mismatch_blocks_without_archiving(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = {
+                "parent": 111, "issue": 304, "completed": ["tickets", "implement"],
+                "branch": "agent/orchestrate/issue-300",
+            }
+            with self.assertRaisesRegex(RuntimeError, "Split child checkpoint branch mismatch"):
+                mod.reconcile_pr_checkpoint(state, issue(111), None,
+                                            root, root / "state.json")
+            self.assertFalse((root / "state-unrelated-pr.json").exists())
+
     def test_tests_must_report_real_evidence(self):
         self.assertEqual(mod.TESTS_SCHEMA["properties"]["result"]["enum"],
                          ["PASS", "FAIL", "NOT_RUN", "BLOCKED_ENVIRONMENT", "BLOCKED_QUOTA"])
