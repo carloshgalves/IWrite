@@ -1,5 +1,5 @@
 /* Only these public shell assets are cached. Authenticated responses never enter CacheStorage. */
-const CACHE = "iwrite-offline-shell-v7";
+const CACHE = "iwrite-offline-shell-v8";
 const SHELL = ["/offline/index.html", "/offline/reader.js", "/offline/vault.js", "/offline/style.css", "/offline/manifest.webmanifest", "/offline/icon-192.png", "/offline/icon-512.png"];
 // This is continuity evidence within one live worker, never a persisted/trusted offline clock.
 // A stopped/replaced worker has no anchors. Owner reads can still use the original

@@ -158,6 +158,21 @@ function record() {
   const value = JSON.parse(raw);
   return value.scope === ownerScope() && value.epoch === (localStorage.getItem(EPOCH) ?? "") ? value : null;
 }
+async function invalidateOfflineSnapshot(value) {
+  let cleanup;
+  const invalidate = () => {
+    const stored = record();
+    // Expiry belongs to the observed snapshot and invalidation epoch. Publish fences
+    // only after comparing both under the same mutex as authorized replacements.
+    if (stored?.id === value.id && stored.epoch === value.epoch) cleanup = invalidateOfflineWorkingSet();
+  };
+  try {
+    if (navigator.locks) await navigator.locks.request("iwrite-offline-commit", invalidate);
+    else invalidate();
+  } catch { /* The caller already denies this reading; no unlocked invalidation fallback. */ }
+  // Cleanup also takes the mutex; await it only after releasing this turn.
+  await cleanup;
+}
 export async function openOfflineScene(password) {
   try {
     // A denial queued behind an in-flight commit must take effect before a new unlock.
@@ -181,12 +196,7 @@ export async function openOfflineScene(password) {
       // Suspension changes the display fence, not this snapshot's authorization.
       // Compare snapshot/invalidation identity under the commit mutex so observed
       // expiry survives suspension without revoking a newer authorized replacement.
-      let cleanup;
-      const invalidate = () => { if (record()?.id === value.id) cleanup = invalidateOfflineWorkingSet(); };
-      if (navigator.locks) await navigator.locks.request("iwrite-offline-commit", invalidate);
-      else invalidate();
-      // Cleanup also takes the mutex; await it only after releasing this turn.
-      await cleanup;
+      await invalidateOfflineSnapshot(value);
       return unavailable("expired");
     }
     const reading = { ...payload, id: value.id, epoch: stamp, lastWall: value.clock.wall,
@@ -212,18 +222,18 @@ export function checkOfflineReading(reading, checkpoint = true) {
     if (!value || value.id !== reading.id || value.scope !== reading.scene.scope ||
       !Number.isFinite(value.clock.wall) || !Number.isFinite(value.clock.elapsed) || value.clock.elapsed < 0 ||
       now < Math.max(value.clock.wall, reading.lastWall, reading.startedAt)) {
-      if (value?.id === reading.id) invalidateOfflineWorkingSet();
+      if (value?.id === reading.id) void invalidateOfflineSnapshot(value);
       return false;
     }
     const deltaMono = Math.max(0, mono - reading.lastMono);
     const documentDelta = anchor ? mono - anchor.mono : 0;
     if (now - reading.lastWall + 2000 < deltaMono ||
       (anchor && (documentDelta < 0 || now < anchor.wall || now - anchor.wall + 2000 < documentDelta))) {
-      invalidateOfflineWorkingSet(); return false;
+      void invalidateOfflineSnapshot(value); return false;
     }
     const elapsed = Math.max(value.clock.elapsed, reading.elapsed + deltaMono,
       anchor ? anchor.elapsed + documentDelta : 0, now - reading.startedAt);
-    if (now >= reading.deadline || elapsed >= reading.deadline - reading.startedAt) { invalidateOfflineWorkingSet(); return false; }
+    if (now >= reading.deadline || elapsed >= reading.deadline - reading.startedAt) { void invalidateOfflineSnapshot(value); return false; }
     value.clock = { wall: now, elapsed };
     // Checkpoints never rewrite ciphertext: another tab may have prepared a newer scene meanwhile.
     if (checkpoint) {

@@ -104,6 +104,67 @@ test("a frozen wall clock cannot outlive the monotonic 72-hour budget", async ()
   vi.spyOn(performance, "now").mockReturnValue(hours72);
   expect(checkOfflineReading(reading)).toBe(false);
 });
+
+test.each([
+  ["expiry", "committed", false], ["wall rollback", "committed", false], ["monotonic rollback", "committed", false],
+  ["expiry", "committed", true], ["expiry", "queued", false], ["expiry", "queued", true],
+  ["expiry", "none", false], ["wall rollback", "none", false], ["monotonic rollback", "none", false],
+] as const)("stale reader %s preserves replacement=%s across identity change=%s", async (reason, replacement, switchIdentity) => {
+  const runtime = offlineRuntime();
+  await prepare();
+  const barrier: { pause?: () => Promise<void> } = {};
+  const time = { wall: start, mono: 0 };
+  // Schedule a process pause after the real record() read. Only the test document's
+  // synchronous check becomes awaitable; storage, crypto, decisions and mutex stay real.
+  const source = readFileSync("public/offline/vault.js", "utf8").replaceAll("export ", "")
+    .replace("function checkOfflineReading(", "async function checkOfflineReading(")
+    .replace("return checkOfflineReading(reading) ?", "return await checkOfflineReading(reading) ?")
+    .replace("const value = record(), now = Date.now(), mono = performance.now();", "$& await pause();");
+  const a = runInNewContext(`${source}\n({ openOfflineScene, checkOfflineReading })`, {
+    window: new EventTarget(), Event, localStorage, crypto, navigator, TextEncoder, TextDecoder,
+    performance: { now: () => time.mono }, Date: { now: () => time.wall, parse: Date.parse },
+    btoa, atob, Uint8Array, MessageChannel, setTimeout, clearTimeout, pause: () => barrier.pause?.(),
+  }) as { openOfflineScene: typeof openOfflineScene; checkOfflineReading: (reading: Awaited<ReturnType<typeof openOfflineScene>>) => Promise<boolean> };
+  const reading = await a.openOfflineScene(password);
+  expect(reading.scene).toEqual(scene);
+  if (reason === "expiry") { time.wall += hours72; time.mono = hours72; }
+  if (reason === "wall rollback") time.wall--;
+  if (reason === "monotonic rollback") time.mono = hours72;
+  let reached!: () => void, resume!: () => void;
+  const paused = new Promise<void>(resolve => { reached = resolve; });
+  const resumed = new Promise<void>(resolve => { resume = resolve; });
+  barrier.pause = () => { reached(); return resumed; };
+  const checking = a.checkOfflineReading(reading);
+  await paused;
+  const newer = { ...scene, scope: switchIdentity ? "identity-workspace-b" : scene.scope,
+    sceneId: "scene-b", contentText: "SYNTHETIC AUTHORIZED SCENE B", contentRevision: 3 };
+  let ciphertext: string | null = null;
+  try {
+    if (replacement !== "none") {
+      adoptOfflineScope(newer.scope);
+      if (replacement === "queued") {
+        const held = await runtime.hold(), before = runtime.queued;
+        const preparing = saveOfflineScene(newer, beginOfflineValidation(newer.scope), password);
+        try {
+          await vi.waitFor(() => expect(runtime.queued).toBeGreaterThan(before));
+          resume();
+          expect(await checking).toBe(false);
+        } finally { held.release(); await held.pending; }
+        expect(await preparing).toBe(true);
+      } else expect(await saveOfflineScene(newer, beginOfflineValidation(newer.scope), password)).toBe(true);
+      ciphertext = localStorage.getItem("iwrite.offline.v2");
+      expect(ciphertext).not.toContain(newer.contentText);
+      expect(ciphertext).not.toContain(password);
+    }
+  } finally { resume(); }
+  expect(await checking).toBe(false); // Expired/rolled-back A is always denied.
+  const expected = replacement === "none" ? null : newer;
+  expect((await openOfflineScene(password)).scene).toEqual(expected);
+  if (expected) expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+  time.wall = start; time.mono = 0;
+  expect((await vaultDocument().openOfflineScene(password)).scene).toEqual(expected);
+});
+
 test("rolling the clock back after observed expiry never reopens the snapshot", async () => {
   await prepare();
   vi.spyOn(Date, "now").mockReturnValue(start + hours72);

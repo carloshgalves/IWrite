@@ -85,7 +85,9 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
           // A rejected old write has no successful projection to purge. Resetting the new
           // session's active queries here would strand its UI after the stale 401 was ignored.
           if (!error && client && isStaleMutation(client, mutation)) {
-            purgeAuthenticatedCaches(client);
+            // Remove the old mutation's projections without revoking a snapshot that
+            // the current identity may already have authorized since reconciliation.
+            purgeAuthenticatedCaches(client, true);
           }
         },
       }),

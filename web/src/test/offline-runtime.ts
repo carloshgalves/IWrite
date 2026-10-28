@@ -69,9 +69,10 @@ export function offlineRuntime() {
     },
     get queued() { return queued; },
     hold: async () => {
-      let release!: () => void;
-      const pending = locks.request("iwrite-offline-commit", () => new Promise<void>(resolve => { release = resolve; }));
-      await Promise.resolve();
+      let release!: () => void, acquired!: () => void;
+      const reached = new Promise<void>(resolve => { acquired = resolve; });
+      const pending = locks.request("iwrite-offline-commit", () => new Promise<void>(resolve => { release = resolve; acquired(); }));
+      await reached;
       return { release, pending };
     },
   };
