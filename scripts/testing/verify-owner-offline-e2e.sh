@@ -193,7 +193,7 @@ echo "[e2e] Running real offline reload, decryption, expiry 72h and cache isolat
     ./node_modules/.bin/playwright test e2e/offline-consultation.e2e.ts \
       --project=chromium --workers=1 --reporter=line \
       --output="$log_dir/playwright-artifacts"
-) >"$log_dir/playwright.log" 2>&1 || {
+) 2>&1 | tee "$log_dir/playwright.log" || {
   echo "[e2e] FAILED/NOT_RUN; inspect $log_dir/playwright.log" >&2
   exit 1
 }
