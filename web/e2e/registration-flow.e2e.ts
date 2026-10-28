@@ -30,11 +30,16 @@ test("registers, restores the session on reload, and only the new account's own 
   await page.getByLabel("Código do convite (se recebido)").fill(invitationToken);
   await page.getByLabel("Senha", { exact: true }).fill(password);
   await page.getByLabel("Confirme a senha").fill(password);
+  const registered = page.waitForResponse(response => response.url().endsWith("/api/auth/register"));
   await page.getByRole("button", { name: "Criar conta" }).click();
+  const { draftScope } = await (await registered).json();
+  expect(draftScope).toMatch(/^[a-f0-9]{64}$/);
 
   await expect(page).toHaveURL(/\/library/);
   // The freshly created workspace starts with nothing in it.
   await expect(page.getByText("Sua biblioteca ainda está vazia")).toBeVisible();
+
+  expect((await (await page.request.get("/api/auth/me")).json()).draftScope).toBe(draftScope);
   // Never a demo user's book, even transiently, right after the swap into the new session.
   await expect(page.getByText("A Cidade de Vidro")).not.toBeVisible();
   await expect(page.getByText("O Jardim Submerso")).not.toBeVisible();
@@ -48,8 +53,41 @@ test("registers, restores the session on reload, and only the new account's own 
   const bookCard = page.getByRole("article").filter({ hasText: bookTitle });
   await expect(bookCard).toBeVisible();
 
+  // The admission response must establish the same recovery namespace as login and /me.
+  // Exercise real drafts under this newly admitted identity, not only the seeded demo users.
+  await bookCard.getByRole("link", { name: "Abrir workspace" }).click();
+  await page.getByPlaceholder(/Nova se/).fill("Synthetic admitted section");
+  await page.keyboard.press("Enter");
+  await page.getByPlaceholder(/Novo cap/).fill("Synthetic admitted chapter");
+  await page.keyboard.press("Enter");
+  await page.getByPlaceholder("Nova cena").fill("Synthetic admitted scene");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button").filter({ hasText: "Synthetic admitted scene" }).click();
+  const editor = page.getByTestId("scene-content-editor");
+  await expect(editor).toBeVisible();
+  // The editor updates before Next finishes committing the selected scene to the URL.
+  // Reload must return to that scene, rather than the workspace without a selection.
+  await expect(page).toHaveURL(/[?&]sceneId=[^&]+/);
+  const sceneUrl = page.url();
+  page.on("dialog", dialog => void dialog.accept());
+  await page.context().setOffline(true);
+  await editor.fill("Synthetic draft from an admitted account");
+  await expect(page.getByText(/Há texto apenas neste dispositivo/)).toBeVisible();
+  await page.reload({ waitUntil: "domcontentloaded" }).catch(() => undefined);
+  await page.context().setOffline(false);
+  await page.goto(sceneUrl);
+  await page.getByRole("button", { name: "Recuperar rascunho" }).click();
+  await expect(editor).toContainText("Synthetic draft from an admitted account");
+  await page.getByRole("button", { name: "Salvar conteúdo", exact: true }).click();
+  await expect(page.getByRole("status", { name: "Estado do salvamento" })).toHaveText("Salvo");
+
+  await page.route("**/api/scenes/*/content", route => route.abort("failed"));
+  await editor.fill("Synthetic pending text removed by logout");
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("iwrite.draft.v1:")).length)).toBeGreaterThan(0);
+
   await page.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/login/);
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("iwrite.draft.v1:")))).toEqual([]);
 
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Senha").fill(password);
@@ -60,6 +98,10 @@ test("registers, restores the session on reload, and only the new account's own 
   // Only this account's own book, still never a demo user's.
   await expect(page.getByText("A Cidade de Vidro")).not.toBeVisible();
   await expect(page.getByText("O Jardim Submerso")).not.toBeVisible();
+  expect((await (await page.request.get("/api/auth/me")).json()).draftScope).toBe(draftScope);
+  await page.goto(sceneUrl);
+  await expect(editor).toContainText("Synthetic draft from an admitted account");
+  await expect(page.getByRole("button", { name: "Recuperar rascunho" })).toBeHidden();
 });
 
 test("denies an uninvited author in the browser and via direct API without creating a session", async ({ page }) => {

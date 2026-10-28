@@ -11,7 +11,7 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: [["html", { open: "never" }], ["list"]],
   use: {
-    baseURL: "http://localhost:3001",
+    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3001",
     screenshot: "only-on-failure",
     trace: "on-first-retry",
     video: "retain-on-failure",
@@ -20,8 +20,13 @@ export default defineConfig({
     // Everything is behind a session now, so logging in is a dependency of every spec.
     { name: "setup", testMatch: /auth\.setup\.ts/ },
     {
-      name: "chromium",
-      use: { ...devices["Desktop Chrome"], storageState: STORAGE_STATE },
+      name: process.env.E2E_BROWSER_CHANNEL ?? (process.env.E2E_BROWSER_EXECUTABLE ? "edge" : "chromium"),
+      use: {
+        ...devices["Desktop Chrome"],
+        channel: process.env.E2E_BROWSER_CHANNEL,
+        launchOptions: process.env.E2E_BROWSER_EXECUTABLE ? { executablePath: process.env.E2E_BROWSER_EXECUTABLE } : undefined,
+        storageState: STORAGE_STATE,
+      },
       dependencies: ["setup"],
     },
   ],

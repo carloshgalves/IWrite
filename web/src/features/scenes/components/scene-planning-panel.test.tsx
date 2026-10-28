@@ -175,6 +175,7 @@ function checkboxForText(text: string) {
     .getAllByText(text)
     .map((element) => element.closest("label"))
     .find((element): element is HTMLLabelElement => Boolean(element?.querySelector("input[type='checkbox']")));
-  expect(label).not.toBeNull();
+  expect(label).toBeDefined();
+  if (!label) throw new Error(`Missing checkbox label: ${text}`);
   return within(label).getByRole("checkbox");
 }

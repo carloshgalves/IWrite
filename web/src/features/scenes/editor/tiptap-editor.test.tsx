@@ -145,7 +145,7 @@ describe("TiptapEditor toolbar", () => {
 
 function renderEditor(props?: Partial<React.ComponentProps<typeof TiptapEditor>>) {
   renderWithClient(
-    <TiptapEditor contentKey="scene-1" initialContentText="Texto" onChange={vi.fn()} {...props} />
+    <TiptapEditor initialContentText="Texto" onChange={vi.fn()} {...props} />
   );
 }
 

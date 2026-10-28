@@ -1,11 +1,12 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { SessionBar } from "@/features/auth/components/session-bar";
 import { BACKEND_UNAVAILABLE_MESSAGE } from "@/features/auth/components/login-form";
+import { adoptDraftScope } from "@/features/scenes/drafts/draft-store";
 import { useSession } from "@/features/auth/session";
 import { useSessionReconciliation } from "@/features/auth/session-sync";
 
@@ -23,13 +24,22 @@ const PUBLIC_AUTH_ROUTES = [LOGIN_ROUTE, REGISTER_ROUTE];
  */
 export function SessionGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const { replace } = useRouter();
   const { data: session, isPending, isError, isFetching, errorUpdateCount, refetch } = useSession();
   // Mounted unconditionally (not just on protected routes) so a login in another tab is still
   // picked up while this tab happens to be sitting on /login.
   const isReconciling = useSessionReconciliation();
   const isPublicAuthRoute = PUBLIC_AUTH_ROUTES.includes(pathname);
   const hadSession = useRef(false);
+  const [adoptedDraftScope, setAdoptedDraftScope] = useState<string | null | undefined>(null);
+
+  useEffect(() => {
+    if (isPending || isError || isReconciling) return;
+    // Only an accepted query result may affect local drafts. Putting this in fetchSession would
+    // let a cancelled, late /me response clear another account's drafts as a side effect.
+    adoptDraftScope(session?.draftScope ?? null);
+    setAdoptedDraftScope(session?.draftScope);
+  }, [isPending, isError, isReconciling, session]);
 
   useEffect(() => {
     if (isPending || isError) {
@@ -39,7 +49,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
     if (session) {
       hadSession.current = true;
       if (isPublicAuthRoute) {
-        router.replace(LIBRARY_ROUTE);
+        replace(LIBRARY_ROUTE);
       }
       return;
     }
@@ -47,9 +57,9 @@ export function SessionGuard({ children }: { children: ReactNode }) {
     if (!isPublicAuthRoute) {
       // Having held a session in this session of the app means it ended rather than never existed,
       // which is the difference between "your session expired" and a plain login screen.
-      router.replace(hadSession.current ? `${LOGIN_ROUTE}?reason=expired` : LOGIN_ROUTE);
+      replace(hadSession.current ? `${LOGIN_ROUTE}?reason=expired` : LOGIN_ROUTE);
     }
-  }, [isPending, isError, session, isPublicAuthRoute, router]);
+  }, [isPending, isError, session, isPublicAuthRoute, replace]);
 
   // Login and register render whatever the session says: they are the destination of every
   // redirect, and gating them on a resolved session would leave a logged-out reader looking at a
@@ -89,7 +99,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isPending || !session) {
+  if (isPending || !session || adoptedDraftScope !== session.draftScope) {
     return <GuardStatus variant="info">Carregando…</GuardStatus>;
   }
 

@@ -6,6 +6,7 @@ import { isStaleMutation, purgeAuthenticatedCaches, stampMutationGeneration } fr
 import { announceSessionChanged } from "@/features/auth/session-sync";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import { ApiError } from "@/lib/api/client";
+import { clearDrafts } from "@/features/scenes/drafts/draft-store";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
@@ -28,6 +29,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
       const client = created.client;
       if (!client) return;
       if (client.getQueryData(SESSION_QUERY_KEY) === null) return;
+      clearDrafts();
       purgeAuthenticatedCaches(client);
       clearSceneScrollPositions();
       client.setQueryData(SESSION_QUERY_KEY, null);
@@ -49,6 +51,10 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
           // never ends (or announces the end of) a still-valid session — a mistyped-password attempt
           // to switch accounts in one tab must not log out an already-authenticated tab.
           if (mutation.meta?.ignoreGlobalSessionExpiry) return;
+          // An outgoing session's delayed rejection cannot revoke the session adopted since then
+          // or erase its device drafts. The current session still handles its own 401 normally.
+          const client = created.client;
+          if (client && isStaleMutation(client, mutation)) return;
           if (error instanceof ApiError && error.status === 401) {
             endSessionOnUnauthorized();
           }
@@ -65,9 +71,15 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
         // onSuccess already ran and may have written stale data by the time this fires — this purges
         // it right back out. Ordinary mutations are never affected: isStaleMutation is false unless a
         // reconciliation actually happened after this mutation started.
-        onSettled: (_data, _error, _variables, _context, mutation) => {
+        onSettled: (_data, error, _variables, _context, mutation) => {
+          // Login/register deliberately advance the generation and already purge the outgoing
+          // identity. Their response is session data, not an old domain projection; purging again
+          // here can reset a fast library query that has already loaded for the new session.
+          if (mutation.meta?.establishesSession) return;
           const client = created.client;
-          if (client && isStaleMutation(client, mutation)) {
+          // A rejected old write has no successful projection to purge. Resetting the new
+          // session's active queries here would strand its UI after the stale 401 was ignored.
+          if (!error && client && isStaleMutation(client, mutation)) {
             purgeAuthenticatedCaches(client);
           }
         },

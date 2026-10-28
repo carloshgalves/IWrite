@@ -129,6 +129,8 @@ Aceite transacional e UX ponta a ponta permanecem na #147.
 
 A cena possui conteúdo estruturado TipTap e texto normalizado para contagem de palavras.
 
+A recuperação mínima de rascunhos (#278) conserva texto pendente no dispositivo por conta/workspace e cena, usa `draftScope` opaco fornecido pelo backend e revalida sessão/acesso antes de oferecer recuperação. Repetições preservam a requisição idempotente; conflitos exigem comparação e escolha explícita. Limites, limpeza e alternativa de exportação estão em [Recuperação local](../draft-recovery.md).
+
 Mecanismos principais:
 
 - `contentRevision` para optimistic concurrency;
@@ -217,7 +219,7 @@ O workspace atual possui modos de visão separados para overview, storyboard, ka
 
 ## Banco e migrations
 
-Flyway é a única forma aceita para evolução do schema. O head atual é **V39**.
+Flyway é a única forma aceita para evolução do schema. O head atual é **V39** (admissão do beta privado).
 
 Migrations críticas são verificadas em PostgreSQL real, inclusive cenários de backfill, constraints, concorrência e migração a partir de versão anterior relevante.
 

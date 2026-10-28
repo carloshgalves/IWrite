@@ -53,7 +53,8 @@ describe("downloadFile", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/export", { credentials: "same-origin" });
     expect(window.URL.createObjectURL).toHaveBeenCalledTimes(1);
     const [blob] = vi.mocked(window.URL.createObjectURL).mock.calls[0];
-    expect(blob).toBeDefined();
+    expect(blob).toBeInstanceOf(NodeBlob);
+    if (!(blob instanceof NodeBlob)) throw new Error("Expected a downloaded Blob");
     expect(blob.size).toBe(8);
     expect(blob.type).toBe("text/plain;charset=utf-8");
     expect(typeof blob.arrayBuffer).toBe("function");

@@ -4,10 +4,12 @@ import { useEffect, type ReactElement } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { LoginForm } from "@/features/auth/components/login-form";
+import { RegisterForm } from "@/features/auth/components/register-form";
 import { SessionGuard } from "@/features/auth/components/session-guard";
 import { ApiError } from "@/lib/api/client";
+import { listDrafts, writeDraft } from "@/features/scenes/drafts/draft-store";
 
-const authApi = vi.hoisted(() => ({ login: vi.fn(), fetchSession: vi.fn(), logout: vi.fn() }));
+const authApi = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), fetchSession: vi.fn(), logout: vi.fn() }));
 const booksApi = vi.hoisted(() => ({ fetchBooks: vi.fn() }));
 const navigation = vi.hoisted(() => ({ replace: vi.fn(), pathname: "/library" }));
 const sessionSync = vi.hoisted(() => ({ announceSpy: vi.fn() }));
@@ -33,7 +35,7 @@ vi.mock("@/features/auth/session-sync", async (importOriginal) => {
 
 /** Stands in for the library screen: one query, keyed exactly like the real one, scoped server-side. */
 function Library() {
-  const { data } = useQuery({ queryKey: ["books"], queryFn: () => booksApi.fetchBooks() });
+  const { data } = useQuery<string[]>({ queryKey: ["books"], queryFn: () => booksApi.fetchBooks() });
   return <ul>{(data ?? []).map((title) => <li key={title}>{title}</li>)}</ul>;
 }
 
@@ -90,10 +92,10 @@ function ClientProbe({ onClient }: { onClient: (client: QueryClient) => void }) 
   return null;
 }
 
-/** The two routes SessionGuard protects. Tests flip `navigation.pathname` and re-render to simulate
+/** Auth routes and the protected library. Tests flip `navigation.pathname` and re-render to simulate
  *  the router.replace calls the app makes actually landing on the next screen. */
 function App() {
-  return <SessionGuard>{navigation.pathname === "/login" ? <LoginForm expired /> : <Library />}</SessionGuard>;
+  return <SessionGuard>{navigation.pathname === "/login" ? <LoginForm expired /> : navigation.pathname === "/register" ? <RegisterForm /> : <Library />}</SessionGuard>;
 }
 
 function renderApp(extra: ReactElement | null, onClient: (client: QueryClient) => void) {
@@ -107,10 +109,12 @@ function renderApp(extra: ReactElement | null, onClient: (client: QueryClient) =
 }
 
 const sessionA = {
+  draftScope: "scope-a",
   user: { displayName: "Autor A", email: "autor-a@iwrite.local" },
   activeWorkspace: { name: "Espaço do Autor A", role: "OWNER" },
 };
 const sessionB = {
+  draftScope: "scope-b",
   user: { displayName: "Autor B", email: "autor-b@iwrite.local" },
   activeWorkspace: { name: "Espaço do Autor B", role: "OWNER" },
 };
@@ -131,6 +135,7 @@ describe("QueryProvider — limpeza de cache em 401 global", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     navigation.pathname = "/library";
     authApi.fetchSession.mockResolvedValue(sessionA);
     authApi.logout.mockResolvedValue(undefined);
@@ -366,5 +371,64 @@ describe("QueryProvider — limpeza de cache em 401 global", () => {
 
     expect(client.getQueryData(["books"])).not.toEqual(["Rascunho não salvo do Autor A"]);
     expect(screen.queryByText("Rascunho não salvo do Autor A")).not.toBeInTheDocument();
+  });
+
+  test("401 atrasado de A não encerra a sessão B nem apaga seu rascunho", async () => {
+    const { rerender } = renderApp(null, (c) => (client = c));
+    await screen.findByText("Livro do Autor A");
+    let rejectOldSave!: (error: Error) => void;
+    const oldSave = client.getMutationCache().build(client, {
+      mutationFn: () => new Promise<void>((_resolve, reject) => { rejectOldSave = reject; }),
+    });
+    const settled = oldSave.execute(undefined).catch(() => undefined);
+    await waitFor(() => expect(rejectOldSave).toBeDefined());
+
+    navigation.pathname = "/login";
+    rerender(<QueryProvider><ClientProbe onClient={c => (client = c)} /><App /></QueryProvider>);
+    await loginAsB();
+    navigation.pathname = "/library";
+    rerender(<QueryProvider><ClientProbe onClient={c => (client = c)} /><App /></QueryProvider>);
+    await screen.findByText("Livro do Autor B");
+    const draft = {
+      id: "draft-b", scope: sessionB.draftScope, bookId: "book-b", sceneId: "scene-b",
+      baseRevision: 0, contentJson: "{}", contentText: "Synthetic pending text of B",
+      updatedAt: Date.now(), pending: null,
+    };
+    expect(writeDraft(draft)).toBe(true);
+    const announcements = sessionSync.announceSpy.mock.calls.length;
+
+    await act(async () => { rejectOldSave(new ApiError("expired old session", 401)); await settled; });
+
+    expect(listDrafts(sessionB.draftScope, "book-b", "scene-b")).toEqual([draft]);
+    expect(client.getQueryData(["auth", "session"])).toEqual(sessionB);
+    expect(sessionSync.announceSpy).toHaveBeenCalledTimes(announcements);
+    expect(screen.getByText("Livro do Autor B")).toBeVisible();
+  });
+
+  test.each(["login", "register"])("%s não purga os livros da sessão que ele próprio acabou de estabelecer", async flow => {
+    navigation.pathname = `/${flow}`;
+    authApi.fetchSession.mockResolvedValue(null);
+    renderApp(null, c => (client = c));
+    await waitFor(() => expect(client.getQueryData(["auth", "session"])).toBeNull());
+    // A fast destination query may finish as navigation starts, before the authentication
+    // mutation reaches its global onSettled callback. It already belongs to the new identity.
+    navigation.replace.mockImplementationOnce(() => {
+      expect(client.getQueryData(["auth", "session"])).toEqual(sessionB);
+      client.setQueryData(["books"], ["Livro do Autor B"]);
+    });
+    if (flow === "login") {
+      await loginAsB();
+    } else {
+      authApi.register.mockResolvedValue(sessionB);
+      fireEvent.change(screen.getByLabelText("Nome de exibição"), { target: { value: "Autor B" } });
+      fireEvent.change(screen.getByLabelText("Email"), { target: { value: "autor-b@iwrite.local" } });
+      fireEvent.change(screen.getByLabelText("Senha", { exact: true }), { target: { value: "synthetic-password-1" } });
+      fireEvent.change(screen.getByLabelText("Confirme a senha"), { target: { value: "synthetic-password-1" } });
+      fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+      await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/library"));
+    }
+    await waitFor(() => expect(screen.getByRole("button", { name: flow === "login" ? "Entrar" : "Criar conta" })).not.toBeDisabled());
+
+    expect(client.getQueryData(["books"])).toEqual(["Livro do Autor B"]);
   });
 });

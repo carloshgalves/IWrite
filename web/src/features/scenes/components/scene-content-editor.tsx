@@ -57,7 +57,7 @@ export function SceneContentEditor({
             <p className="text-xs text-zinc-500">
               {readOnly
                 ? "Somente leitura: este livro não autoriza você a alterar o conteúdo desta cena."
-                : "Salvamento manual. O contador é atualizado com o retorno do backend."}
+                : "Salvamento automático e manual. O contador é atualizado com o retorno do backend."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

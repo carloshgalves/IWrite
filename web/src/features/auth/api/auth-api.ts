@@ -1,11 +1,13 @@
 import { ApiError, apiRequest } from "@/lib/api/client";
 
 /**
- * Exactly what the backend returns. No identifiers: the browser is never told a userId or a
+ * Exactly what the backend returns. No raw identity identifiers: the browser is never told a userId or a
  * tenantId, so it has none to send back as a claim of identity — the server resolves both from the
  * session.
  */
 export type AuthenticatedSession = {
+  /** Backend-derived namespace for device drafts; grants no authority. */
+  draftScope: string;
   user: { displayName: string; email: string };
   activeWorkspace: { name: string; role: string };
 };
