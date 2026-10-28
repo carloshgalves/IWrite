@@ -56,3 +56,38 @@ A database/Docker-backed verification is not complete until:
 4. no container or volume created by that verification remains.
 
 Use the Compose project, labels, or captured resource names/IDs to verify cleanup. Pre-existing developer resources must neither be used by the test nor touched by teardown.
+
+## Required teardown of all new test resources (2026-10-28)
+
+Every newly created test resource must be removed after the run, including
+failed tests and Ctrl+C: containers, anonymous/named volumes, networks, and
+images built/pulled specifically for that run. Register teardown BEFORE
+creating resources, record unique names/IDs/labels, and verify absence
+AFTER teardown. Never remove any resource that existed before the test.
+Never use `docker system prune`, broad volume/network/image pruning, or a
+developer database/container as an integration-test target.
+
+Prefer existing images with `--pull=never`, `docker run --rm` and tmpfs
+rather than persistent volumes. If a new image must be built or pulled,
+record its exact test-owned reference and delete it in teardown. If Docker
+becomes unavailable during cleanup, report cleanup FAILED/UNKNOWN, never PASS.
+SIGKILL, host power loss and daemon crashes cannot guarantee trap execution;
+recover leftovers by exact test-run labels, with manual inspection where
+ownership cannot be proved.
+
+The stock `docker-compose.yml` contains fixed container names, ports and a
+persistent volume; DO NOT use it for a disposable test run (a different
+Compose project name does not override fixed `container_name`).
+
+For the #304 Owner offline PostgreSQL HTTP test on the WSL host, use
+`bash scripts/testing/verify-owner-offline-db.sh <issue-304-worktree>`.
+The helper pins the reviewed HEAD, rejects dirty source, uses a cached
+`postgres:16` image without pulling, starts a uniquely labeled temporary
+container with a random localhost port and tmpfs, explicitly sets all
+`TEST_DB_*` variables, and verifies removal. The default
+`TestDatabaseInitializer` URL (`localhost:5435/iwrite_test`) must NEVER
+be used on a pre-existing PostgreSQL because the test drops that database.
+
+Only small ignored test logs remain in `target/host-validation` as evidence.
+Archive their summary in the PR and remove old logs by *exact path* if
+needed; do not wipe unrelated build caches, Docker resources or projects.
