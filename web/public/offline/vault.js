@@ -49,7 +49,7 @@ export function adoptOfflineScope(scope) {
 }
 export function beginOfflineValidation(scope) {
   try { return { scope: scope ?? ownerScope(), epoch: epoch(),
-    invalidation: localStorage.getItem(EPOCH), snapshotId: record()?.id ?? null,
+    invalidation: localStorage.getItem(EPOCH),
     startedAt: Date.now(), startedMono: performance.now() }; }
   catch { return { scope: scope ?? null, epoch: null, startedAt: Date.now(), startedMono: performance.now() }; }
 }
@@ -57,14 +57,16 @@ function current(token) {
   return token.epoch !== null && token.epoch === epoch() && ownerScope() === token.scope;
 }
 export function rejectOfflineValidation(token) {
-  // A transient suspension cannot discard an observed denial. A later accepted identity
-  // or successfully prepared snapshot can supersede it, even within the same namespace.
+  // A snapshot replacement says nothing about when the server checked authority.
+  // Conservatively revoke all preparations in this identity's invalidation epoch.
+  // Only a different identity/epoch can supersede the denial; reauthorization begun
+  // after it is applied receives the new epoch. Wall/server timestamps are not order proofs.
   try {
     const corresponds = () => token.epoch !== null && token.scope === ownerScope() &&
-      token.invalidation === localStorage.getItem(EPOCH) && token.snapshotId === (record()?.id ?? null);
+      token.invalidation === localStorage.getItem(EPOCH);
     if (!corresponds()) return;
     suspendOfflineWorkingSet();
-    // Serialize the final snapshot comparison with commits. Suspension has already fenced
+    // Serialize the final epoch comparison with commits. Suspension has already fenced
     // pending responses, but is intentionally absent from the denial's correspondence test.
     if (!navigator.locks) { void invalidateOfflineWorkingSet(); return; }
     void navigator.locks.request("iwrite-offline-commit", () => {

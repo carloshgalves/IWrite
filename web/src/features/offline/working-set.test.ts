@@ -69,6 +69,20 @@ test("a late response cannot undo observed revocation in the same scope", async 
   invalidateOfflineWorkingSet(); adoptOfflineScope(scene.scope);
   expect(await saveOfflineScene(scene, token, password)).toBe(false);
 });
+test("only reauthorization begun after the denial is applied survives an older denial", async () => {
+  await prepare();
+  const denied = beginOfflineValidation(scene.scope);
+  const pending = beginOfflineValidation(scene.scope);
+  rejectOfflineValidation(denied);
+  expect((await openOfflineScene(password)).scene).toBeNull();
+  adoptOfflineScope(scene.scope);
+  expect(await saveOfflineScene(scene, pending, password)).toBe(false);
+  // A fresh backend request begins after the observed denial's epoch was persisted.
+  const reauthorized = { ...scene, contentRevision: 3 };
+  expect(await saveOfflineScene(reauthorized, beginOfflineValidation(scene.scope), password)).toBe(true);
+  rejectOfflineValidation(denied);
+  expect((await openOfflineScene(password)).scene).toEqual(reauthorized);
+});
 test("storage quota failure keeps the last usable ciphertext", async () => {
   await prepare();
   const original = localStorage.getItem("iwrite.offline.v2");

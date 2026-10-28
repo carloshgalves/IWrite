@@ -111,19 +111,31 @@ test("an observed 401 after another context suspends still prevents offline reop
   expect(a.article.textContent).not.toContain(grant.contentText);
 });
 
-test.each([false, true])("a delayed 401 preserves a later authorized snapshot in the same scope; suspended=%s", async suspended => {
+test.each([401, 404].flatMap(status => [false, true].map(suspended => ({ status, suspended }))))(
+  "a $status authorized after B's replacement still revokes it; suspended=$suspended", async ({ status, suspended }) => {
   const a = reader();
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
-  let finish!: (response: { ok: boolean; status: number }) => void;
-  a.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let release!: () => void, serverAllows = true;
+  const beforeAuthorization = new Promise<void>(resolve => { release = resolve; });
+  // A is held before the server checks authority, rather than merely delaying an old denial.
+  a.fetch.mockImplementationOnce(async () => {
+    await beforeAuthorization;
+    return { ok: serverAllows, status: serverAllows ? 200 : status };
+  });
   a.unlock();
   await vi.waitFor(() => expect(a.fetch).toHaveBeenCalledTimes(1));
   if (suspended) vault.suspendOfflineWorkingSet();
-  const newer = { ...grant, contentText: "SYNTHETIC REAUTHORIZED COPY", contentRevision: 2 };
+  const newer = { ...grant, contentText: "SYNTHETIC COPY AUTHORIZED BEFORE REVOCATION", contentRevision: 2 };
   expect(await vault.saveOfflineScene(newer, vault.beginOfflineValidation(grant.scope), password)).toBe(true);
-  finish({ ok: false, status: 401 });
-  await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("Conexão restabelecida"));
   expect((await vault.openOfflineScene(password)).scene).toEqual(newer);
+  serverAllows = false; release();
+  await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("Conexão restabelecida"));
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  expect((await vault.openOfflineScene(password)).scene).toBeNull();
+  a.unlock();
+  await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("indisponível"));
+  expect(a.article.hidden).toBe(true);
+  expect(a.article.textContent).not.toContain(newer.contentText);
 });
 
 test("outbound reader telemetry contains no synthetic private values; a weakened reader is detected", async () => {

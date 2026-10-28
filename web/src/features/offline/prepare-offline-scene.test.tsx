@@ -41,18 +41,18 @@ test("a reachable revocation removes an earlier snapshot", async () => {
   expect((await openOfflineScene(password)).scene).toBeNull();
 });
 
-test.each([false, true])("a delayed preparation 404 survives suspension; later authorization=%s", async reauthorized => {
+test.each([false, true])("a delayed preparation 404 survives suspension and a pre-denial replacement=%s", async replaced => {
   expect(await saveOfflineScene(grant, beginOfflineValidation(grant.scope), password)).toBe(true);
   let reject!: (error: ApiError) => void;
   api.apiRequest.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
   prepare();
   await vi.waitFor(() => expect(api.apiRequest).toHaveBeenCalled());
   suspendOfflineWorkingSet();
-  const newer = { ...grant, contentText: "SYNTHETIC REAUTHORIZED COPY", contentRevision: 3 };
-  if (reauthorized) expect(await saveOfflineScene(newer, beginOfflineValidation(grant.scope), password)).toBe(true);
+  const newer = { ...grant, contentText: "SYNTHETIC COPY BEFORE OBSERVED DENIAL", contentRevision: 3 };
+  if (replaced) expect(await saveOfflineScene(newer, beginOfflineValidation(grant.scope), password)).toBe(true);
   reject(new ApiError("Scene not found", 404));
   await screen.findByRole("status");
-  expect((await openOfflineScene(password)).scene).toEqual(reauthorized ? newer : null);
+  expect((await openOfflineScene(password)).scene).toBeNull();
 });
 test("a failed network request never renews a previous lease", async () => {
   await saveOfflineScene(grant, beginOfflineValidation(grant.scope), password);

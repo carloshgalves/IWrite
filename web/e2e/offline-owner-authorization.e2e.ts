@@ -60,6 +60,42 @@ test("real session revocation followed by 401 cannot be lost to another tab's su
   });
 });
 
+for (const revocation of ["session", "scene"] as const) {
+  test(`a real ${revocation} denial checked after B's completed preparation prevents offline reopening`, async ({ page, context }) => {
+    await withOwnerScene(page, async scene => {
+      await prepareOwnerScene(page, scene);
+      const other = await context.newPage();
+      let arrived!: () => void, release!: () => void;
+      const received = new Promise<void>(resolve => { arrived = resolve; });
+      const held = new Promise<void>(resolve => { release = resolve; });
+      await page.route(`**/api/scenes/${scene.sceneId}/offline`, async route => {
+        // Hold A before the backend authorization check. B's response is therefore
+        // genuinely authorized before the revocation that A is about to observe.
+        arrived(); await held;
+        const response = await route.fetch();
+        expect(response.status()).toBe(revocation === "session" ? 401 : 404);
+        await route.fulfill({ response });
+      });
+      try {
+        await submitOwnerPreparation(page);
+        await received;
+        await prepareOwnerScene(other, scene);
+        expect((await ownerMutation(other, revocation === "session" ? "/api/auth/logout" : `/api/scenes/${scene.sceneId}`,
+          revocation === "session" ? "POST" : "DELETE")).status()).toBe(204);
+        release();
+        await expect(page.getByRole("status").filter({ hasText: "Não foi possível validar" })).toBeVisible();
+        await context.setOffline(true);
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await page.getByLabel("Senha local da consulta offline").fill(localPassword);
+        await page.getByRole("button", { name: "Desbloquear cena" }).click();
+        await expect(page.getByRole("status")).toContainText("indisponível");
+        await expect(page.locator("article#scene")).toBeHidden();
+        await expect(page.locator("article#scene")).not.toContainText(manuscriptCanary);
+      } finally { release(); await page.unrouteAll({ behavior: "wait" }); await other.close(); }
+    });
+  });
+}
+
 test("a real preparation 404 after resource removal survives a concurrent suspension", async ({ page, context }) => {
   await withOwnerScene(page, async scene => {
     await prepareOwnerScene(page, scene);

@@ -78,6 +78,13 @@ test("invalidation between A's generation check and storage write preserves B's 
   test.skip(browserName !== "chromium", "Deterministic interleaving requires the Chromium debugger.");
   await prepareSyntheticScene(page);
   const other = await context.newPage(); await other.goto("/offline/index.html");
+  // Read B before A holds the commit mutex. Unlocking while A is paused would wait
+  // for that same mutex and prevent this test from ever reaching Debugger.resume.
+  const replacement = await other.evaluate(async password => {
+    const path = "/offline/vault.js", vault = await import(path);
+    return (await vault.openOfflineScene(password)).scene;
+  }, localPassword);
+  expect(replacement).toBeTruthy();
   const cdp = await context.newCDPSession(page);
   await cdp.send("Debugger.enable");
   const lineNumber = readFileSync("public/offline/vault.js", "utf8").split("\n")
@@ -93,14 +100,13 @@ test("invalidation between A's generation check and storage write preserves B's 
   try {
     await paused;
     // B invalidates synchronously, then its ciphertext commit must wait for A's lock to release.
-    await other.evaluate(async password => {
+    await other.evaluate(async ({ scene, password }) => {
       const path = "/offline/vault.js", vault = await import(path);
-      const current = await vault.openOfflineScene(password);
-      vault.invalidateOfflineWorkingSet(); vault.adoptOfflineScope(current.scene.scope);
+      vault.invalidateOfflineWorkingSet(); vault.adoptOfflineScope(scene.scope);
       const state = globalThis as typeof globalThis & { commit?: Promise<boolean>; settled?: boolean };
-      state.commit = vault.saveOfflineScene({ ...current.scene, contentText: "SYNTHETIC_NEW_COPY_B" },
-        vault.beginOfflineValidation(current.scene.scope), password).finally(() => { state.settled = true; });
-    }, localPassword);
+      state.commit = vault.saveOfflineScene({ ...scene, contentText: "SYNTHETIC_NEW_COPY_B" },
+        vault.beginOfflineValidation(scene.scope), password).finally(() => { state.settled = true; });
+    }, { scene: replacement, password: localPassword });
     await other.waitForFunction(async () => {
       const state = globalThis as typeof globalThis & { settled?: boolean };
       return state.settled || (await navigator.locks.query()).pending?.some(lock => lock.name === "iwrite-offline-commit");
