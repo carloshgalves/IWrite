@@ -1,3 +1,4 @@
+import { offlineRuntime } from "@/test/offline-runtime";
 import { webcrypto } from "node:crypto";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflineScene,
@@ -14,6 +15,7 @@ beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   vi.spyOn(Date, "now").mockReturnValue(start);
   vi.spyOn(performance, "now").mockReturnValue(0);
+  offlineRuntime();
   localStorage.clear(); adoptOfflineScope(scene.scope);
 });
 async function prepare() {
@@ -111,4 +113,82 @@ test("invalidation between the final check and record construction cannot relabe
   });
   expect(await saveOfflineScene(scene, beginOfflineValidation(scene.scope), password)).toBe(false);
   expect((await openOfflineScene(password)).scene).toBeNull();
+});
+
+test("a stale commit queued across invalidation cannot destroy the newer preparation", async () => {
+  const runtime = offlineRuntime();
+  const held = await runtime.hold();
+  let settled = false;
+  const old = saveOfflineScene(scene, beginOfflineValidation(scene.scope), password).finally(() => { settled = true; });
+  // Old code ignores the mutex and settles; fixed code waits for its commit turn.
+  await vi.waitFor(() => expect(settled || runtime.queued > 1).toBe(true));
+  invalidateOfflineWorkingSet(); adoptOfflineScope(scene.scope);
+  const newer = { ...scene, contentText: "NEWER SYNTHETIC COPY", contentRevision: 3 };
+  const replacement = saveOfflineScene(newer, beginOfflineValidation(scene.scope), password);
+  held.release(); await held.pending;
+  expect(await old).toBe(false);
+  expect(await replacement).toBe(true);
+  expect((await openOfflineScene(password)).scene).toEqual(newer);
+});
+test("a fresh browser clock context cannot reopen a lease that expired while closed with wall time restored", async () => {
+  await prepare();
+  vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
+  vi.spyOn(performance, "now").mockReturnValue(3600000);
+  expect((await openOfflineScene(password)).scene).toEqual(scene);
+  const ciphertext = localStorage.getItem("iwrite.offline.v2");
+  // 73 real hours later the browser/worker starts fresh and its wall clock is restored to +2h.
+  // There is intentionally no synthetic trusted real-time input to the application.
+  offlineRuntime();
+  vi.resetModules();
+  const restarted = await import("../../../public/offline/vault.js");
+  vi.spyOn(Date, "now").mockReturnValue(start + 7200000);
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  expect((await restarted.openOfflineScene(password)).reason).toBe("revalidation-required");
+  expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+});
+
+test("a document reload can unlock only while the same volatile worker clock continues", async () => {
+  await prepare();
+  vi.spyOn(Date, "now").mockReturnValue(start + 3600000);
+  vi.spyOn(performance, "now").mockReturnValue(3600000);
+  vi.resetModules();
+  const reloaded = await import("../../../public/offline/vault.js");
+  const reading = await reloaded.openOfflineScene(password);
+  expect(reading.scene).toEqual(scene);
+  vi.spyOn(Date, "now").mockReturnValue(start + hours72);
+  expect(reloaded.checkOfflineReading(reading)).toBe(false);
+});
+
+test("an invalidation at A's storage write cannot overwrite B's already authorized replacement", async () => {
+  const runtime = offlineRuntime();
+  const newer = { ...scene, contentText: "NEWER COMMITTED COPY B", contentRevision: 3 };
+  // Precompute valid ciphertext/worker continuity for B. This test controls the commit seam;
+  // cryptography and the backend projection are unchanged by the interleaving.
+  expect(await saveOfflineScene(newer, beginOfflineValidation(scene.scope), password)).toBe(true);
+  const replacement = JSON.parse(localStorage.getItem("iwrite.offline.v2")!);
+  invalidateOfflineWorkingSet(); adoptOfflineScope(scene.scope);
+  const setItem = Storage.prototype.setItem;
+  let interleave = true, bCommit: Promise<unknown> | undefined;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function(this: Storage, key, value) {
+    if (key === "iwrite.offline.v2" && interleave) {
+      interleave = false;
+      invalidateOfflineWorkingSet(); adoptOfflineScope(scene.scope);
+      replacement.epoch = localStorage.getItem("iwrite.offline-epoch.v2");
+      // B can commit immediately if A omitted the mutex; otherwise B waits until A exits.
+      bCommit = runtime.locks.request("iwrite-offline-commit", () => setItem.call(this, key, JSON.stringify(replacement)));
+    }
+    setItem.call(this, key, value);
+  });
+  expect(await saveOfflineScene(scene, beginOfflineValidation(scene.scope), password)).toBe(false);
+  await bCommit;
+  expect((await openOfflineScene(password)).scene).toEqual(newer);
+});
+
+test("unsupported Web Locks cannot replace a protected working set through an unlocked fallback", async () => {
+  await prepare();
+  const ciphertext = localStorage.getItem("iwrite.offline.v2");
+  Object.defineProperty(navigator, "locks", { configurable: true, value: undefined });
+  expect(await saveOfflineScene({ ...scene, contentText: "replacement" }, beginOfflineValidation(scene.scope), password)).toBe(false);
+  expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+  expect((await openOfflineScene(password)).scene).toEqual(scene);
 });

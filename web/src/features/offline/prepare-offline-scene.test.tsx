@@ -1,3 +1,4 @@
+import { offlineRuntime } from "@/test/offline-runtime";
 import { webcrypto } from "node:crypto";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -13,6 +14,7 @@ const grant = { scope: "identity-workspace", sceneId: "scene", bookId: "book", t
   contentText: "PRIVATE MANUSCRIPT CANARY", contentRevision: 2, capabilities: ["READ_MANUSCRIPT"],
   validatedAt: new Date(start).toISOString(), expiresAt: new Date(start + 259200000).toISOString() };
 beforeEach(() => {
+  offlineRuntime();
   vi.stubGlobal("crypto", webcrypto); vi.clearAllMocks();
   vi.spyOn(Date, "now").mockReturnValue(start); vi.spyOn(performance, "now").mockReturnValue(0);
   localStorage.clear(); adoptOfflineScope(grant.scope); api.installOfflineShell.mockResolvedValue(undefined);

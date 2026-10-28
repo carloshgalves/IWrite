@@ -26,12 +26,12 @@ export function PrepareOfflineScene({ sceneId, bookId, scope }: { sceneId: strin
         : "Não foi possível armazenar a cena. A cópia anterior é preservada se ainda estiver autorizada. Revalide e tente novamente.");
     } catch (error) {
       if (error instanceof ApiError && [401, 403, 404].includes(error.status)) rejectOfflineValidation(validation);
-      setMessage("Não foi possível validar a cena ou instalar a consulta offline. É necessário HTTPS, armazenamento disponível e suporte a service worker.");
+      setMessage("Não foi possível validar a cena ou instalar a consulta offline. É necessário HTTPS, armazenamento disponível e suporte a service worker e Web Locks.");
     } finally { setPending(false); }
   }
   return <details className="border-b p-4">
     <summary>Preparar consulta offline desta cena</summary>
-    <p>Uma cena por vez, somente leitura, por até 72 horas. Substitui a preparação anterior. Não use em dispositivo compartilhado sem uma senha local exclusiva. A senha não é recuperável; se a esquecer, prepare novamente online.</p>
+    <p>Uma cena por vez, somente leitura, por até 72 horas enquanto o relógio da consulta continuar ativo. Encerrar o navegador ou o descarte do service worker exige preparar novamente online, inclusive no aplicativo instalado. Substitui a preparação anterior. Não use em dispositivo compartilhado sem uma senha local exclusiva. A senha não é recuperável; se a esquecer, prepare novamente online.</p>
     <form onSubmit={prepare} className="flex flex-wrap items-center gap-3 py-3">
       <label>Senha local (mínimo 16 caracteres)<input name="offlinePassword" type="password" autoComplete="new-password" minLength={16} required className="ml-2 rounded border p-2" /></label>
       <button type="submit" disabled={pending || !scope} className="rounded border p-2">{pending ? "Preparando…" : "Preparar cena para consulta offline"}</button>

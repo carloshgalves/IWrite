@@ -1,3 +1,4 @@
+import { offlineRuntime } from "@/test/offline-runtime";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
@@ -5,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { SessionGuard } from "@/features/auth/components/session-guard";
 import { adoptDraftScope, listDrafts, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
+import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflineScene } from "@/features/offline/working-set";
+import { webcrypto } from "node:crypto";
 import { announceSessionChanged } from "@/features/auth/session-sync";
 
 const SYNC_KEY = "iwrite-session-sync";
@@ -140,6 +143,56 @@ describe("sincronização de sessão entre abas", () => {
     if (originalBroadcastChannel) {
       vi.stubGlobal("BroadcastChannel", originalBroadcastChannel);
     }
+  });
+
+  test("backend unreachable on focus preserves ciphertext and deadline while blocking online UI and late preparation", async () => {
+    offlineRuntime();
+    vi.stubGlobal("crypto", webcrypto);
+    const { getClient } = renderTab();
+    await screen.findByText("Livro do Autor A");
+    adoptOfflineScope(sessionA.draftScope);
+    const now = Date.now();
+    const grant = { scope: sessionA.draftScope, bookId: "book", sceneId: "scene", title: "SYNTHETIC TITLE",
+      contentText: "SYNTHETIC OFFLINE CANARY", contentRevision: 1, capabilities: ["READ_MANUSCRIPT"],
+      validatedAt: new Date(now).toISOString(), expiresAt: new Date(now + 259200000).toISOString() };
+    expect(await saveOfflineScene(grant, beginOfflineValidation(grant.scope), "synthetic local password")).toBe(true);
+    const ciphertext = localStorage.getItem("iwrite.offline.v2");
+    const stale = beginOfflineValidation(grant.scope);
+    const booksCalls = booksApi.fetchBooks.mock.calls.length;
+    authApi.fetchSession.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    expect(navigator.onLine).toBe(true);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+    expect((await openOfflineScene("synthetic local password")).scene?.expiresAt).toBe(grant.expiresAt);
+    expect(await saveOfflineScene(grant, stale, "synthetic local password")).toBe(false);
+    expect(getClient().getQueryData(["books"])).toBeUndefined();
+    expect(booksApi.fetchBooks).toHaveBeenCalledTimes(booksCalls);
+    expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  test("a late reconciliation answer cannot erase the new identity working set", async () => {
+    offlineRuntime(); vi.stubGlobal("crypto", webcrypto);
+    renderTab(); await screen.findByText("Livro do Autor A");
+    let finish!: (session: typeof sessionB) => void;
+    authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    booksApi.fetchBooks.mockResolvedValue(["Livro do Autor B"]);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await screen.findByText("Verificando sessão…");
+    // Another tab has already accepted B and prepared its own current authorized projection.
+    adoptOfflineScope(sessionB.draftScope);
+    const now = Date.now();
+    const grant = { scope: sessionB.draftScope, bookId: "book-b", sceneId: "scene-b", title: "SYNTHETIC B TITLE",
+      contentText: "SYNTHETIC B CONTENT", contentRevision: 1, capabilities: ["READ_MANUSCRIPT"],
+      validatedAt: new Date(now).toISOString(), expiresAt: new Date(now + 259200000).toISOString() };
+    expect(await saveOfflineScene(grant, beginOfflineValidation(grant.scope), "synthetic local password")).toBe(true);
+    const ciphertext = localStorage.getItem("iwrite.offline.v2");
+    act(() => finish(sessionB));
+    await screen.findByText("Livro do Autor B");
+    expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+    expect((await openOfflineScene("synthetic local password")).scene).toEqual(grant);
+    vi.unstubAllGlobals();
   });
 
   test("1. outra aba faz logout: este tab recebe o evento, perde os dados de A e volta ao login", async () => {

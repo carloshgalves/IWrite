@@ -1,4 +1,4 @@
-import { openOfflineScene, checkOfflineReading, invalidateOfflineWorkingSet, OFFLINE_CHANGED } from "./vault.js";
+import { openOfflineScene, checkOfflineReading, invalidateOfflineWorkingSet, suspendOfflineWorkingSet, beginOfflineValidation, rejectOfflineValidation, OFFLINE_CHANGED } from "./vault.js";
 const status = document.querySelector("#status"), form = document.querySelector("#unlock");
 const password = document.querySelector("#password"), article = document.querySelector("#scene");
 let reading = null, timer, attempt = 0;
@@ -22,10 +22,11 @@ function display() {
 // A reachable server is always consulted before unlocking; network failure never extends a lease.
 async function onlineSessionExists() {
   if (!navigator.onLine) return false;
+  const validation = beginOfflineValidation();
   try {
     const response = await fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(5000) });
     if (response.ok || [401, 403, 404].includes(response.status)) {
-      invalidateOfflineWorkingSet();
+      rejectOfflineValidation(validation);
       lock("Conexão restabelecida. Abra a biblioteca para revalidar identidade e permissões.");
       return true;
     }
@@ -37,14 +38,19 @@ form.addEventListener("submit", async event => {
   if (await onlineSessionExists() || mine !== attempt) return;
   const result = await openOfflineScene(secret);
   if (mine !== attempt || document.visibilityState === "hidden") return;
-  if (!result.scene) { lock(result.reason === "expired" ? "Autorização offline expirada. Reconecte para revalidar." : "Cena indisponível ou senha incorreta. Revalide online se necessário."); return; }
+  if (!result.scene) {
+    lock(result.reason === "revalidation-required"
+      ? "Continuidade do relógio indisponível. Reconecte e prepare a cena novamente."
+      : result.reason === "expired" ? "Autorização offline expirada. Reconecte para revalidar." : "Cena indisponível ou senha incorreta. Revalide online se necessário.");
+    return;
+  }
   reading = result; display();
 });
 document.querySelector("#lock").addEventListener("click", () => lock());
 document.querySelector("#forget").addEventListener("click", () => { invalidateOfflineWorkingSet(); lock("Consulta removida deste dispositivo."); });
 window.addEventListener("online", () => {
   lock("Reconectando. Revalide o acesso na biblioteca.");
-  invalidateOfflineWorkingSet(); void onlineSessionExists();
+  suspendOfflineWorkingSet(); void onlineSessionExists();
 });
 window.addEventListener("pagehide", () => lock());
 window.addEventListener("pageshow", () => lock());

@@ -1,0 +1,66 @@
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import { afterEach, vi } from "vitest";
+
+const restorations: (() => void)[] = [];
+afterEach(() => { while (restorations.length) restorations.pop()!(); });
+
+// Real worker clock/message code, fresh volatile state per simulated browser process.
+export function offlineRuntime() {
+  for (const property of ["locks", "serviceWorker"]) {
+    const original = Object.getOwnPropertyDescriptor(navigator, property);
+    restorations.push(() => {
+      if (original) Object.defineProperty(navigator, property, original);
+      else Reflect.deleteProperty(navigator, property);
+    });
+  }
+  let locked = false, queued = 0;
+  const waiting: (() => void)[] = [];
+  const locks = {
+    request: (_name: string, callback: () => unknown): Promise<unknown> => {
+      queued++;
+      return new Promise((resolve, reject) => {
+        const run = () => {
+          locked = true;
+          // Different tab callbacks may run while this tab is in synchronous storage code.
+          // Only the shared origin-wide mutex prevents that interleaving at a commit.
+          let result;
+          try { result = callback(); } catch (error) { result = Promise.reject(error); }
+          Promise.resolve(result).then(resolve, reject).finally(() => {
+            locked = false; waiting.shift()?.();
+          });
+        };
+        if (locked) waiting.push(run); else run();
+      });
+    },
+  };
+  const handlers: Record<string, ((event: unknown) => void)[]> = {};
+  runInNewContext(readFileSync("public/offline-sw.js", "utf8"), {
+    self: { addEventListener: (name: string, fn: (event: unknown) => void) => { (handlers[name] ??= []).push(fn); } },
+    performance, Date, Map, Number,
+  });
+  class Channel {
+    port1 = { onmessage: null as null | ((event: { data: unknown }) => void), close() {} };
+    port2 = { postMessage: (data: unknown) => { this.port1.onmessage?.({ data }); }, close() {} };
+  }
+  const worker = {
+    postMessage: (data: unknown, ports: unknown[]) => {
+      handlers.message.forEach(handler => handler({ data, ports, waitUntil: (promise: Promise<unknown>) => promise }));
+    },
+  };
+  vi.stubGlobal("MessageChannel", Channel);
+  Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true, value: { getRegistration: async () => ({ active: worker }) },
+  });
+  return {
+    locks,
+    get queued() { return queued; },
+    hold: async () => {
+      let release!: () => void;
+      const pending = locks.request("iwrite-offline-commit", () => new Promise<void>(resolve => { release = resolve; }));
+      await Promise.resolve();
+      return { release, pending };
+    },
+  };
+}

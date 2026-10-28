@@ -1,6 +1,31 @@
 /* Only these public shell assets are cached. Authenticated responses never enter CacheStorage. */
-const CACHE = "iwrite-offline-shell-v1";
+const CACHE = "iwrite-offline-shell-v2";
 const SHELL = ["/offline/index.html", "/offline/reader.js", "/offline/vault.js", "/offline/style.css", "/offline/manifest.webmanifest", "/offline/icon-192.png", "/offline/icon-512.png"];
+// This is continuity evidence within one live worker, never a persisted/trusted offline clock.
+// A stopped/replaced worker has no anchors: only a new online preparation may seed another one.
+const clocks = new Map(), MAX_LEASE_MS = 259200000;
+self.addEventListener("message", event => {
+  const data = event.data, port = event.ports[0];
+  if (!port || !["OFFLINE_CLOCK_SEED", "OFFLINE_CLOCK_READ"].includes(data?.type)) return;
+  if (typeof data.id !== "string" || data.id.length !== 36) { port.postMessage(null); return; }
+  const now = Date.now(), mono = performance.now();
+  // Bound volatile metadata, retaining live anchors even when a later storage write fails quota.
+  for (const [id, clock] of clocks) {
+    if (Math.max(now - clock.wall, mono - clock.mono) + clock.elapsed >= clock.duration) clocks.delete(id);
+  }
+  if (data.type === "OFFLINE_CLOCK_SEED" && !clocks.has(data.id) && clocks.size < 128 &&
+    Number.isFinite(data.elapsed) && data.elapsed >= 0 && Number.isFinite(data.duration) &&
+    data.duration > data.elapsed && data.duration <= MAX_LEASE_MS) {
+    clocks.set(data.id, { wall: now, mono, elapsed: data.elapsed, duration: data.duration });
+  }
+  const clock = clocks.get(data.id);
+  if (!clock || now < clock.wall || mono < clock.mono || now - clock.wall + 2000 < mono - clock.mono) {
+    clocks.delete(data.id); port.postMessage(null); return;
+  }
+  const elapsed = clock.elapsed + Math.max(now - clock.wall, mono - clock.mono);
+  if (elapsed >= clock.duration) { clocks.delete(data.id); port.postMessage(null); return; }
+  port.postMessage({ elapsed });
+});
 // Explicit preparation also restores public assets evicted since the original installation.
 self.addEventListener("message", event => {
   if (event.data !== "PREPARE_OFFLINE_SHELL" || !event.ports[0]) return;

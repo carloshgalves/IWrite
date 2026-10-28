@@ -1,16 +1,21 @@
 // Shared by online preparation and the static reader. No persisted key or plaintext manuscript.
 const RECORD = "iwrite.offline.v2", OWNER = "iwrite.offline-owner.v2", EPOCH = "iwrite.offline-epoch.v2";
-const CLOCK = "iwrite.offline-clock.v2";
+const CLOCK = "iwrite.offline-clock.v2", FENCE = "iwrite.offline-fence.v2";
 const MAX_MS = 259200000, MAX_BYTES = 256 * 1024;
 export const OFFLINE_CHANGED = "iwrite-offline-changed";
 let generation = 0;
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const notify = () => window.dispatchEvent(new Event(OFFLINE_CHANGED));
-const epoch = () => `${generation}:${localStorage.getItem(EPOCH) ?? ""}`;
+const epoch = () => `${generation}:${localStorage.getItem(FENCE) ?? ""}:${localStorage.getItem(EPOCH) ?? ""}`;
 const encode = bytes => btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(""));
 const decode = text => Uint8Array.from(atob(text), char => char.charCodeAt(0));
-export function invalidateOfflineWorkingSet() {
+export function suspendOfflineWorkingSet() {
   generation++;
+  try { localStorage.setItem(FENCE, crypto.randomUUID()); } catch { /* Still fence this tab. */ }
+  notify();
+}
+export function invalidateOfflineWorkingSet() {
+  suspendOfflineWorkingSet();
   try { localStorage.setItem(EPOCH, crypto.randomUUID()); } catch { /* Still invalidate this tab. */ }
   try { localStorage.removeItem(RECORD); localStorage.removeItem(OWNER); localStorage.removeItem(CLOCK); } catch { /* Fail closed. */ }
   notify();
@@ -23,8 +28,8 @@ export function adoptOfflineScope(scope) {
   } catch { /* Preparation reports unavailable storage. */ }
 }
 export function beginOfflineValidation(scope) {
-  try { return { scope, epoch: epoch(), startedAt: Date.now(), startedMono: performance.now() }; }
-  catch { return { scope, epoch: null, startedAt: Date.now(), startedMono: performance.now() }; }
+  try { return { scope: scope ?? localStorage.getItem(OWNER), epoch: epoch(), startedAt: Date.now(), startedMono: performance.now() }; }
+  catch { return { scope: scope ?? null, epoch: null, startedAt: Date.now(), startedMono: performance.now() }; }
 }
 function current(token) {
   return token.epoch !== null && token.epoch === epoch() && localStorage.getItem(OWNER) === token.scope;
@@ -46,6 +51,25 @@ async function derive(password, salt) {
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" },
     material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
+// Only opaque snapshot ids and elapsed budget cross this channel, never content or keys.
+async function workerClock(type, id, elapsed, duration) {
+  let channel, timer, finished = false;
+  try {
+    return await new Promise((resolve) => {
+      const finish = value => { if (!finished) { finished = true; resolve(value); } };
+      timer = setTimeout(() => finish(null), 3000);
+      if (!navigator.serviceWorker) { finish(null); return; }
+      navigator.serviceWorker.getRegistration("/").then(registration => {
+        if (finished) return;
+        if (!registration?.active) { finish(null); return; }
+        channel = new MessageChannel();
+        channel.port1.onmessage = event => finish(event.data);
+        registration.active.postMessage({ type, id, elapsed, duration }, [channel.port2]);
+      }).catch(() => finish(null));
+    });
+  } catch { return null; }
+  finally { finished = true; clearTimeout(timer); channel?.port1.close(); channel?.port2.close(); }
+}
 export async function saveOfflineScene(scene, token, password) {
   try {
     if (!valid(scene) || !current(token) || scene.scope !== token.scope || password.length < 16) return false;
@@ -59,17 +83,23 @@ export async function saveOfflineScene(scene, token, password) {
     const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await derive(password, salt);
     const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain);
-    const now = Date.now(), elapsed = Math.max(now - token.startedAt, performance.now() - token.startedMono);
-    if (!current(token) || now < token.startedAt || now >= deadline || elapsed >= duration) return false;
-    // Atomic replacement of one scene preserves the previous ciphertext on quota/write failure.
-    const id = crypto.randomUUID();
-    // Keep the generation captured before HTTP/crypto, including interleaving from another tab
-    // between the last current() check and setItem. Never tag an old response with a new epoch.
-    localStorage.setItem(RECORD, JSON.stringify({ id, epoch: token.epoch.slice(token.epoch.indexOf(":") + 1),
-      scope: token.scope, salt: encode(salt), iv: encode(iv), cipher: encode(new Uint8Array(cipher)),
-      clock: { wall: now, elapsed } }));
-    if (!current(token) || record()?.id !== id) return false;
-    notify(); return true;
+    // Every ciphertext writer uses the same origin-wide mutex. Invalidation fences immediately;
+    // a later preparation cannot commit until this turn ends, even if another tab invalidates
+    // between current(token) and setItem. No unlocked fallback on unsupported browsers.
+    if (!navigator.locks) return false;
+    return await navigator.locks.request("iwrite-offline-commit", async () => {
+      const now = Date.now(), elapsed = Math.max(now - token.startedAt, performance.now() - token.startedMono);
+      if (!current(token) || now < token.startedAt || now >= deadline || elapsed >= duration) return false;
+      const id = crypto.randomUUID();
+      const continuity = await workerClock("OFFLINE_CLOCK_SEED", id, elapsed, deadline - token.startedAt);
+      if (!continuity || !current(token) || Date.now() >= deadline) return false;
+      // One atomic storage replacement preserves the previous ciphertext on quota/write failure.
+      localStorage.setItem(RECORD, JSON.stringify({ id, epoch: token.epoch.slice(token.epoch.lastIndexOf(":") + 1),
+        scope: token.scope, salt: encode(salt), iv: encode(iv), cipher: encode(new Uint8Array(cipher)),
+        clock: { wall: now, elapsed } }));
+      if (!current(token) || record()?.id !== id) return false;
+      notify(); return true;
+    });
   } catch { return false; }
 }
 const unavailable = reason => ({ scene: null, reason });
@@ -89,8 +119,11 @@ export async function openOfflineScene(password) {
     if (!valid(payload.scene) || payload.scene.scope !== value.scope || !Number.isFinite(payload.startedAt) ||
       !Number.isFinite(payload.deadline) || payload.deadline > Date.parse(payload.scene.expiresAt) ||
       payload.deadline - payload.startedAt > MAX_MS || payload.deadline <= payload.startedAt) return unavailable("invalid");
+    const lastMono = performance.now();
+    const continuity = await workerClock("OFFLINE_CLOCK_READ", value.id);
+    if (!continuity || !Number.isFinite(continuity.elapsed)) return unavailable("revalidation-required");
     const reading = { ...payload, id: value.id, epoch: stamp, lastWall: value.clock.wall,
-      lastMono: performance.now(), elapsed: value.clock.elapsed, reason: "ready" };
+      lastMono, elapsed: Math.max(value.clock.elapsed, continuity.elapsed), reason: "ready" };
     return checkOfflineReading(reading) ? reading : unavailable("expired");
   } catch { return unavailable("locked"); }
 }
