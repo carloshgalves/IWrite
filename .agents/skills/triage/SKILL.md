@@ -70,3 +70,7 @@ Do not treat raw coverage percentage or green CI as the complete review result.
 ## Comments and automation
 
 When posting AI-generated triage conclusions, make it clear that the note was generated/assisted by an AI agent and provide evidence links so a maintainer can verify the recommendation.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

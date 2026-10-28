@@ -158,3 +158,7 @@ Report:
 - final validation and Docker cleanup.
 
 Do not say a claim is covered merely because a test with a similar name passes. Coverage here means the test demonstrably fails when the claimed guarantee is weakened.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

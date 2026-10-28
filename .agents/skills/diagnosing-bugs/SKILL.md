@@ -80,3 +80,7 @@ If no correct seam can reproduce the real failure pattern, record that as an arc
 Run `iwrite-review` on the final diff. A local bug fix must not introduce a tenant leak, retry duplication, migration regression, privacy leak, or unrelated refactor.
 
 Remove temporary artifacts and summarize the confirmed root cause and regression proof in the PR/Issue context.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` if CI cannot allocate a runner or checks are unavailable. Record `CI_NOT_RUN` versus a real test failure; use safe isolated local validation with real exit codes, preserve human merge/release gates and never fabricate green checks.

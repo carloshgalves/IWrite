@@ -99,3 +99,7 @@ Do not invent a brittle test seam for:
 - external configuration steps that cannot be reproduced locally.
 
 For a bug, if no correct seam can reproduce the actual failure pattern, treat the missing seam as an architectural finding rather than adding a false-green test.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

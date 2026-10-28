@@ -32,12 +32,13 @@ const required = new Set([
   "production-audit",
   "canary-watch",
   "frontend-a11y",
-  "marketing-campaign"
+  "marketing-campaign",
+  "orchestrate"
 ]);
 // Preserve manual invocation for the seven pre-existing workflow skills that can
 // create or mutate durable project state. This is a policy invariant, not just
 // a mirror of current frontmatter.
-const manuallyInvoked = new Set(["grill-with-docs","handoff","implement","to-spec","to-tickets","triage","wayfinder"]);
+const manuallyInvoked = new Set(["grill-with-docs","handoff","implement","to-spec","to-tickets","triage","wayfinder","orchestrate"]);
 const errors = [];
 
 const namesIn = (directory) => {
@@ -116,5 +117,5 @@ if (errors.length) {
   for (const message of errors) console.error("[skill-validator] FAIL " + message);
   process.exitCode = 1;
 } else {
-  console.log("[skill-validator] PASS " + originals.length + " canonical skills / " + bridges.length + " Claude bridges; all 24 required names and exact bridge templates present");
+  console.log("[skill-validator] PASS " + originals.length + " canonical skills / " + bridges.length + " Claude bridges; all 25 required names and exact bridge templates present");
 }

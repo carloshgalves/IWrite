@@ -27,3 +27,7 @@ For every item report `PASS / FAIL / NOT RUN / BLOCKED`, evidence pointer, owner
 Return a table of verified items and gaps mapped to existing Issues, then **NO GO**, **NEEDS EVIDENCE**, or **GO CANDIDATE**. Any credible manuscript loss, account boundary failure, unavailable restore or public exposure is a blocker; never average it away using an overall score. A `GO CANDIDATE` is **not permission to deploy**: only the authorized human makes release/admission decisions.
 
 This is a read-only audit unless the user separately authorizes a particular environment check. Never change secrets, start production containers, mutate author content, trigger restoration, open paid services or publish a release through this skill. Synthetic data only for test evidence; Docker tests must use fresh test-owned infrastructure and scoped cleanup.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` when CI cannot allocate runners or required checks cannot execute. Keep `CI_NOT_RUN` separate from code failure, verify locally with real exit codes and isolated test-owned resources, and retain human merge/release gates.

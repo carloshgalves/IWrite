@@ -34,3 +34,7 @@ Compare declared blast radius to **the actual PR diff**, tests and docs. Report:
 Provide an evidence-linked impact ledger inside the originating Issue/PR or current answer. No separate speculative `docs/impacts/` tree, no infrastructure mutation, no broad refactor and no merge/deploy from this skill. All tests requiring Docker must use **fresh isolated** infrastructure with scoped cleanup under `docs/agents/docker-test-lifecycle.md`.
 
 Do not disclose private manuscript data, personal author information or secrets during analysis.
+
+## CI billing contingency (mandatory)
+
+Apply `docs/agents/ci-billing-fallback.md` and `AGENTS.md` if CI cannot allocate a runner or checks are unavailable. Record `CI_NOT_RUN` versus a real test failure; use safe isolated local validation with real exit codes, preserve human merge/release gates and never fabricate green checks.
