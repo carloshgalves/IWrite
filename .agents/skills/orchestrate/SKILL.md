@@ -126,3 +126,14 @@ lint, build and other available independent checks before reporting what
 could not run. A required browser/integration check still blocks the final
 PASS when unavailable. No sandbox bypass, Docker escalation or false-green
 evidence is permitted.
+
+## Live runs and direct human product decisions
+
+In an interactive WSL terminal, `--execute` shows real-time Codex progress
+and prompts for a single human decision when tickets returns BLOCKED for a
+product-policy question. Persist the question before asking; persist the
+answer (scoped to the Issue) and pass it into downstream agent prompts.
+Reassess the answer, do not invent product decisions. Three questions maximum.
+Cancel/EOF/non-TTY means a safely resumable stop, **not** approval. No
+permission escalation, merge or deploy is authorized by answering a question.
+`IWRITE_ORCHESTRATOR_NO_LIVE=1` suppresses live display only.
