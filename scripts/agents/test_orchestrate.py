@@ -22,6 +22,17 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(mod.ROUTES["escalate"][:2], ("gpt-6-astra", "high"))
         self.assertEqual(mod.MAX_REVIEW_CYCLES, 2)
         self.assertLessEqual(mod.ROUTES["escalate"][2], 480)
+        # Large implementation slices must not be killed midway through
+        # focused backend, frontend, and isolated browser checks.
+        self.assertGreaterEqual(mod.ROUTES["implement"][2], 3600)
+        self.assertGreaterEqual(mod.ROUTES["remediate"][2], 3600)
+        self.assertGreaterEqual(mod.ROUTES["tests"][2], 1800)
+        self.assertGreaterEqual(mod.ROUTES["review"][2], 1800)
+
+    def test_implementation_prompt_resumes_prior_timeout_wip(self):
+        message = mod.prompt("implement", issue(111), None, Path("/tmp/agent-evidence"))
+        self.assertIn("CONTINUE that work", message)
+        self.assertIn("tests stage owns comprehensive validation", message)
 
     def test_resumable_pr_first_and_priority(self):
         issues = [issue(10, "status:ready", "priority:P0"),
