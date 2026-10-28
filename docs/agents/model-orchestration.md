@@ -177,3 +177,22 @@ For Issue #111, seven-day *draft retention* is not equivalent to seven-day
 capability/expiry/revocation policy; the CLI will ask rather than derive
 authorization policy from retention time. Answers should ultimately be
 documented in the Issue/ADR through the normal human review gate.
+
+## Timeouts for integration-scale slices
+
+The #111 offline-reader slice exhausted the former **840-second (14-minute)**
+`implement` budget after executing useful frontend and backend regressions and
+beginning isolated Playwright validation. The default budgets now allow 60
+minutes for `implement` and `remediate`, 30 minutes for `tests` and
+`review`, and 15 minutes for ticketing, diagnosis and closure. Sandbox
+permissions, isolated Docker resources and exact-HEAD evidence requirements
+are unchanged.
+
+Implementation agents should finish a coherent slice and focused TDD, leaving
+expensive broad tests/browser E2E for `tests`. If a phase times out, the
+existing implementation exception path attempts a committed/pushed WIP
+checkpoint; on retry the new agent must inspect the existing HEAD, commits,
+files and evidence and **continue**, not rewrite the implementation. Inspect
+the Git worktree and checkpoint after a timeout before considering it saved.
+Run `--issue 111` to pin the interrupted task rather than allow issue
+selection to switch to a different task.
