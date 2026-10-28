@@ -28,6 +28,19 @@ def validation_decision(payload: dict[str, Any]) -> str:
     if result == "PASS":
         if blockers:
             raise RuntimeError("PASS requires executed evidence and zero blockers")
+        # A sentence such as "NOT_RUN: Docker unavailable" is not an executed
+        # command, and must never be sufficient to grant a green gate.
+        runs = payload.get("executions")
+        if not isinstance(runs, list) or not runs:
+            raise RuntimeError("PASS requires structured command/exit/HEAD/artifact records")
+        for run in runs:
+            if (not isinstance(run, dict) or
+                not isinstance(run.get("command"), str) or not run["command"].strip() or
+                type(run.get("exit_code")) is not int or run["exit_code"] != 0 or
+                not isinstance(run.get("head"), str) or not run["head"].strip() or
+                not isinstance(run.get("scope"), str) or not run["scope"].strip() or
+                not isinstance(run.get("artifact"), str) or not run["artifact"].strip()):
+                raise RuntimeError("PASS contains an invalid structured execution record")
         return "PASS"
     if result == "FAIL":
         return "DIAGNOSE"  # An independent agent must confirm a reproducible product finding.
