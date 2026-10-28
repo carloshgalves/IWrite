@@ -137,3 +137,12 @@ Reassess the answer, do not invent product decisions. Three questions maximum.
 Cancel/EOF/non-TTY means a safely resumable stop, **not** approval. No
 permission escalation, merge or deploy is authorized by answering a question.
 `IWRITE_ORCHESTRATOR_NO_LIVE=1` suppresses live display only.
+
+## Extended work-phase budgets and WIP continuation
+
+Integration-scale work has 60-minute `implement`/`remediate` phases and
+30-minute `tests`/`review` phases. Timeouts are still finite and checkpoint
+failures are not hidden. After a timeout, inspect whether the WIP commit
+actually exists, then resume on the same Issue with `--issue N`. The agent
+must preserve existing implementation changes and leave broad E2E for the
+tests phase. Do not reimplement or bypass test gates.
