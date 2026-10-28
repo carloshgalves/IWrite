@@ -161,6 +161,8 @@ def run(args: argparse.Namespace) -> int:
         raise RuntimeError("Nested orchestration prohibited")
     if not 1 <= args.max_cycles <= MAX_PER_RUN:
         raise RuntimeError(f"--max-cycles must be between 1 and {MAX_PER_RUN}")
+    if (args.issue, args.pr) != (304, 307):
+        raise RuntimeError("This remediation policy is scoped only to Issue #304 / Draft PR #307")
     repo = engine.repo_root()
     issue, pr, worktree, head = advisory.validate_review_target(repo, args.issue, args.pr)
     validate_issue208(repo)
