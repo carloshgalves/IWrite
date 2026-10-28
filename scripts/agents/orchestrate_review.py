@@ -87,8 +87,16 @@ def run_review(args: argparse.Namespace) -> int:
     proof = repo / "target" / "model-orchestration" / f"issue-{args.issue}" / "adversarial" / sha
     result_file = proof / "review-result.json"
     if result_file.exists() and not args.retry_review:
-        print(f"[review-only] Existing review for {sha}: {result_file}. No duplicate model call.")
-        return 0
+        prior = json.loads(result_file.read_text(encoding="utf-8"))
+        if prior.get("head") != sha or prior.get("kind") != "READ_ONLY_ADVISORY":
+            raise RuntimeError("Stored advisory has invalid identity; refuse reuse")
+        if args.execute:
+            # A prior comment attempt may have failed after the result was
+            # checkpointed. Retry ONLY the idempotent publication, not Codex.
+            engine.persist_review(pr, worktree, prior["review"], "review-only", 0, sha)
+        verdict = prior.get("verdict")
+        print(f"[review-only] Existing {verdict} review for {sha}: {result_file}. No duplicate model call.")
+        return 0 if verdict == "PASS" else 2
     if not args.execute:
         print(f"[review-only] DRY RUN: PR #{args.pr}, Issue #{args.issue}, HEAD {sha}.")
         print("[review-only] No model call, Docker operation, PR comment, state edit or source changes.")
