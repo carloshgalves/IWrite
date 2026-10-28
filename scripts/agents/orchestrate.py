@@ -14,9 +14,16 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+
+from validation_gate import (
+    assert_retry_allowed, blocked_checkpoint, preflight_decision, validation_decision,
+)
 
 ROUTES = {
     "tickets": ("gpt-6.1-sol", "medium", 420, "read-only"),
+    "preflight": ("gpt-6-luna", "medium", 120, "workspace-write"),
+    "diagnose": ("gpt-6.1-sol", "high", 360, "read-only"),
     "implement": ("gpt-6.1-sol", "high", 840, "workspace-write"),
     "tests": ("gpt-6.1-sol", "medium", 600, "workspace-write"),
     "review": ("gpt-6.1-sol", "high", 600, "read-only"),
@@ -46,9 +53,34 @@ TICKET_SCHEMA = {
 }
 TESTS_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["result", "evidence"],
-    "properties": {"result": {"type": "string", "enum": ["PASS", "FAIL", "NOT_RUN"]},
-                   "evidence": {"type": "array", "items": {"type": "string"}}},
+    "required": ["result", "evidence", "executions"],
+    "properties": {
+        "result": {"type": "string", "enum": [
+            "PASS", "FAIL", "NOT_RUN", "BLOCKED_ENVIRONMENT", "BLOCKED_QUOTA",
+        ]},
+        "evidence": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "blockers": {"type": "array", "items": {"type": "string"}},
+        "executions": {"type": "array", "items": {"type": "object",
+            "additionalProperties": False,
+            "required": ["command", "exit_code", "head", "scope", "artifact"],
+            "properties": {
+                "command": {"type": "string"},
+                "exit_code": {"type": "integer"},
+                "head": {"type": "string"},
+                "scope": {"type": "string"},
+                "artifact": {"type": "string"},
+            },
+        }},
+    },
+}
+PREFLIGHT_SCHEMA = {
+    "type": "object", "additionalProperties": False,
+    "required": ["result", "evidence", "blocked_capabilities"],
+    "properties": {
+        "result": {"type": "string", "enum": ["READY", "BLOCKED_ENVIRONMENT"]},
+        "evidence": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "blocked_capabilities": {"type": "array", "items": {"type": "string"}},
+    },
 }
 REVIEW_SCHEMA = {
     "type": "object",
@@ -240,9 +272,13 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
     if phase == "escalate" and high_astra:
         effort = "xhigh"
     evidence.mkdir(parents=True, exist_ok=True)
-    schema_path = evidence / f"{phase}-schema.json"
-    output_path = evidence / f"{phase}-final.json" if schema else evidence / f"{phase}-final.txt"
-    log_path = evidence / f"{phase}.log"
+    # Every invocation writes into a NEW directory. A zero-exit subprocess
+    # cannot inherit a JSON PASS (or READY) from the previous attempt/HEAD.
+    attempt = Path(tempfile.mkdtemp(prefix=f"{phase}-", dir=evidence))
+    schema_path = attempt / "schema.json"
+    output_path = attempt / ("final.json" if schema else "final.txt")
+    log_path = attempt / "agent.log"
+    (evidence / f"{phase}-last-attempt.txt").write_text(str(attempt) + "\n", encoding="utf-8")
     if schema:
         schema_path.write_text(json.dumps(schema), encoding="utf-8")
     args = ["codex", "exec", "-C", str(worktree), "-m", model,
@@ -263,8 +299,13 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
     if proc.returncode:
         raise RuntimeError(f"{phase} exited {proc.returncode}; inspect {log_path}. "
                            "No automatic retry or model downgrade.")
+    if not output_path.is_file() or output_path.stat().st_size == 0:
+        raise RuntimeError(f"{phase} reported success but produced no fresh output at {output_path}")
     if schema:
-        return json.loads(output_path.read_text(encoding="utf-8"))
+        try:
+            return json.loads(output_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"{phase} produced malformed JSON at {output_path}") from exc
     return None
 
 
@@ -286,12 +327,36 @@ def prompt(phase: str, issue: dict, pr: dict | None, evidence: Path,
         "implement": ("Use implement and tdd skills. Apply one approved vertical slice; "
                       "write narrow regressions as appropriate. Do NOT create PRs or run massive "
                       "suites yet; leave code in worktree. Do not run git commit/push."),
+        "preflight": ("Before any expensive tests, inspect the originating spec and identify "
+                      "whether Docker/PostgreSQL and loopback TCP bind are required. In THIS child "
+                      "sandbox (not the host WSL), run a read-only docker info probe and a tiny "
+                      "Python loopback bind on an ephemeral port. Report commands, exit codes "
+                      "and which capabilities actually required by this issue are blocked. "
+                      "READY only when the required capabilities are proven. Do not alter "
+                      "Docker resources, change permissions, edit source files or request sandbox "
+                      "bypass. Do not infer capability from host-side evidence."),
+        "diagnose": ("Read the last test result, test logs and current HEAD. Use diagnosing-bugs "
+                     "in READ-ONLY mode to distinguish a reproducible product regression from "
+                     "EPERM/Docker denial, missing tools, timeout or unexecuted checks. Report "
+                     "FINDINGS only for concrete reproducible product defects with tests or "
+                     "stack traces and a specific invariant; otherwise BLOCKED with evidence. "
+                     "Never fix code, escalate permissions or assume a sandbox failure is a bug."),
         "tests": ("Use tdd, regression-audit and browser-qa only where risk warrants it. "
                   "Execute focused tests and relevant broader verification once, record real "
                   "exit codes. Fresh isolated PostgreSQL/Docker resources only and scoped cleanup. "
                   "Avoid polling logs or rerunning green suites. Return PASS only if actually "
                   "executed relevant tests passed, with concrete command, exit status and "
-                  "resource teardown evidence. Return FAIL or NOT_RUN otherwise. "
+                  "resource teardown evidence. Classify actual product assertion failures as "
+                  "FAIL; a required socket/Docker sandbox denial as BLOCKED_ENVIRONMENT, "
+                  "a quota rejection as BLOCKED_QUOTA, and unexecuted checks as NOT_RUN. "
+                  "For PASS provide executions with exact command, numeric exit_code=0, "
+                  "SHA of tested HEAD, scope and the relative path of an actual test log "
+                  "stored inside the current worktree; do NOT count textual claims of PASS "
+                  "or reused reports as an execution. For blocked/failed tests set "
+                  "executions to [] or records of actual commands. "
+                  "Record blockers explicitly and do not call them regressions. "
+                  "Prior reports are context, not proof on this HEAD without independently "
+                  "verifiable logs/exit codes and unchanged behavior. "
                   "Do not commit/push."),
         "closure": ("Verify only the previously confirmed findings and their regressions, "
                     "independently of the remediator. If ANY finding remains or NEW safety issue "
@@ -467,20 +532,200 @@ def run(args: argparse.Namespace) -> int:
             raise RuntimeError("Existing PR branch is stale; sync it manually, never reset/force-push")
     if safe_changes(worktree):
         raise RuntimeError("Worktree has pre-existing local changes; refuse unattended execution")
+    head = git(worktree, "rev-parse", "HEAD")
+    assert_retry_allowed(state, head=head,
+                         retry_requested=getattr(args, "retry_blocked", False))
+    # A previously completed test checkpoint is bound to its exact HEAD.
+    # When the PR advances independently, only test evidence becomes stale:
+    # never replay implementation or re-use a green result from the old SHA.
+    if ("tests" in state["completed"] and state.get("tests_for_head") != head):
+        state["completed"].remove("tests")
+        state.pop("result", None)
+    if (state.get("awaiting_post_remediation_validation") and
+        state["awaiting_post_remediation_validation"]["head"] != head):
+        # Remote PR/head equivalence and a clean worktree were checked above.
+        # Do not strand a resumed remediation when the owner advances the PR.
+        # Keep the original findings, but invalidate its old test identity.
+        waiting = state["awaiting_post_remediation_validation"]
+        waiting["superseded_head"] = waiting["head"]
+        waiting["head"] = head
+        state.pop("tests_for_head", None)
+    if state.get("awaiting_diagnosis") and state["awaiting_diagnosis"]["head"] != head:
+        # A failed test on an old HEAD must not be diagnosed as current.
+        state.pop("awaiting_diagnosis")
+        if not state.get("awaiting_post_remediation_validation"):
+            state["completed"] = [x for x in state["completed"] if x != "tests"]
     state["branch"] = branch
     state["worktree"] = str(worktree)
     save_state(state_path, state)
+
+    def enforce_test_artifacts(result: dict, checked_head: str,
+                               execution_root: Path) -> None:
+        if result["result"] != "PASS":
+            return
+        for run in result["executions"]:
+            if run["head"] != checked_head:
+                raise RuntimeError("Test execution recorded a different HEAD")
+            relative = Path(run["artifact"])
+            if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+                raise RuntimeError("Unsafe test evidence path")
+            artifact = (worktree / relative).resolve()
+            if (not artifact.is_relative_to(execution_root.resolve()) or
+                not artifact.is_file()):
+                raise RuntimeError("Missing fresh current-attempt test execution artifact")
+            if not artifact.stat().st_size:
+                raise RuntimeError("Empty current test execution artifact")
+
+    def validated_tests(findings: list[str] | None = None) -> dict:
+        current_head = git(worktree, "rev-parse", "HEAD")
+
+        def invoke_checked(phase: str, schema: dict, findings: list[str] | None = None,
+                           execution_root: Path | None = None):
+            # A model can time out, exhaust its quota, exit nonzero, or emit
+            # invalid structured JSON before returning a typed result.
+            # Preserve that failure as a recoverable checkpoint, not a free
+            # retry or a source-code bug. The log is the authority for cause.
+            try:
+                instructions = prompt(phase, issue, pr, evidence, findings)
+                if phase == "tests":
+                    instructions += (
+                        f"\nVALIDATION_EVIDENCE_DIR={execution_root}\n"
+                        "Write new command stdout/stderr logs in this exact empty directory. "
+                        "executions[].artifact must be a worktree-relative path inside "
+                        "that directory, never an older report."
+                    )
+                result = codex_run(phase, instructions, worktree, evidence, schema=schema)
+                action = (preflight_decision(result) if phase == "preflight"
+                          else validation_decision(result))
+                if phase == "tests":
+                    enforce_test_artifacts(result, current_head, execution_root)
+                return result, action
+            except (RuntimeError, OSError, ValueError, TypeError, KeyError) as exc:
+                blocked_checkpoint(state, head=current_head, phase=phase,
+                                   status="BLOCKED_EXECUTION",
+                                   evidence=[f"{phase} raised {type(exc).__name__}; "
+                                             f"inspect {phase}.log and {phase}-final.json"])
+                save_state(state_path, state)
+                raise RuntimeError(f"VALIDATION_BLOCKED: {phase} could not return a "
+                                   "valid result; checkpoint retained. No automatic "
+                                   "retry or model downgrade.") from exc
+
+        probe, probe_action = invoke_checked("preflight", PREFLIGHT_SCHEMA)
+        if safe_changes(worktree):
+            raise RuntimeError("Read-only sandbox preflight changed tracked/untracked source")
+        if git(worktree, "rev-parse", "HEAD") != current_head:
+            blocked_checkpoint(state, head=current_head, phase="preflight",
+                               status="BLOCKED_HEAD_CHANGED",
+                               evidence=["HEAD advanced during sandbox preflight"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: HEAD changed during preflight")
+        if probe_action == "BLOCK":
+            blocked_checkpoint(state, head=current_head, phase="preflight",
+                               status="BLOCKED_ENVIRONMENT", evidence=probe["evidence"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: required capabilities unavailable inside "
+                               "Codex sandbox. Inspect preflight-final.json and state.json; "
+                               "external host access does not authorize sandbox bypass.")
+        # A new directory per test phase prevents reuse of a historical log as
+        # proof of the current run even when its claimed HEAD is altered.
+        proof_parent = worktree / "target" / "model-orchestration" / f"issue-{issue['number']}"
+        proof_parent.mkdir(parents=True, exist_ok=True)
+        proof_root = Path(tempfile.mkdtemp(prefix="tests-", dir=proof_parent))
+        result, action = invoke_checked("tests", TESTS_SCHEMA, findings,
+                                        execution_root=proof_root)
+        # Test evidence belongs to the exact source tree it exercised. A child
+        # may have made tracked edits even while reporting PASS; never commit
+        # such edits and label the resulting new SHA as already tested.
+        if git(worktree, "rev-parse", "HEAD") != current_head:
+            blocked_checkpoint(state, head=current_head, phase="tests",
+                               status="BLOCKED_HEAD_CHANGED",
+                               evidence=["HEAD advanced during tests; old evidence cannot validate new HEAD"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: HEAD changed during test execution")
+        if safe_changes(worktree):
+            blocked_checkpoint(state, head=current_head, phase="tests",
+                               status="BLOCKED_MUTATION",
+                               evidence=["Test subprocess changed source files after preflight; "
+                                         "inspect git status, preserve WIP and validate amended HEAD"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: tests modified the worktree; "
+                               "the recorded test result cannot prove an amended HEAD.")
+        if action == "BLOCK":
+            blocked_checkpoint(state, head=current_head, phase="tests",
+                               status=result["result"], evidence=result["evidence"])
+            save_state(state_path, state)
+            raise RuntimeError(f"VALIDATION_BLOCKED ({result['result']}): see "
+                               "tests-final.json. No rerun or sandbox escalation by default.")
+        if action == "PASS":
+            state.pop("blocked_validation", None)
+            if state.get("result") == "VALIDATION_BLOCKED":
+                state.pop("result", None)
+        return result
+
+    def diagnose_failed_tests(failed_result: dict, *, source: str) -> dict:
+        current_head = git(worktree, "rev-parse", "HEAD")
+        waiting = state.get("awaiting_diagnosis")
+        if not waiting:
+            state["awaiting_diagnosis"] = {
+                "head": current_head, "source": source,
+                "evidence": failed_result["evidence"],
+            }
+            save_state(state_path, state)  # Durable BEFORE model invocation.
+        elif waiting["head"] != current_head or waiting["source"] != source:
+            raise RuntimeError("Diagnosis checkpoint belongs to a different HEAD or phase")
+        try:
+            diagnosis = codex_run("diagnose", prompt("diagnose", issue, pr, evidence),
+                                  worktree, evidence, schema=REVIEW_SCHEMA)
+        except (Exception, KeyboardInterrupt) as exc:
+            blocked_checkpoint(state, head=current_head, phase="diagnose",
+                               status="BLOCKED_EXECUTION",
+                               evidence=["Diagnosis subprocess interrupted; inspect immutable attempt log",
+                                         *failed_result["evidence"][:3]])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: diagnosis interrupted; "
+                               "retry requires --retry-blocked, tests will not rerun") from exc
+        if git(worktree, "rev-parse", "HEAD") != current_head or safe_changes(worktree):
+            blocked_checkpoint(state, head=current_head, phase="diagnose",
+                               status="BLOCKED_HEAD_CHANGED",
+                               evidence=["Diagnosis must not modify source or advance HEAD"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: diagnosis changed worktree")
+        if (not isinstance(diagnosis, dict) or diagnosis.get("verdict") != "FINDINGS"
+            or not isinstance(diagnosis.get("findings"), list)
+            or not diagnosis["findings"]):
+            blocked_checkpoint(state, head=current_head, phase="diagnose",
+                               status="FAIL_UNCONFIRMED", evidence=failed_result["evidence"])
+            save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: test FAIL lacks confirmed product findings")
+        state["pending_test_findings"] = diagnosis["findings"]
+        state.pop("awaiting_diagnosis", None)
+        state.pop("blocked_validation", None)
+        if state.get("result") == "VALIDATION_BLOCKED":
+            state.pop("result", None)
+        save_state(state_path, state)
+        return diagnosis
+
     for phase in ("implement", "tests"):
         if phase in state["completed"]:
             continue
+        if phase == "tests" and (state.get("pending_test_findings") or
+                                 state.get("awaiting_diagnosis") or
+                                 state.get("active_remediation") or
+                                 state.get("awaiting_post_remediation_validation")):
+            # Resume diagnosed findings or a committed fix awaiting fresh tests.
+            break
         try:
-            stage_result = codex_run(phase, prompt(phase, issue, pr, evidence), worktree, evidence,
-                                     schema=TESTS_SCHEMA if phase == "tests" else None)
-            if phase == "tests" and (stage_result["result"] != "PASS" or not stage_result["evidence"]):
-                raise RuntimeError(f"Validation not proven: {stage_result['result']}; "
-                                   "see tests-final.json. No implicit PASS.")
+            stage_result = (validated_tests() if phase == "tests" else
+                            codex_run(phase, prompt(phase, issue, pr, evidence),
+                                      worktree, evidence))
+            if phase == "tests" and validation_decision(stage_result) == "DIAGNOSE":
+                diagnose_failed_tests(stage_result, source="initial")
+                break
         except Exception:
-            checkpoint(worktree, issue["number"], phase, wip=True)
+            # Preserve implementation checkpoints but do not accidentally commit
+            # experimental test/preflight mutations as a product change.
+            if phase == "implement":
+                checkpoint(worktree, issue["number"], phase, wip=True)
             save_state(state_path, state)
             raise
         checkpoint(worktree, issue["number"], phase)
@@ -492,12 +737,61 @@ def run(args: argparse.Namespace) -> int:
             pr = ensure_draft_pr(worktree, issue, branch, pr)
     if not pr:
         pr = ensure_draft_pr(worktree, issue, branch, pr)
+
+    def finish_post_remediation() -> None:
+        awaiting = state["awaiting_post_remediation_validation"]
+        if awaiting["head"] != git(worktree, "rev-parse", "HEAD"):
+            raise RuntimeError("Pending post-remediation evidence belongs to a different HEAD")
+        verified = validated_tests(awaiting["findings"])
+        if validation_decision(verified) == "DIAGNOSE":
+            # Persist diagnosis before delegating. A quota/crash does not
+            # reexecute the already-failing test suite on resumption.
+            diagnose_failed_tests(verified, source="post_remediation")
+        else:
+            checkpoint(worktree, issue["number"], "post-remediation-tests")
+            state["tests_for_head"] = git(worktree, "rev-parse", "HEAD")
+            if "tests" not in state["completed"]:
+                state["completed"].append("tests")
+        state["cycles"] += 1
+        state.pop("awaiting_post_remediation_validation")
+        save_state(state_path, state)
+
     while True:
-        review_phase = "review" if state["cycles"] == 0 else "closure"
-        output = codex_run(review_phase,
-                           prompt(review_phase, issue, pr, evidence,
-                                  state.get("open_findings") if review_phase == "closure" else None),
-                           worktree, evidence, schema=REVIEW_SCHEMA)
+        if state.get("awaiting_diagnosis"):
+            pending = state["awaiting_diagnosis"]
+            if pending["head"] != git(worktree, "rev-parse", "HEAD"):
+                raise RuntimeError("Saved failed-test diagnosis targets a stale HEAD")
+            diagnose_failed_tests({"result": "FAIL", "evidence": pending["evidence"]},
+                                  source=pending["source"])
+            if pending["source"] == "post_remediation":
+                state.pop("awaiting_post_remediation_validation", None)
+                state["cycles"] += 1
+                save_state(state_path, state)
+            continue
+        if state.get("awaiting_post_remediation_validation"):
+            # A prior interrupted attempt already committed its remediation.
+            # Validate it; never run the implementation/remediation again.
+            finish_post_remediation()
+            continue
+        if state.get("active_remediation"):
+            # The previous agent committed WIP but failed before completing
+            # remediation. Resume the same findings under the remaining finite
+            # attempt budget; do not run unrelated tests on incomplete code.
+            review_phase = "review"
+            output = {"verdict": "FINDINGS",
+                      "findings": state["active_remediation"]["findings"],
+                      "escalation_reason": "", "affected_areas": []}
+        elif state.get("pending_test_findings"):
+            review_phase = "diagnose"
+            output = {"verdict": "FINDINGS",
+                      "findings": state["pending_test_findings"],
+                      "escalation_reason": "", "affected_areas": []}
+        else:
+            review_phase = "review" if state["cycles"] == 0 else "closure"
+            output = codex_run(review_phase,
+                               prompt(review_phase, issue, pr, evidence,
+                                      state.get("open_findings") if review_phase == "closure" else None),
+                               worktree, evidence, schema=REVIEW_SCHEMA)
         persist_review(pr, worktree, output, review_phase, state["cycles"],
                        git(worktree, "rev-parse", "HEAD"))
         if output["verdict"] == "PASS" and not output["findings"]:
@@ -520,30 +814,43 @@ def run(args: argparse.Namespace) -> int:
                      [output["escalation_reason"]]), worktree, evidence,
                      high_astra=args.allow_astra_xhigh)
             state["escalated"] = True
+        if state.get("remediation_attempts", state["cycles"]) >= MAX_REVIEW_CYCLES:
+            state["result"] = "BLOCKED_MAX_REMEDIATION_ATTEMPTS"
+            state["open_findings"] = output["findings"]
+            save_state(state_path, state)
+            raise RuntimeError("Remediation attempts exhausted; requires human triage")
+        state["remediation_attempts"] = state.get("remediation_attempts", state["cycles"]) + 1
+        state["active_remediation"] = {
+            "head": git(worktree, "rev-parse", "HEAD"),
+            "findings": output["findings"],
+            "attempt": state["remediation_attempts"],
+        }
+        save_state(state_path, state)  # Spend the budget BEFORE dispatch.
         try:
             codex_run("remediate", prompt("remediate", issue, pr, evidence,
                       output["findings"]), worktree, evidence)
-        except Exception:
-            checkpoint(worktree, issue["number"], "remediate", wip=True)
-            save_state(state_path, state)
-            raise
+        except (Exception, KeyboardInterrupt) as exc:
+            try:
+                checkpoint(worktree, issue["number"], "remediate", wip=True)
+            finally:
+                blocked_checkpoint(state, head=git(worktree, "rev-parse", "HEAD"),
+                                   phase="remediate", status="BLOCKED_EXECUTION",
+                                   evidence=["Remediation interrupted; inspect attempts/logs and WIP"])
+                state["remediation_wip_head"] = git(worktree, "rev-parse", "HEAD")
+                save_state(state_path, state)
+            raise RuntimeError("VALIDATION_BLOCKED: remediation interrupted; "
+                               "explicit retry only, attempt budget retained") from exc
         checkpoint(worktree, issue["number"], "remediate")
-        # An amended HEAD invalidates the previous test result. The closure
-        # reviewer never accepts fixes without regressions re-executed.
-        try:
-            verified = codex_run("tests", prompt("tests", issue, pr, evidence,
-                                 output["findings"]), worktree, evidence,
-                                 schema=TESTS_SCHEMA)
-            if verified["result"] != "PASS" or not verified["evidence"]:
-                raise RuntimeError("Post-remediation regression tests missing/failed; block closure")
-        except Exception:
-            checkpoint(worktree, issue["number"], "post-remediation-tests", wip=True)
-            save_state(state_path, state)
-            raise
-        checkpoint(worktree, issue["number"], "post-remediation-tests")
-        state["tests_for_head"] = git(worktree, "rev-parse", "HEAD")
-        state["cycles"] += 1
+        state.pop("active_remediation", None)
+        # Persist the exact amended HEAD BEFORE validation. If interrupted,
+        # restart at tests, never rerun a committed remediation.
+        state["awaiting_post_remediation_validation"] = {
+            "head": git(worktree, "rev-parse", "HEAD"),
+            "findings": output["findings"],
+        }
+        state.pop("pending_test_findings", None)
         save_state(state_path, state)
+        finish_post_remediation()
     if state.get("result") == "READY_FOR_HUMAN_REVIEW" and (
         state.get("tests_for_head") != git(worktree, "rev-parse", "HEAD")
     ):
@@ -566,6 +873,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--issue", type=int, help="Pin an Issue; default selects eligible work")
     parser.add_argument("--execute", action="store_true", help="Authorize workflow actions; default dry-run")
+    parser.add_argument("--retry-blocked", action="store_true",
+                        help="Explicitly retry a previously blocked sandbox validation")
     parser.add_argument("--allow-astra-xhigh", action="store_true",
                         help="Explicitly permit xhigh only for a justified architecture escalation")
     args = parser.parse_args()
