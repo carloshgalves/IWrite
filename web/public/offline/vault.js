@@ -104,17 +104,25 @@ async function workerClock(type, id, elapsed, duration, retainedId) {
   try {
     return await new Promise((resolve) => {
       const finish = value => { if (!finished) { finished = true; resolve(value); } };
-      timer = setTimeout(() => finish(null), 3000);
-      if (!navigator.serviceWorker) { finish(null); return; }
+      timer = setTimeout(() => finish({ status: "timeout" }), 3000);
+      if (!navigator.serviceWorker) { finish({ status: "unavailable" }); return; }
       navigator.serviceWorker.getRegistration("/").then(registration => {
         if (finished) return;
-        if (!registration?.active) { finish(null); return; }
+        if (!registration?.active) { finish({ status: "unavailable" }); return; }
         channel = new MessageChannel();
-        channel.port1.onmessage = event => finish(event.data);
+        channel.port1.onmessage = event => {
+          const reply = event.data;
+          if (reply === null) finish({ status: "absent" });
+          else if (reply?.invalid === true) finish({ status: "invalid" });
+          else if (Number.isFinite(reply?.elapsed) && reply.elapsed >= 0 &&
+            (reply.invalid === undefined || reply.invalid === false)) finish({ status: "anchored", elapsed: reply.elapsed });
+          else finish({ status: "error" });
+        };
+        channel.port1.onmessageerror = () => finish({ status: "error" });
         registration.active.postMessage({ type, id, elapsed, duration, retainedId }, [channel.port2]);
-      }).catch(() => finish(null));
+      }).catch(() => finish({ status: "error" }));
     });
-  } catch { return null; }
+  } catch { return { status: "error" }; }
   finally { finished = true; clearTimeout(timer); channel?.port1.close(); channel?.port2.close(); }
 }
 export async function saveOfflineScene(scene, token, password) {
@@ -194,16 +202,18 @@ export async function openOfflineScene(password) {
       payload.deadline - payload.startedAt > MAX_MS || payload.deadline <= payload.startedAt) return unavailable("invalid");
     const lastMono = performance.now();
     const continuity = await workerClock("OFFLINE_CLOCK_READ", value.id);
-    // Option B (#304): worker loss is normal, not evidence of expiry. The protected
-    // server deadline and persisted high-water checks still apply after restart.
-    // A live worker's observable expiry/rollback remains binding. No offline clock
-    // can detect arbitrary host clock/storage restoration while the browser is closed.
-    if (continuity?.invalid) {
+    // Option B (#304): explicit absence or no active worker permits the original
+    // deadline/high-water checks after restart. A timeout/error cannot establish
+    // absence: the live worker may have denied this snapshot and lost its reply.
+    // Fence that snapshot before returning, so worker loss cannot
+    // later turn an indeterminate result into permission. Host clock/storage
+    // restoration while the browser is closed remains an offline limitation.
+    if (["invalid", "timeout", "error"].includes(continuity.status)) {
       // Suspension changes the display fence, not this snapshot's authorization.
       // Compare snapshot/invalidation identity under the commit mutex so observed
       // expiry survives suspension without revoking a newer authorized replacement.
       await invalidateOfflineSnapshot(value);
-      return unavailable("expired");
+      return unavailable(continuity.status === "invalid" ? "expired" : "locked");
     }
     const reading = { ...payload, id: value.id, epoch: stamp, lastWall: value.clock.wall,
       lastMono, elapsed: Math.max(value.clock.elapsed, Number.isFinite(continuity?.elapsed) ? continuity.elapsed : 0), reason: "ready" };

@@ -40,12 +40,16 @@ export function offlineRuntime() {
     performance, Date, Map, Number,
   });
   let holdInvalid: ((deliver: () => void) => void) | undefined;
+  let holdReply: ((data: unknown, deliver: () => void) => void) | undefined;
   let holdSeed: { stage: "processing" | "reply"; pause: (resume: () => void) => void } | undefined;
   class Channel {
-    port1 = { onmessage: null as null | ((event: { data: unknown }) => void), close() {} };
+    closed = false;
+    port1 = { onmessage: null as null | ((event: { data: unknown }) => void),
+      onmessageerror: null as null | (() => void), close: () => { this.closed = true; } };
     port2 = { postMessage: (data: unknown) => {
-      const deliver = () => this.port1.onmessage?.({ data });
-      if ((data as { invalid?: boolean } | null)?.invalid && holdInvalid) holdInvalid(deliver);
+      const deliver = () => { if (!this.closed) this.port1.onmessage?.({ data }); };
+      if (holdReply) holdReply(data, deliver);
+      else if ((data as { invalid?: boolean } | null)?.invalid && holdInvalid) holdInvalid(deliver);
       else deliver();
     }, close() {} };
   }
@@ -71,6 +75,14 @@ export function offlineRuntime() {
   });
   return {
     locks,
+    holdClockReply: () => {
+      let release!: () => void, response: unknown;
+      const reached = new Promise<void>(resolve => {
+        holdReply = (data, deliver) => { holdReply = undefined; response = data; release = deliver; resolve(); };
+      });
+      return { reached, get response() { return response; },
+        release: () => { holdReply = undefined; release?.(); } };
+    },
     holdSeedClock: (stage: "processing" | "reply") => {
       let release!: () => void;
       const reached = new Promise<void>(resolve => {
