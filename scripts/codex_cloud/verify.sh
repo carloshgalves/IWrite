@@ -39,37 +39,78 @@ if [ "$mode" = frontend ]; then exit 0; fi
 
 command -v docker >/dev/null || { echo "BLOCKED_ENV: Docker CLI unavailable; PostgreSQL tests NOT_RUN" >&2; exit 2; }
 docker info >/dev/null 2>&1 || { echo "BLOCKED_ENV: Docker daemon unavailable; PostgreSQL tests NOT_RUN" >&2; exit 2; }
-name="iwrite-codex-test-$(date +%s)-$$"
-cid=""
+# All test resources have a unique name and ownership label. Do not reuse
+# /workspace/iwrite-cloud/compose.yml, developer volumes, or existing containers.
+run_id="$(date +%s)-$$"
+name="iwrite-codex-test-$run_id"
+creation_started=0
+if docker inspect "$name" >/dev/null 2>&1; then
+  echo "BLOCKED_ENV: name already in use; refusing to touch $name" >&2
+  exit 2
+fi
+
 cleanup() {
-  rc=$?
-  if [ -n "$cid" ]; then
-    if ! docker rm -f "$cid" >/dev/null 2>&1; then
-      echo "CLEANUP_FAILED: cannot remove temporary test container $cid" >&2
-      rc=2
+  result=$?
+  trap - EXIT
+  # A docker run can fail *after* creating the container, without returning
+  # its CID. Recover using the unique name, but ONLY with our matching label.
+  if [ "$creation_started" -eq 1 ]; then
+    if docker inspect "$name" >/dev/null 2>&1; then
+      owner="$(docker inspect --format '{{index .Config.Labels "iwrite.codex.run"}}' "$name" 2>/dev/null)" || owner=""
+      if [ "$owner" != "$run_id" ]; then
+        echo "CLEANUP_FAILED: $name ownership mismatch; no deletion attempted" >&2
+        result=2
+      else
+        if ! docker rm -fv "$name" >/dev/null 2>&1; then
+          echo "CLEANUP_FAILED: cannot remove test-owned container and anonymous volumes: $name" >&2
+          result=2
+        fi
+      fi
     fi
-    if docker inspect "$cid" >/dev/null 2>&1; then
-      echo "CLEANUP_FAILED: temporary test container still exists: $cid" >&2
-      rc=2
+    # If daemon is unavailable, an inspect error alone is not proof of cleanup.
+    if ! docker info >/dev/null 2>&1; then
+      echo "CLEANUP_UNVERIFIED: Docker unavailable after test" >&2
+      result=2
+    elif docker inspect "$name" >/dev/null 2>&1; then
+      echo "CLEANUP_FAILED: test-owned container still exists: $name" >&2
+      result=2
     fi
   fi
-  exit "$rc"
+  exit "$result"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 echo "[iwrite-cloud] Starting fresh PostgreSQL 16 test container: $name"
-cid="$(docker run -d --rm --name "$name" \
+# Explicit tmpfs overrides PostgreSQL image's VOLUME /var/lib/postgresql/data,
+# preventing the anonymous Docker volume leak observed in review R310-02.
+# No persistent volume is created in this test mode.
+creation_started=1
+if ! cid="$(docker run -d --name "$name" \
   --label "iwrite.codex.temporary=true" \
+  --label "iwrite.codex.run=$run_id" \
+  --tmpfs /var/lib/postgresql/data:rw,size=1g \
   -e POSTGRES_DB=iwrite -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=codex_test_only \
-  -p 127.0.0.1::5432 postgres:16@sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5)"
-port_line="$(docker port "$cid" 5432/tcp | head -n1)"
+  -p 127.0.0.1::5432 postgres:16@sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5)"; then
+  echo "BLOCKED_ENV: Docker failed to start test DB; verifying cleanup by name and label" >&2
+  exit 2
+fi
+# Verify storage destination is *actually* tmpfs (not an anonymous volume).
+mount_type="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Type}}{{end}}{{end}}' "$name")" || {
+  echo "BLOCKED_ENV: cannot verify PostgreSQL test storage" >&2
+  exit 2
+}
+if [ "$mount_type" != "tmpfs" ]; then
+  echo "BLOCKED_ENV: test PostgreSQL storage is not tmpfs (got $mount_type)" >&2
+  exit 2
+fi
+port_line="$(docker port "$name" 5432/tcp | head -n1)"
 port="$(printf '%s\n' "$port_line" | awk -F: '{print $NF}')"
 case "$port" in ''|*[!0-9]*) echo "BLOCKED_ENV: no temporary postgres host port" >&2; exit 2 ;; esac
 ready=0
 for _ in $(seq 1 45); do
-  if docker exec "$cid" pg_isready -U postgres -d iwrite >/dev/null 2>&1; then ready=1; break; fi
+  if docker exec "$name" pg_isready -U postgres -d iwrite >/dev/null 2>&1; then ready=1; break; fi
   sleep 1
 done
 if [ "$ready" -ne 1 ]; then
@@ -77,14 +118,13 @@ if [ "$ready" -ne 1 ]; then
 fi
 echo "[iwrite-cloud] PostgreSQL ready; tests use ONLY the fresh container port"
 # TestDatabaseInitializer executes DROP DATABASE ... WITH (FORCE) and reads
-# TEST_DB_* (not DB_*). Explicitly bind BOTH the test and maintenance URLs
-# to the fresh, test-owned container. Never fall back to localhost:5435.
-test_db_url="jdbc:postgresql://127.0.0.1:${port}/iwrite_test"
-maintenance_db_url="jdbc:postgresql://127.0.0.1:${port}/postgres"
-DB_URL="jdbc:postgresql://127.0.0.1:${port}/iwrite" \
+# TEST_DB_* (not DB_*); both URLs must use this same fresh container.
+test_db_url="jdbc:postgresql://127.0.0.1:$port/iwrite_test"
+maintenance_db_url="jdbc:postgresql://127.0.0.1:$port/postgres"
+DB_URL="jdbc:postgresql://127.0.0.1:$port/iwrite" \
 DB_USERNAME="postgres" DB_PASSWORD="codex_test_only" \
 TEST_DB_URL="$test_db_url" \
 TEST_DB_MAINTENANCE_URL="$maintenance_db_url" \
 TEST_DB_USERNAME="postgres" TEST_DB_PASSWORD="codex_test_only" \
   ./mvnw -s "$maven_settings" -B test
-echo "[iwrite-cloud] Backend test command passed; cleanup follows."
+echo "[iwrite-cloud] Backend test command passed; verified cleanup follows."
