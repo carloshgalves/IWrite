@@ -8,6 +8,8 @@ Trabalhar sem supervisão até terminar todas as **tarefas de código realmente 
 
 ## Triagem: priorizar valor para beta e evitar escolha inviável
 
+**Descoberta canônica:** seguir `docs/codex-autopilot/WORK_SELECTION.md`, que exige seleção por estágio, checkpoint, dependências e risco de beta. Uma PR de feature existente e avançada aguardando review deve ser retomada em nova sessão independente, não reimplementada. A PR de setup é apenas bootstrap, e as PRs de relatório não entram na fila de produto.
+
 No início de cada execução/manualmente: `git fetch --prune`; consultar **ao vivo** PRs OPEN/Draft, seus reviews, threads e checks; issues OPEN, comentários, blockers, dependências, specs/ADRs, `master` e checkpoints. Ordem determinística:
 1. PR existente com finding real OPEN/RE-REVIEW pendente, teste/implementação incompleta ou conflito remediável;
 2. PR com evidências suficientes aguardando merge; revalidar HEAD, required checks, mergeability e reviewer;
