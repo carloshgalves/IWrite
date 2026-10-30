@@ -1,28 +1,32 @@
 /* Only these public shell assets are cached. Authenticated responses never enter CacheStorage. */
-const CACHE = "iwrite-offline-shell-v10";
+const CACHE = "iwrite-offline-shell-v11";
 const SHELL = ["/offline/index.html", "/offline/reader.js", "/offline/vault.js", "/offline/style.css", "/offline/manifest.webmanifest", "/offline/icon-192.png", "/offline/icon-512.png"];
 // This is continuity evidence within one live worker, never a persisted/trusted offline clock.
 // A stopped/replaced worker has no anchors. Owner reads can still use the original
 // protected deadline and best-effort persisted high-water checks (Option B, #304).
 const clocks = new Map(), MAX_LEASE_MS = 259200000;
+let clockSequence = 0;
 self.addEventListener("message", event => {
   const data = event.data, port = event.ports[0];
-  if (!port || !["OFFLINE_CLOCK_SEED", "OFFLINE_CLOCK_READ"].includes(data?.type)) return;
+  if (!port || !["OFFLINE_CLOCK_SEED", "OFFLINE_CLOCK_READ", "OFFLINE_CLOCK_COMMIT", "OFFLINE_CLOCK_ABORT"].includes(data?.type)) return;
   if (typeof data.id !== "string" || data.id.length !== 36) { port.postMessage(null); return; }
   const now = Date.now(), mono = performance.now();
-  // The caller holds the commit mutex and identifies the still-stored snapshot.
-  // Its expiry evidence must survive a replacement that fails quota. Older callers
-  // omit retainedId: conservatively keep their anchors (the map is still bounded).
-  if (data.type === "OFFLINE_CLOCK_SEED" && (data.retainedId === null || typeof data.retainedId === "string")) {
-    for (const [id, clock] of clocks) {
-      if (id !== data.id && id !== data.retainedId &&
-        Math.max(now - clock.wall, mono - clock.mono) + clock.elapsed >= clock.duration) clocks.delete(id);
+  // Only a confirmed storage replacement can retire the previous copy's evidence.
+  // Sequence ordering makes delayed confirmations harmless to newer authorizations.
+  // Aborts address only their unique candidate, never the retained snapshot.
+  if (data.type === "OFFLINE_CLOCK_ABORT") {
+    clocks.delete(data.id); port.postMessage(null); return;
+  }
+  if (data.type === "OFFLINE_CLOCK_COMMIT") {
+    const committed = clocks.get(data.id);
+    if (committed) for (const [id, clock] of clocks) {
+      if (clock.sequence < committed.sequence) clocks.delete(id);
     }
   }
   if (data.type === "OFFLINE_CLOCK_SEED" && !clocks.has(data.id) && clocks.size < 128 &&
     Number.isFinite(data.elapsed) && data.elapsed >= 0 && Number.isFinite(data.duration) &&
     data.duration > data.elapsed && data.duration <= MAX_LEASE_MS) {
-    clocks.set(data.id, { wall: now, mono, elapsed: data.elapsed, duration: data.duration });
+    clocks.set(data.id, { wall: now, mono, elapsed: data.elapsed, duration: data.duration, sequence: ++clockSequence });
   }
   const clock = clocks.get(data.id);
   if (!clock) { port.postMessage(null); return; }

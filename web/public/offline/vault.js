@@ -99,7 +99,7 @@ async function derive(password, salt) {
     material, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
 // Only opaque snapshot ids and elapsed budget cross this channel, never content or keys.
-async function workerClock(type, id, elapsed, duration, retainedId) {
+async function workerClock(type, id, elapsed, duration) {
   let channel, timer, finished = false;
   try {
     return await new Promise((resolve) => {
@@ -119,7 +119,7 @@ async function workerClock(type, id, elapsed, duration, retainedId) {
           else finish({ status: "error" });
         };
         channel.port1.onmessageerror = () => finish({ status: "error" });
-        registration.active.postMessage({ type, id, elapsed, duration, retainedId }, [channel.port2]);
+        registration.active.postMessage({ type, id, elapsed, duration }, [channel.port2]);
       }).catch(() => finish({ status: "error" }));
     });
   } catch { return { status: "error" }; }
@@ -146,22 +146,31 @@ export async function saveOfflineScene(scene, token, password) {
       const now = Date.now(), elapsed = Math.max(now - token.startedAt, performance.now() - token.startedMono);
       if (!current(token) || now < token.startedAt || now >= deadline || elapsed >= duration) return false;
       const id = crypto.randomUUID();
-      const continuity = await workerClock("OFFLINE_CLOCK_SEED", id, elapsed, deadline - token.startedAt, record()?.id ?? null);
-      // The worker may process or reply long after the seed was sent. Consume all
-      // observed time before committing, and use this same sample for both anchors.
-      const commitWall = Date.now(), commitMono = performance.now();
-      const commitElapsed = Math.max(elapsed, continuity?.elapsed ?? 0,
-        commitWall - token.startedAt, commitMono - token.startedMono);
-      if (!Number.isFinite(continuity?.elapsed) || !current(token) || commitWall < now ||
-        commitWall >= deadline || commitElapsed >= deadline - token.startedAt) return false;
-      // One atomic storage replacement preserves the previous ciphertext on quota/write failure.
-      localStorage.setItem(RECORD, JSON.stringify({ id, epoch: token.epoch.slice(token.epoch.lastIndexOf(":") + 1),
-        scope: token.scope, salt: encode(salt), iv: encode(iv), cipher: encode(new Uint8Array(cipher)),
-        clock: { wall: commitWall, elapsed: commitElapsed } }));
-      if (!current(token) || record()?.id !== id) return false;
-      pruneClocks(id);
-      documentClocks.set(id, { wall: commitWall, mono: commitMono, elapsed: commitElapsed });
-      notify(); return true;
+      let committed = false;
+      try {
+        const continuity = await workerClock("OFFLINE_CLOCK_SEED", id, elapsed, deadline - token.startedAt);
+        // The worker may process or reply long after the seed was sent. Consume all
+        // observed time before committing, and use this same sample for both anchors.
+        const commitWall = Date.now(), commitMono = performance.now();
+        const commitElapsed = Math.max(elapsed, continuity?.elapsed ?? 0,
+          commitWall - token.startedAt, commitMono - token.startedMono);
+        if (!Number.isFinite(continuity?.elapsed) || !current(token) || commitWall < now ||
+          commitWall >= deadline || commitElapsed >= deadline - token.startedAt) return false;
+        // One atomic storage replacement preserves the previous ciphertext on quota/write failure.
+        localStorage.setItem(RECORD, JSON.stringify({ id, epoch: token.epoch.slice(token.epoch.lastIndexOf(":") + 1),
+          scope: token.scope, salt: encode(salt), iv: encode(iv), cipher: encode(new Uint8Array(cipher)),
+          clock: { wall: commitWall, elapsed: commitElapsed } }));
+        if (!current(token) || record()?.id !== id) return false;
+        committed = true;
+        // Confirmation is sent only after the atomic write and identity checks.
+        // Lost confirmations retain extra evidence; they cannot remove protection.
+        void workerClock("OFFLINE_CLOCK_COMMIT", id);
+        pruneClocks(id);
+        documentClocks.set(id, { wall: commitWall, mono: commitMono, elapsed: commitElapsed });
+        notify(); return true;
+      } finally {
+        if (!committed) void workerClock("OFFLINE_CLOCK_ABORT", id);
+      }
     });
   } catch { return false; }
 }
