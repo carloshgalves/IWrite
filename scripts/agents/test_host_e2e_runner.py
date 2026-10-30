@@ -69,6 +69,9 @@ class HostE2ERunnerTests(unittest.TestCase):
         self.assertIn('export OTEL_TRACES_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp', source)
         self.assertIn('summary[\'negative_control_detected\']', source)
         self.assertIn('"$collector_pid"', source)
+        self.assertIn('OTEL_EXPORTER_OTLP_TRACES_ENDPOINT="$IWRITE_TEST_OTLP_ENDPOINT/v1/traces"', source)
+        self.assertIn('OTEL_EXPORTER_OTLP_LOGS_ENDPOINT="$IWRITE_TEST_OTLP_ENDPOINT/v1/logs"', source)
+        self.assertIn('unset OTEL_EXPORTER_OTLP_HEADERS', source)
 
     def test_do_not_leave_or_overwrite_authenticated_browser_data(self):
         source = self.source

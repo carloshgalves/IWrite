@@ -77,6 +77,10 @@ class DisposablePostgresSafetyTests(unittest.TestCase):
         self.assertIn('export TEST_DB_MAINTENANCE_URL=', source)
         self.assertNotIn("docker system prune", source)
 
+    def test_full_backend_suite_requires_explicit_scope(self):
+        self.assertIn('${IWRITE_TEST_BACKEND_SCOPE:-owner-matrix}', self.source)
+        self.assertIn('all) ./mvnw -s .mvn/local-settings.xml test', self.source)
+
 
 if __name__ == "__main__":
     unittest.main()

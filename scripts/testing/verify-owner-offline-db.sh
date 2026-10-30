@@ -116,6 +116,10 @@ echo "[test] HEAD=$head; disposable PostgreSQL on 127.0.0.1:$port"
   export TEST_DB_URL="jdbc:postgresql://127.0.0.1:$port/iwrite_304_test"
   export TEST_DB_MAINTENANCE_URL="jdbc:postgresql://127.0.0.1:$port/postgres"
   export TEST_DB_USERNAME=postgres TEST_DB_PASSWORD=iwrite304temporary
-  ./mvnw -s .mvn/local-settings.xml -Dtest=ManuscriptContractRoleMatrixIntegrationTest test
+  case "${IWRITE_TEST_BACKEND_SCOPE:-owner-matrix}" in
+    all) ./mvnw -s .mvn/local-settings.xml test;;
+    owner-matrix) ./mvnw -s .mvn/local-settings.xml -Dtest=ManuscriptContractRoleMatrixIntegrationTest test;;
+    *) echo "Unknown IWRITE_TEST_BACKEND_SCOPE; use all or owner-matrix" >&2; exit 2;;
+  esac
 ) 2>&1 | tee "$log_file"
 echo "[test] PASS: isolated PostgreSQL HTTP matrix. Log: $log_file"
