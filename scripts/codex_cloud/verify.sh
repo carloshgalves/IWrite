@@ -90,7 +90,7 @@ creation_started=1
 if ! cid="$(docker run -d --name "$name" \
   --label "iwrite.codex.temporary=true" \
   --label "iwrite.codex.run=$run_id" \
-  --tmpfs /var/lib/postgresql/data:rw,size=1g \
+  --mount type=tmpfs,destination=/var/lib/postgresql/data,tmpfs-size=1073741824 \
   -e POSTGRES_DB=iwrite -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=codex_test_only \
   -p 127.0.0.1::5432 postgres:16@sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5)"; then
   echo "BLOCKED_ENV: Docker failed to start test DB; verifying cleanup by name and label" >&2
