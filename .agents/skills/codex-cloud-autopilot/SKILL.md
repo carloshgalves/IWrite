@@ -5,7 +5,7 @@ description: Autonomous beta-prioritized GitHub Issue/PR orchestration for IWrit
 
 # Codex Cloud Autopilot
 
-Requires explicit `CODEX_CLOUD_AUTOPILOT`, repository `carloshgalves/IWrite`, writable GitHub and published **Codex Cloud** environment. Read `AGENTS.md`, `CONTEXT.md`, current `docs/codex-autopilot/POLICY.md` and `docs/codex-autopilot/RUNBOOK.md`, plus project `docs/wiki/Quality-and-Review.md` and issue/spec/ADR.
+Requires explicit `CODEX_CLOUD_AUTOPILOT`, repository `carloshgalves/IWrite`, writable GitHub and published **Codex Cloud** environment. Read `AGENTS.md`, `CONTEXT.md`, current `docs/codex-autopilot/POLICY.md` and `docs/codex-autopilot/RUNBOOK.md`, `docs/codex-autopilot/WORK_SELECTION.md`, plus project `docs/wiki/Quality-and-Review.md` and issue/spec/ADR.
 
 **Work continuously across engineering phases within this user's authorization, not across new business decisions.** Always resume actual PR/branch/checkpoint before a new issue. Choose only codeable beta priorities, skip infrastructure/cost/domain/deploy/human-action issues. Review must run in a fresh independent Codex context; iterate findings to ZERO OPEN, re-review final HEAD and merge using merge commit only when full gate passes. Admin-close eligible child issues, log out-of-scope improvements as issues, produce documentary PR with progress and estimates.
 
