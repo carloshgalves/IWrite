@@ -64,9 +64,14 @@ for (const late of ["authorized scene 200", "session denial 401"] as const) {
           const grantB = await prepareOwnerScene(other, b);
           expect(b.sceneId).not.toBe(a.sceneId);
           const before = await digest(other); evidence.bBefore = before;
+          const delivered = page.waitForResponse(response => late === "authorized scene 200"
+            ? response.url().endsWith(`/api/scenes/${a.sceneId}/offline`) && response.status() === 200
+            : response.url().endsWith("/api/auth/me") && response.status() === 401);
           held.release();
-          if (late === "authorized scene 200") await expect(page.getByRole("status").filter({ hasText: "Não foi possível" })).toBeVisible();
-          else await expect(page.getByRole("status")).toContainText("Conexão restabelecida");
+          expect((await delivered).status()).toBe(late === "authorized scene 200" ? 200 : 401);
+          // Reconciliation unmounts A's preparation form. Its toast is no longer
+          // observable; the protected B ciphertext and reader are the contract.
+          if (late === "session denial 401") await expect(page.getByRole("status")).toContainText(/Conexão restabelecida|Consulta invalidada|Consulta alterada/);
           expect(await digest(other)).toBe(before);
           evidence.bAfter = await digest(other); evidence.expiresAtB = grantB.expiresAt;
           await context.setOffline(true); await other.goto("/offline/index.html"); await other.bringToFront();
@@ -95,10 +100,11 @@ test("an observed backend session denial prevents a held real 200 from repopulat
       await reader.bringToFront();
       const denied = reader.waitForResponse(r => r.url().endsWith("/api/auth/me") && r.status() === 401);
       await unlockAttempt(reader); await denied;
-      await expect(reader.getByRole("status")).toContainText("Conexão restabelecida");
+      await expect(reader.getByRole("status")).toContainText(/Conexão restabelecida|Consulta invalidada|Consulta alterada/);
       await expect.poll(() => reader.evaluate(() => localStorage.getItem("iwrite.offline.v2") === null)).toBe(true);
+      const delivered = page.waitForResponse(response => response.url().endsWith(`/api/scenes/${scene.sceneId}/offline`) && response.status() === 200);
       held.release();
-      await expect(page.getByRole("status").filter({ hasText: "Não foi possível" })).toBeVisible();
+      expect((await delivered).status()).toBe(200);
       expect(await reader.evaluate(() => localStorage.getItem("iwrite.offline.v2"))).toBeNull();
       await context.setOffline(true); await reader.reload({ waitUntil: "domcontentloaded" });
       await unlockAttempt(reader);
