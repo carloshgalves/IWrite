@@ -9,6 +9,20 @@
 5. Create recurring **cloud** task at **06:30 America/Fortaleza**, not desktop-local worktree. Paste `docs/codex-autopilot/PROMPT.md`; run manually once as a pilot. If your Codex account offers only local scheduled tasks, don't claim the machine can be off: use a verified cloud scheduler product instead.
 6. Confirm no other scheduled writer owns the same repo. CRM and IWrite use different accounts/environments, never share secrets/contexts, migration lanes or report branches.
 
+### Smoke de validação — IWrite (sempre em ambiente de teste isolado)
+
+Comandos candidatos, executar apenas quando dependências estiverem instaladas e a sessão cloud tiver privilégios adequados:
+
+```bash
+python3 scripts/codex_autopilot_preflight.py
+python3 -m unittest discover -s scripts -p 'test_codex_autopilot_gate.py'
+./mvnw -s .mvn/local-settings.xml test
+(cd web && npm ci && npm test -- --runInBand)  # ajustar flags à versão do runner; registrar falha se inválida
+(cd web && npm run lint && npm run build)
+```
+
+Não afirmar que os comandos acima já foram executados. Testes dependentes de PostgreSQL real devem empregar somente Testcontainers/Compose criados para a execução, com teardown `trap` e verificação final. Não remover volume de banco persistente existente nem instalar Docker com privilégio elevado por conta própria.
+
 ## Failure classes and response
 
 | Failure | Action |
