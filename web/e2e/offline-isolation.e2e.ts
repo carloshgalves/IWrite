@@ -120,23 +120,3 @@ test("invalidation between A's generation check and storage write preserves B's 
     await cdp.send("Debugger.disable"); await old.catch(() => undefined); await cdp.detach();
   }
 });
-
-test("reader telemetry collection detects a negative canary control and stays free of private content", async ({ page, context }) => {
-  const outgoing: string[] = [], consoleOutput: string[] = [];
-  context.on("request", request => outgoing.push(`${request.url()} ${request.postData() ?? ""}`));
-  page.on("console", message => consoleOutput.push(message.text()));
-  await prepareSyntheticScene(page);
-  await page.route("**/api/telemetry-canary", route => route.fulfill({ status: 204 }));
-  // Prove the collector is active before inspecting an otherwise silent reader.
-  await page.evaluate(async canary => { await fetch("/api/telemetry-canary", { method: "POST", body: canary }); }, manuscriptCanary);
-  expect(outgoing.some(value => value.includes(manuscriptCanary))).toBe(true);
-  outgoing.length = 0; consoleOutput.length = 0;
-  await context.setOffline(true); await page.reload({ waitUntil: "domcontentloaded" });
-  await unlock(page);
-  await page.getByRole("button", { name: "Bloquear", exact: true }).click();
-  await unlock(page);
-  for (const canary of [manuscriptCanary, "SYNTHETIC_PRIVATE_TITLE_304", localPassword]) {
-    expect([...outgoing, ...consoleOutput].some(value => value.includes(canary))).toBe(false);
-  }
-  expect(outgoing.some(value => /umami|telemetry|analytics|otlp|traces|collect/i.test(value))).toBe(false);
-});

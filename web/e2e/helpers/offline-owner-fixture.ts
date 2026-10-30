@@ -20,8 +20,8 @@ export async function ownerMutation(page: Page, path: string, method: "POST" | "
   return page.request.fetch(path, { method, data, headers: { "X-XSRF-TOKEN": token ?? "" } });
 }
 
-export async function withOwnerScene(page: Page, run: (scene: OwnerScene) => Promise<void>) {
-  await loginOwner(page, "A");
+export async function withOwnerScene(page: Page, run: (scene: OwnerScene) => Promise<void>, author: "A" | "B" = "A", content = manuscriptCanary) {
+  await loginOwner(page, author);
   let bookId: string | undefined;
   async function create(path: string, data: unknown): Promise<{ id: string }> {
     const response = await ownerMutation(page, path, "POST", data);
@@ -34,8 +34,8 @@ export async function withOwnerScene(page: Page, run: (scene: OwnerScene) => Pro
     const section = await create(`/api/books/${bookId}/sections`, { title: "Synthetic section", type: "PART", sortOrder: 0 });
     const chapter = await create(`/api/sections/${section.id}/chapters`, { title: "Synthetic chapter", sortOrder: 0 });
     const scene = await create(`/api/chapters/${chapter.id}/scenes`, {
-      title: "Synthetic offline scene", status: "DRAFT", sortOrder: 0, contentText: manuscriptCanary,
-      contentJson: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: manuscriptCanary }] }] }),
+      title: "SYNTHETIC_PRIVATE_TITLE_304", status: "DRAFT", sortOrder: 0, contentText: content,
+      contentJson: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: content }] }] }),
     });
     await run({ bookId, sceneId: scene.id });
   } finally {
@@ -44,7 +44,7 @@ export async function withOwnerScene(page: Page, run: (scene: OwnerScene) => Pro
       // The journey may have logged out or switched to B. Restore A only for scoped teardown.
       await page.request.get("/api/auth/csrf");
       const login = await ownerMutation(page, "/api/auth/login", "POST", {
-        email: "autor-a@iwrite.local", password: process.env.IWRITE_DEMO_AUTOR_A_PASSWORD,
+        email: `autor-${author.toLowerCase()}@iwrite.local`, password: process.env[`IWRITE_DEMO_AUTOR_${author}_PASSWORD`],
       });
       expect(login.status(), "Cleanup must reauthenticate the fixture owner").toBe(200);
       const response = await ownerMutation(page, `/api/books/${bookId}`, "DELETE");
