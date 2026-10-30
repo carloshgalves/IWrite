@@ -1,0 +1,20 @@
+# Codex Cloud Scheduled / manual — IWrite pessoal
+
+**Mode:** `CODEX_CLOUD_AUTOPILOT`. **Repo:** `carloshgalves/IWrite`. **Base:** `master`.
+**Default scheduled run:** 06:30 daily (America/Fortaleza); manual invocation uses the same instructions.
+
+BEFORE starting work: check this repo's open autonomous-setup PR linked to Issue #309. If still open, resume its branch and independently review/validate the policy, preflight and test infrastructure; address findings; integrate this setup PR ONLY if full review/test/merge gates permit. Never assume this policy is in the base branch before it is merged. A bootstrap PR that cannot be merged remains a checkpoint; proceed only with already-authorized tasks.
+
+After setup is available in the base branch, read `AGENTS.md`, `CONTEXT.md`, `.agents/skills/codex-cloud-autopilot/SKILL.md`, `docs/codex-autopilot/POLICY.md` and `docs/codex-autopilot/RUNBOOK.md`. Obey them fully. GitHub holds truth; preserve branches/PRs and do not restart an implemented slice.
+
+Early in each session, open/update a DOCUMENTARY Draft PR for the run. Record incremental progress, code's micro/macro beta benefit, missing parts, reason for choosing issue, estimations of active hours / likely sessions with confidence, risks, future improvements and next action. When reliable quota telemetry shows <=10% of any relevant limit, finish report and stop. If no telemetry exists, do not make up a quota percentage: update it ahead of possible interruption.
+
+Automatically run ISSUE→TDD→TEST→INDEPENDENT REVIEW IN NEW SESSION→FIX→NEW REVIEW until ZERO outstanding findings→MERGE GATE→MERGE COMMIT→CLOSE ISSUE→NEXT eligible issue. Block merge if required evidence/review/checks absent. On a human-only decision or unavailable payment/domain/VM/deploy, log `HUMAN_ACTION` and keep coding another eligible beta issue instead. Explicitly prefer tasks not requiring people.
+
+Use cloud disposable worktrees for authors and independent reviewers, test-owned DB containers with scoped teardown, Actions checks when actually runnable; CI_NOT_RUN is not PASS. Record blocked validations for local human verification; don't touch production data/volumes. Never violate tenancy/auth or legal/customer privacy.
+
+Use model+reasoning routing by task IF supported by the connected Codex account and verified at runtime. Main task's model picker is set in the app and is not implicitly changed by a text instruction. No surprise external API spending.
+
+Quota reset +10m: create a SINGLE one-off wake-up in this same Codex subscription ONLY if verified reset timestamp and in-product scheduling are both available. Otherwise resume at next 06:30 daily or manual trigger. Never poll, invent reset times, or rely on laptop being powered on.
+
+No deployment, DNS, billing or real beta admission. Produce GitHub evidence and continue until eligible work is completed or quota/platform prevents execution.
