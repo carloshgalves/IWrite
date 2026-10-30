@@ -31,6 +31,10 @@ python3 -m unittest discover -s scripts -p 'test_codex_autopilot_gate.py'
 
 Não afirmar que os comandos acima já foram executados. Testes dependentes de PostgreSQL real devem empregar somente Testcontainers/Compose criados para a execução, com teardown `trap` e verificação final. Não remover volume de banco persistente existente nem instalar Docker com privilégio elevado por conta própria.
 
+## Retomada: prova de continuidade
+
+A seleção deve ler `docs/codex-autopilot/WORK_SELECTION.md`. No piloto, verificar que, havendo PR com implementação e testes já registrados e ausência de review independente no HEAD final (exemplo histórico #307), o orquestrador seleciona `REVIEW_NEW_SESSION` com checkout da **branch da PR** e preserva commits e testes. Nunca usar o número da PR como regra permanente.
+
 ## Failure classes and response
 
 | Failure | Action |
