@@ -1,0 +1,8 @@
+:root { color-scheme: light; font-family: system-ui, sans-serif; background: #f7f7f2; color: #183630; }
+main { max-width: 55rem; padding: 1.5rem; margin: auto; }
+form { display: grid; gap: .75rem; max-width: 30rem; }
+button, input { font: inherit; padding: .75rem; border: 1px solid #627772; border-radius: .3rem; }
+button { cursor: pointer; background: #fff; color: #183630; }
+:focus-visible { outline: 3px solid #287a70; outline-offset: 3px; }
+#text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+a { color: #184d47; }

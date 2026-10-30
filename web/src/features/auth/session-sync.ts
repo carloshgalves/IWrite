@@ -9,6 +9,7 @@ import {
 } from "@/features/auth/session-cache";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
+import { beginOfflineValidation, rejectOfflineValidation, suspendOfflineWorkingSet } from "@/features/offline/working-set";
 
 const CHANNEL_NAME = "iwrite-session-sync";
 const STORAGE_KEY = "iwrite-session-sync";
@@ -64,19 +65,24 @@ export function announceSessionChanged(): void {
 }
 
 async function refetchSession(client: QueryClient) {
-  await client.refetchQueries({ queryKey: SESSION_QUERY_KEY, exact: true });
+  await client.refetchQueries({ queryKey: SESSION_QUERY_KEY, exact: true }, { throwOnError: true });
 }
 
 /**
  * Both remote announcements and focus revalidate the session and purge domain caches
- * unconditionally. The opaque draft namespace is reserved for local recovery; it never relaxes
+ * unconditionally. Pending offline responses are fenced immediately; ciphertext is deleted only
+ * after an accepted online answer (or an observed denial). A failed network check retains its lease.
+ * The opaque draft namespace is reserved for local recovery; it never relaxes
  * cache or authorization checks. Email and workspace display names remain unsuitable identities.
  */
 async function reconcile(queryClient: QueryClient): Promise<void> {
+  const validation = beginOfflineValidation();
   await queryClient.cancelQueries();
-  purgeAuthenticatedCaches(queryClient);
+  purgeAuthenticatedCaches(queryClient, true);
   markReconciliationStart(queryClient);
-  await refetchSession(queryClient);
+  try { await refetchSession(queryClient); }
+  catch { return; } // Unknown connectivity/authority: keep the fixed offline lease, block online UI.
+  rejectOfflineValidation(validation);
   if (!queryClient.getQueryData(SESSION_QUERY_KEY)) clearSceneScrollPositions();
   // A session worth keeping, not a logout: whatever domain queries are still actively observed (the
   // interstitial screen may or may not have actually unmounted them - React is free to collapse
@@ -108,6 +114,7 @@ export function useSessionReconciliation(): boolean {
     unmountedRef.current = false;
 
     async function runReconciliation() {
+      suspendOfflineWorkingSet();
       if (runningRef.current) {
         // A second (or third) trigger arrived mid-check — e.g. a fast logout-then-login in another
         // tab, or focus and visibilitychange landing back to back. Its answer might already be stale
@@ -154,7 +161,7 @@ export function useSessionReconciliation(): boolean {
     }
 
     function onFocusLike() {
-      if (document.visibilityState === "hidden") return;
+      if (!navigator.onLine || document.visibilityState === "hidden") return;
       // A broadcast/storage trigger is never deduped this way — every distinct remote announcement
       // still runs its own reconciliation (or queues one, above). Only focus and visibilitychange,
       // which routinely fire back to back, synchronously, for the same real-world event, are
@@ -170,6 +177,8 @@ export function useSessionReconciliation(): boolean {
       void runReconciliation();
     }
     window.addEventListener("focus", onFocusLike);
+    const onOnline = () => { void runReconciliation(); };
+    window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onFocusLike);
 
     return () => {
@@ -177,6 +186,7 @@ export function useSessionReconciliation(): boolean {
       channel?.close();
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", onFocusLike);
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onFocusLike);
     };
   }, [queryClient]);

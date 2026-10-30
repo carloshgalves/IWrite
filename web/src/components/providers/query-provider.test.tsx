@@ -1,13 +1,31 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect, type ReactElement } from "react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { webcrypto } from "node:crypto";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { LoginForm } from "@/features/auth/components/login-form";
 import { RegisterForm } from "@/features/auth/components/register-form";
 import { SessionGuard } from "@/features/auth/components/session-guard";
 import { ApiError } from "@/lib/api/client";
 import { listDrafts, writeDraft } from "@/features/scenes/drafts/draft-store";
+import { offlineRuntime } from "@/test/offline-runtime";
+import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflineScene } from "@/features/offline/working-set";
+
+const offlinePassword = "synthetic local passphrase";
+async function prepareOwnerScene(scope: string) {
+  offlineRuntime();
+  vi.stubGlobal("crypto", webcrypto);
+  adoptOfflineScope(scope);
+  const now = Date.now();
+  const grant = { scope, bookId: `book-${scope}`, sceneId: `scene-${scope}`, title: "SYNTHETIC OWNER TITLE",
+    contentText: "SYNTHETIC OWNER CONTENT", contentRevision: 1, capabilities: ["READ_MANUSCRIPT"],
+    validatedAt: new Date(now).toISOString(), expiresAt: new Date(now + 259200000).toISOString() };
+  expect(await saveOfflineScene(grant, beginOfflineValidation(scope), offlinePassword)).toBe(true);
+  expect((await openOfflineScene(offlinePassword)).scene).toEqual(grant);
+  return grant;
+}
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const authApi = vi.hoisted(() => ({ login: vi.fn(), register: vi.fn(), fetchSession: vi.fn(), logout: vi.fn() }));
 const booksApi = vi.hoisted(() => ({ fetchBooks: vi.fn() }));
@@ -340,11 +358,12 @@ describe("QueryProvider — limpeza de cache em 401 global", () => {
     expect(screen.queryByText("Livro obsoleto do Autor A")).not.toBeInTheDocument();
   });
 
-  test("mutation antiga de A em voo é purgada pela geração após o login B, não repopula o cache", async () => {
+  test("mutation antiga de A após login B limpa projeções obsoletas e preserva ciphertext real de B", async () => {
     const resolveRef: { current: (() => void) | null } = { current: null };
     const { rerender } = renderApp(<DelayedMutation resolveRef={resolveRef} />, (c) => (client = c));
     expect(await screen.findByText("Livro do Autor A")).toBeInTheDocument();
     await waitFor(() => expect(resolveRef.current).not.toBeNull());
+    await prepareOwnerScene(sessionA.draftScope);
 
     navigation.pathname = "/login";
     rerender(
@@ -365,13 +384,47 @@ describe("QueryProvider — limpeza de cache em 401 global", () => {
     );
     expect(await screen.findByText("Livro do Autor B")).toBeInTheDocument();
 
-    // Only now does A's stale write land — after B's session has already replaced A's.
-    act(() => resolveRef.current!());
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    // The identity switch still removes A's offline snapshot before B prepares its own.
+    expect((await openOfflineScene(offlinePassword)).scene).toBeNull();
+    const grantB = await prepareOwnerScene(sessionB.draftScope);
+    const ciphertext = localStorage.getItem("iwrite.offline.v2");
+    expect(ciphertext).not.toContain(grantB.contentText);
+    expect(ciphertext).not.toContain(offlinePassword);
 
-    expect(client.getQueryData(["books"])).not.toEqual(["Rascunho não salvo do Autor A"]);
+    // Only now does A's stale write land — after B's session has already replaced A's.
+    await act(async () => { resolveRef.current!(); });
+
+    expect(client.getQueryData(["books"])).toBeUndefined();
     expect(screen.queryByText("Rascunho não salvo do Autor A")).not.toBeInTheDocument();
+    expect(client.getQueryData(["auth", "session"])).toEqual(sessionB);
+    expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+    expect((await openOfflineScene(offlinePassword)).scene).toEqual(grantB);
   });
+
+  test.each(["logout", "query 401", "query 403", "query 404", "mutation 401", "mutation 403", "mutation 404"])(
+    "limpeza obrigatória de %s remove ciphertext real da identidade atual", async event => {
+      renderApp(null, c => (client = c));
+      await screen.findByText("Livro do Autor A");
+      await prepareOwnerScene(sessionA.draftScope);
+      if (event === "logout") {
+        fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+        await waitFor(() => expect(authApi.logout).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/login"));
+      } else {
+        const error = new ApiError("Synthetic observed denial", Number(event.split(" ")[1]));
+        await act(async () => {
+          if (event.startsWith("query")) {
+            await client.fetchQuery({ queryKey: ["observed-denial"], queryFn: () => Promise.reject(error), retry: false }).catch(() => undefined);
+          } else {
+            const mutation = client.getMutationCache().build(client, { mutationFn: () => Promise.reject(error), retry: false });
+            await mutation.execute(undefined).catch(() => undefined);
+          }
+        });
+      }
+      expect((await openOfflineScene(offlinePassword)).scene).toBeNull();
+      expect(localStorage.getItem("iwrite.offline.v2")).toBeNull();
+    },
+  );
 
   test("401 atrasado de A não encerra a sessão B nem apaga seu rascunho", async () => {
     const { rerender } = renderApp(null, (c) => (client = c));

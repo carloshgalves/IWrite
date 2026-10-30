@@ -1,0 +1,110 @@
+{
+  "code_head": "8ee5e0cce148f3fb45763703d41a464c385443a6",
+  "initial_head": "0c5bdd9b92f6c3e7552a1452e374ffffaf062a87",
+  "branch": "agent/orchestrate/issue-304",
+  "orchestrator_budget": "6/6 unchanged",
+  "findings": {
+    "F1": "PASS: existing validated checkpoint preserved",
+    "F2": "PASS: real installed Owner PWA",
+    "F3": "VALIDATION_BLOCKED: Owner revocation contract and physical host suspension"
+  },
+  "validation": {
+    "frontend": {
+      "tests_passed": 640,
+      "files_passed": 62,
+      "line_coverage_percent": 89.09,
+      "exit_code": 0
+    },
+    "backend_remaining": {
+      "classes_passed": 96,
+      "tests_passed": 795,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "exit_code": 0,
+      "overlap_with_preserved_classes": 0
+    },
+    "prior_backend": {
+      "classes_completed": 34,
+      "tests_completed": 296,
+      "whole_run": "INCONCLUSIVE: no final exit/cleanup receipt; not recertified"
+    },
+    "pwa": {
+      "passed": 5,
+      "exit_code": 0,
+      "includes_auth_setup": true
+    },
+    "telemetry_and_concurrency": {
+      "passed": 5,
+      "exit_code": 0,
+      "includes_auth_setup": true
+    },
+    "collector_controls": {
+      "detected_synthetic_leaks": 8,
+      "mutation_controls_detected": 3,
+      "exit_code": 0
+    },
+    "types": {
+      "exit_code": 0
+    },
+    "full_eslint": {
+      "exit_code": 0
+    },
+    "backend_and_frontend_builds": {
+      "exit_code": 0
+    },
+    "diff_check": {
+      "exit_code": 0
+    }
+  },
+  "source_sha256": {
+    "web/e2e/helpers/offline-evidence.ts": "38a8a696b4cb79588b0fae5dbcd35d12cf83c721492922441d785ffff00e9bd1",
+    "web/e2e/offline-installed.e2e.ts": "9bf70438aaac2036636565f02a38f7b7fe4cbd247427559b21c4d3acbb1ca98f",
+    "web/e2e/offline-integrated-security.e2e.ts": "978277dcafe3061950fb379e1c0be7512b923d6a9a1b89a66b63a6702134c5dc",
+    "web/e2e/offline-authenticated-telemetry.e2e.ts": "ebd2db75511cf146aadc07560a48ca3bafefdd0f10ca23de4019d7e81583fe6d",
+    "scripts/testing/verify-offline-telemetry-controls.py": "f5745426414accf57ddcc3ed9fb60919114f519f97d407fc8642603014898aa9"
+  },
+  "artifact_sha256": {
+    "target/issue-304-resume/vitest-full.log": "5833ec84e8834e1fad961371c10b0f779e72265e3c84d621b26e8e974e2a28f0",
+    "target/issue-304-resume/backend-remaining.log": "13d543371b683d621c93de8eb4c943a545c53c97ae3085fbb37253ab5aafc45d",
+    "target/issue-304-resume/telemetry-final.log": "e599aee95e29e5aa31abb6885cbc9c70275f8f3e90299faa36fe4e6427f0e14d",
+    "target/issue-304-resume/pwa-final.log": "74a79e9fedcb097060259b610081702a33fe2ee33eca6b5220b96b1327415390",
+    "target/issue-304-resume/collector-controls.json": "4ce0bb0a1377bc4cb7e6226bad6bd0d5e77686a3ec2ecf33b6cb56fe79014ac5",
+    "target/issue-304-resume/cleanup-final.json": "eb27a1c4db570666d94c627a0f966c379179f9cffea1c2bbcd2bff7b9751d0e3",
+    "target/issue-304-resume/ci-code-final.jsonl": "3708681d5df87a6174fdad20162515e585db58cd0356ddab41d1412352a3f471"
+  },
+  "cleanup": {
+    "checked_at_utc": "2026-10-30T03:16:22.025660+00:00",
+    "protected_container": "782022977d9e5b25933f344e420b77b1699ef4b532f9bc8ed9c1e278697da2d9 exited volume:iwrite_iwrite_pgdata",
+    "protected_volume": "iwrite_iwrite_pgdata",
+    "test_resources": {
+      "iwrite.test.owner-offline.run": {
+        "containers": [],
+        "volumes": [],
+        "networks": []
+      },
+      "iwrite.test.owner-offline-e2e.run": {
+        "containers": [],
+        "volumes": [],
+        "networks": []
+      }
+    },
+    "chrome_test_directories_remaining": 0,
+    "pwa_profiles_remaining": 0,
+    "cleanup": "PASS"
+  },
+  "ci": {
+    "code_head": "8ee5e0cce148f3fb45763703d41a464c385443a6",
+    "status": "CI_NOT_RUN / CI_UNAVAILABLE",
+    "runner_id": 0,
+    "steps_per_job": 0,
+    "jobs": 5,
+    "cause": "not established",
+    "runs": [
+      40995668322,
+      40995668311,
+      40995668326
+    ]
+  },
+  "release": "Draft; no independent review launched, merge, deploy, issue closure or beta approval"
+}

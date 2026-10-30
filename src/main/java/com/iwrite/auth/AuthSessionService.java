@@ -92,8 +92,8 @@ public class AuthSessionService implements UserDetailsService {
                 ));
     }
 
-    // Random UUID inputs make the namespace opaque; the client cannot select an identity with it.
-    private static String draftScope(UUID userId, UUID tenantId) {
+    /** Shared device-storage namespace for drafts and authorized offline snapshots; never a grant. */
+    public static String draftScope(UUID userId, UUID tenantId) {
         try {
             byte[] input = ("iwrite-draft-v1:" + userId + ":" + tenantId).getBytes(StandardCharsets.UTF_8);
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(input));

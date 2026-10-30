@@ -15,6 +15,7 @@ import { announceSessionChanged } from "@/features/auth/session-sync";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import { adoptDraftScope, clearDrafts } from "@/features/scenes/drafts/draft-store";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
+import { adoptOfflineScope, invalidateOfflineWorkingSet } from "@/features/offline/working-set";
 
 export { SESSION_QUERY_KEY };
 
@@ -47,6 +48,7 @@ async function applyNewSession(queryClient: QueryClient, router: ReturnType<type
   adoptDraftScope(session.draftScope);
   await queryClient.cancelQueries();
   purgeAuthenticatedCaches(queryClient);
+  adoptOfflineScope(session.draftScope);
   clearSceneScrollPositions();
   markReconciliationStart(queryClient);
 
@@ -93,6 +95,7 @@ export function useLogout() {
       // Everything cached was fetched as this user in this tenant. Dropping the whole cache is the
       // only version of "clear authenticated data" that cannot miss a key.
       clearDrafts();
+      invalidateOfflineWorkingSet();
       queryClient.clear();
       clearSceneScrollPositions();
       announceSessionChanged();

@@ -23,6 +23,8 @@ import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 import { ApiError } from "@/lib/api/client";
 import { clearSceneDrafts, draftEpoch, listDrafts, removeDraft, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
 import { DraftRecoveryPanel } from "@/features/scenes/drafts/draft-recovery-panel";
+import { PrepareOfflineScene } from "@/features/offline/prepare-offline-scene";
+import type { Book } from "@/features/books/types";
 import { trackEvent } from "@/lib/analytics/analytics";
 import { queryKeys } from "@/lib/query/keys";
 import { useSceneScrollRestoration } from "@/features/workspace/scene-scroll";
@@ -937,6 +939,9 @@ export function SceneEditor({
           }}
           onDeleteScene={handleDeleteScene}
         />
+
+        {queryClient.getQueryData<Book>(queryKeys.book(bookId))?.relationship === "OWNER" ?
+          <PrepareOfflineScene key={scene.id} sceneId={scene.id} bookId={bookId} scope={draftScope} /> : null}
 
         <SceneMetadataForm
           formId={METADATA_FORM_ID}

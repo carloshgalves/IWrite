@@ -10,11 +10,14 @@ import com.iwrite.scene.dto.SceneContentRequest;
 import com.iwrite.scene.dto.ScenePlanningRequest;
 import com.iwrite.scene.dto.SceneRequest;
 import com.iwrite.scene.dto.SceneResponse;
+import com.iwrite.scene.dto.OfflineSceneResponse;
 import com.iwrite.scene.dto.SceneUpdateRequest;
 import com.iwrite.scene.service.SceneAnalysisService;
 import com.iwrite.scene.service.SceneService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -53,6 +56,12 @@ public class SceneController {
     @GetMapping("/scenes/{sceneId}")
     public SceneResponse findById(@PathVariable UUID sceneId) {
         return sceneService.findById(sceneId);
+    }
+
+    @GetMapping("/scenes/{sceneId}/offline")
+    public ResponseEntity<OfflineSceneResponse> findOfflineById(@PathVariable UUID sceneId) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(sceneService.findOfflineById(sceneId));
     }
 
     @PatchMapping("/scenes/{sceneId}")

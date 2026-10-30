@@ -83,6 +83,19 @@ class ManuscriptContractRoleMatrixIntegrationTest extends PostgresIntegrationTes
         assertOutlineAndSceneReadable(world, true);
         assertStructureRoutesAccepted(world);
         assertContentSaveAccepted(world);
+
+        String response = mockMvc.perform(get("/api/scenes/{sceneId}/offline", world.scene().id()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.bookId").value(world.book().id().toString()))
+                .andExpect(jsonPath("$.sceneId").value(world.scene().id().toString()))
+                .andExpect(jsonPath("$.capabilities[0]").value("READ_MANUSCRIPT"))
+                .andExpect(jsonPath("$.contentJson").doesNotExist())
+                .andExpect(jsonPath("$.planningNotes").doesNotExist())
+                .andReturn().getResponse().getContentAsString();
+        var grant = objectMapper.readValue(response, com.iwrite.scene.dto.OfflineSceneResponse.class);
+        org.assertj.core.api.Assertions.assertThat(java.time.Duration.between(grant.validatedAt(), grant.expiresAt()))
+                .isEqualTo(java.time.Duration.ofHours(72));
     }
 
     @ParameterizedTest
@@ -92,6 +105,9 @@ class ManuscriptContractRoleMatrixIntegrationTest extends PostgresIntegrationTes
         UUID collaboratorId = grantRole(world.book().id(), role);
 
         switchTo(collaboratorId);
+
+        // Even EDITOR with granted READ_MANUSCRIPT has no backend-proven assignment yet.
+        assertNotFound(get("/api/scenes/{sceneId}/offline", world.scene().id()), "Scene not found");
 
         if (canReadManuscript(role)) {
             assertOutlineAndSceneReadable(world, canSaveSceneContent(role));
@@ -118,6 +134,15 @@ class ManuscriptContractRoleMatrixIntegrationTest extends PostgresIntegrationTes
         assertOutlineAndSceneNotFound(world);
         assertStructureRoutesNotFound(world);
         assertContentSaveNotFound(world);
+        assertNotFound(get("/api/scenes/{sceneId}/offline", world.scene().id()), "Scene not found");
+    }
+
+    @Test
+    void anotherWorkspaceCannotProbeAnOfflineScene() throws Exception {
+        StoryWorld world = createStoryWorld("Synthetic offline isolation");
+        currentUserProvider.switchTo(DEFAULT_USER_ID, UUID.randomUUID(), ZoneId.of("UTC"));
+        assertNotFound(get("/api/scenes/{sceneId}/offline", world.scene().id()), "Scene not found");
+        assertNotFound(get("/api/scenes/{sceneId}/offline", UUID.randomUUID()), "Scene not found");
     }
 
     // Mirrors BookCapabilityPolicy: READ_MANUSCRIPT for Author, Editor and the legacy role;
