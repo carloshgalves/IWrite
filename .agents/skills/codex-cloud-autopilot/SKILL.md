@@ -1,0 +1,18 @@
+---
+name: codex-cloud-autopilot
+description: Autonomous beta-prioritized GitHub Issue/PR orchestration for IWrite pessoal; resume, implement, independent review, remediate, conditional merge, close issues and report. Explicit opt-in.
+---
+
+# Codex Cloud Autopilot
+
+Requires explicit `CODEX_CLOUD_AUTOPILOT`, repository `carloshgalves/IWrite`, writable GitHub and published **Codex Cloud** environment. Read `AGENTS.md`, `CONTEXT.md`, current `docs/codex-autopilot/POLICY.md` and `docs/codex-autopilot/RUNBOOK.md`, `docs/codex-autopilot/WORK_SELECTION.md`, plus project `docs/wiki/Quality-and-Review.md` and issue/spec/ADR.
+
+**Work continuously across engineering phases within this user's authorization, not across new business decisions.** Always resume actual PR/branch/checkpoint before a new issue. Choose only codeable beta priorities, skip infrastructure/cost/domain/deploy/human-action issues. Review must run in a fresh independent Codex context; iterate findings to ZERO OPEN, re-review final HEAD and merge using merge commit only when full gate passes. Admin-close eligible child issues, log out-of-scope improvements as issues, produce documentary PR with progress and estimates.
+
+Start by confirming repo, base `master`, GitHub access, service/test capabilities in the *cloud* sandbox and whether an existing PR/issue has active writer. At any blocker not related to quota, record and work next independent eligible item. If quota exhausted, checkpoint if possible, stop; wake after reset+10m only via verified in-account schedule otherwise fixed 06h30.
+
+Subagents/CLI sessions: use the cheapest **available** model for status/docs, a stronger current code model for medium/high programming, isolated high reasoning for review/security, and special high/xhigh only for an evidenced hard architecture problem. A model name in this skill is not evidence of routing. Never incur API charges using API keys by surprise.
+
+Before any technical merge, verify the factual gate via `scripts/codex_autopilot_gate.py` and invoke the GitHub mutation with `expected_head_sha` equal to the tested and independently reviewed SHA, `merge_method=merge`, or no merge. Follow `scripts/codex_autopilot_merge.py` and POLICY.md. A SHA check without the mutation precondition is forbidden. Never bypass required checks/protections or treat CI_NOT_RUN as PASS.
+
+When no eligible tasks remain, report `IDLE`, and leave no generated fake issue. Never claim a release or production deployment was approved by code merge.
