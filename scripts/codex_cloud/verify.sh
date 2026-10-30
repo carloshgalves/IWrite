@@ -75,8 +75,16 @@ done
 if [ "$ready" -ne 1 ]; then
   echo "BLOCKED_ENV: temporary PostgreSQL health check failed" >&2; exit 2
 fi
-echo "[iwrite-cloud] PostgreSQL ready; running backend tests on isolated port"
-DB_URL="jdbc:postgresql://127.0.0.1:$port/iwrite" \
+echo "[iwrite-cloud] PostgreSQL ready; tests use ONLY the fresh container port"
+# TestDatabaseInitializer executes DROP DATABASE ... WITH (FORCE) and reads
+# TEST_DB_* (not DB_*). Explicitly bind BOTH the test and maintenance URLs
+# to the fresh, test-owned container. Never fall back to localhost:5435.
+test_db_url="jdbc:postgresql://127.0.0.1:${port}/iwrite_test"
+maintenance_db_url="jdbc:postgresql://127.0.0.1:${port}/postgres"
+DB_URL="jdbc:postgresql://127.0.0.1:${port}/iwrite" \
 DB_USERNAME="postgres" DB_PASSWORD="codex_test_only" \
+TEST_DB_URL="$test_db_url" \
+TEST_DB_MAINTENANCE_URL="$maintenance_db_url" \
+TEST_DB_USERNAME="postgres" TEST_DB_PASSWORD="codex_test_only" \
   ./mvnw -s "$maven_settings" -B test
 echo "[iwrite-cloud] Backend test command passed; cleanup follows."
