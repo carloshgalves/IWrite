@@ -106,6 +106,21 @@ describe("SceneEditor content save contract", () => {
     vi.unstubAllGlobals();
   });
 
+  test("without the analysis capability the editor offers no AI control", async () => {
+    renderWithClient(
+      <SceneEditor
+        bookId="book-1"
+        sceneId={sceneForPlanning.id}
+        canMutateStructure
+        onSceneDeleted={vi.fn()}
+      />
+    );
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    expect(screen.queryByRole("button", { name: "Expandir análise com IA" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Analisar com IA" })).not.toBeInTheDocument();
+    expect(mocks.analyzeScene).not.toHaveBeenCalled();
+  });
+
   test("provides one keyboard-focusable scroll region for metadata and long text", async () => {
     const view = renderEditor();
     await screen.findByRole("heading", { name: sceneForPlanning.title });
@@ -126,6 +141,7 @@ describe("SceneEditor content save contract", () => {
         bookId="book-1"
         sceneId={sceneForPlanning.id}
         canMutateStructure
+        canRequestAnalysis
         isFocusMode
         onSceneDeleted={vi.fn()}
       />
@@ -846,11 +862,11 @@ describe("SceneEditor content save contract", () => {
     }));
 
     rerender(
-      <SceneEditor bookId="book-1" sceneId={sceneTwo.id} canMutateStructure onSceneDeleted={vi.fn()} />
+      <SceneEditor bookId="book-1" sceneId={sceneTwo.id} canMutateStructure canRequestAnalysis onSceneDeleted={vi.fn()} />
     );
     await screen.findByRole("heading", { name: sceneTwo.title });
     rerender(
-      <SceneEditor bookId="book-1" sceneId={sceneForPlanning.id} canMutateStructure onSceneDeleted={vi.fn()} />
+      <SceneEditor bookId="book-1" sceneId={sceneForPlanning.id} canMutateStructure canRequestAnalysis onSceneDeleted={vi.fn()} />
     );
 
     await waitFor(() => {
@@ -1255,6 +1271,7 @@ function renderEditor() {
       bookId="book-1"
       sceneId={sceneForPlanning.id}
       canMutateStructure
+      canRequestAnalysis
       onSceneDeleted={vi.fn()}
     />
   );
