@@ -1,18 +1,31 @@
-# F2 — instalação e relançamento Owner
+# F2 — instalação e relançamento Owner — LOCAL_PASS
 
-Origem: parecer 6511529158, base `bbe6ef6`. O teste `web/e2e/offline-installed.e2e.ts` agora autentica Owner real e cria a cena via backend, usando a UI de preparação e a resposta autorizada `/api/scenes/{id}/offline`. Não usa `prepareSyntheticScene`, grants locais nem `stopAllWorkers`.
+Origem: parecer 6511529158. A implementação anterior substituiu o grant sintético por autenticação Owner real, criação da cena no backend e preparação pela UI/endpoint autorizado. A retomada preservou esse trabalho, a branch existente e o orçamento 6/6; nenhuma revisão independente foi iniciada.
 
-Chrome gráfico instala via CDP PWA.install num perfil temporário exclusivo. O teste registra PID e versão do SHA, fecha o contexto persistente (processo inteiro), verifica ESRCH do PID, relança no mesmo perfil, exige about:blank inicial e ativa offline antes de PWA.launch. Exige standalone, cena legível, zero respostas API bem-sucedidas após relançar e hash de ciphertext inalterado. Reabertura/desbloqueio preservam o deadline; document clock control testa 72h exatas, 73h e rollback observado. Cada cenário tem perfil novo e remoção em finally; as credenciais/cookies e payload protegido não são anexados.
+## Prova executada em 2026-10-30 UTC
 
-## Estado medido: VALIDATION_BLOCKED_HOST
+**5/5 Playwright, exit 0** (setup + quatro cenários), em `target/host-e2e-20261030T030305Z-17730-18364/`. PostgreSQL novo em tmpfs, frontend/backend isolados, builds exit 0. `[cleanup] PASS`: processos encerrados e zero containers/volumes/networks de teste. Pacote/binário Chrome temporários e perfis exclusivos removidos; `iwrite-db` e seu volume não foram utilizados.
 
-Preflight em 2026-10-30 UTC: Linux 6.18.54.1-microsoft-standard-WSL2; DISPLAY=:0 e socket X0 presentes; **google-chrome e google-chrome-stable ausentes**. `bash scripts/testing/verify-owner-offline-e2e.sh <worktree-304> --pwa` resulta em exit 2: `System Google Chrome required for PWA installation test; no automatic browser install.` Não houve instalação, processo de PWA ou relançamento. **Não PASS**. TypeScript/ESLint verificam o código, não a jornada gráfica.
+Chrome oficial **156.0.8078.79**, extraído em `/tmp`, sem instalação no sistema. SHA-256 do pacote: `be1a1e161419f5c8272432f6860912550d8e29985e925913fa800493a0d0c955`. O preflight original demonstrou ausência de Chrome; isso foi superado pelo binário temporário explicitamente provisionado. A instalação CDP inicialmente abriu em aba; a preferência nativa [PWA.changeAppUserSettings](https://chromedevtools.github.io/devtools-protocol/tot/PWA/#method-changeAppUserSettings) seleciona `standalone`. Não há emulação de display-mode.
 
-## Procedimento no host autorizado
+Cada cenário instala com `PWA.install`, confirma reconhecimento com `PWA.getOsAppState`, registra versão/PID, encerra o processo inteiro e verifica ESRCH. Relança no mesmo perfil, exige about:blank inicial, desativa a rede antes de `PWA.launch`, exige standalone e `navigator.onLine=false`. Nenhuma resposta API bem-sucedida após relançar. Sem `prepareSyntheticScene`, grants fabricados, restauração de storage ou `stopAllWorkers`.
 
-1. Disponibilizar Google Chrome estável com suporte ao domínio CDP PWA e sessão gráfica autorizada. Usar a branch existente no SHA publicado, dependências frontend presentes e imagem `postgres:16` já disponível.
-2. A partir da worktree #299, executar `bash scripts/testing/verify-owner-offline-e2e.sh <worktree-304> --pwa`. O executor provisiona frontend/backend e PostgreSQL temporário via tmpfs, com teardown registrado antecipadamente. Não usar a Compose persistente.
-3. Verificar quatro cenários, anexos `installed-owner-process-evidence`, SHA, PID encerrado, instalação reconhecida, standalone, zero API após relançar, validade/deadline originais, ciphertext hash antes/depois, negação nos limites e `[cleanup] PASS`. Guardar logs sanitizados e hashes dos artefatos. Falha de CDP/PWA.install ou lançamento deve continuar FAIL/VALIDATION_BLOCKED, jamais ser substituída por inspeção de manifest.
-4. Se CDP PWA estiver indisponível nesse Chrome, executar os mesmos passos pela instalação nativa do menu, encerrar todos os processos desse perfil e reabrir pelo atalho instalado com rede desabilitada; registrar versão, vídeo sem credenciais/conteúdo real, PID/horários e deadline. Essa prova manual não foi executada nesta sessão.
+| Cenário | Resultado observado |
+| --- | --- |
+| Dentro do lease original | PASS: leitura cifrada após relançar; hash inalterado; bloquear/desbloquear preserva o deadline; vencimento posterior nega |
+| 72h exatas | PASS: desbloqueio negado e artigo oculto |
+| 73h | PASS: desbloqueio negado e artigo oculto |
+| Rollback observável de +1h para +30min | PASS: conteúdo previamente legível é ocultado e invalidado |
+| Reabrir após cada negação, restaurando a parede para +1h | PASS: ciphertext removido pela invalidação observada, nova tentativa retorna cena indisponível, artigo permanece oculto |
 
-Limite aceito da opção B: controle de parede em documento não prova passagem de 72h reais nem relógio confiável com navegador fechado. Restauração coordenada de relógio e storage com navegador fechado continua fora da garantia. Suspensão real do SO é um gate separado de F3.
+A segunda rodada confirmou standalone e leitura, mas falhou ao exigir somente a palavra `expirada`: a limpeza assíncrona publica também `Consulta invalidada`. O teste final aceita ambos os estados de negação e acrescenta a tentativa negativa de reabertura acima. As duas execuções anteriores continuam registradas como falhas de expectativas do fixture, sem PASS retroativo.
+
+## Vínculo de fonte e artefatos
+
+A execução foi na base real `109624bf0aae523fc95c595f96df01ab808143b6` mais **somente** `web/e2e/offline-installed.e2e.ts` pendente, conferido antes do provisionamento pelo SHA-256 `9bf70438aaac2036636565f02a38f7b7fe4cbd247427559b21c4d3acbb1ca98f`. O arquivo publicado é idêntico. O runner #299 não foi alterado; uma cópia local exigiu exatamente esse caminho/hash. Não atribuir a execução retroativamente a um checkout limpo de commit posterior.
+
+[Recibos sanitizados preservados](issue-304-pwa-receipts.json) contêm os quatro PIDs encerrados, versões, validade original, hashes e flags de standalone/rede/negação, sem senha, cookies, IDs de recursos ou manuscrito. Originais em `playwright-artifacts/*/installed-owner-process-evidence.json`; stdout/cleanup em `target/issue-304-resume/pwa-final.log`. SHA-256 de `playwright.log`: `3c53050f56929b4a05b37d03b506203eb074c352b7d6f0409ce3eafdc8c4b736`.
+
+TypeScript e ESLint do teste final: exit 0. Suíte frontend completa: **640/640 em 62 arquivos**, cobertura de linhas **89,09%**, `npm test -- --maxWorkers=1`, exit 0; log `target/issue-304-resume/vitest-full.log`. `git diff --check`: exit 0. Autorrevisão delimitada: spec F2 exercitada com backend real; engenharia mantém assertions de instalação/processo/rede/cifra; invariantes de Owner, lease e negação preservadas. Nenhum código de produto foi alterado nesta retomada.
+
+Limite aceito da opção B: os limites de tempo usam o relógio controlado do documento, não 72h físicas. Restauração coordenada de relógio/storage com navegador fechado continua fora da garantia. Suspensão física do SO e revogação de Owner continuam gates separados de F3. O PASS de F2 não autoriza merge/deploy nem encerra #111.

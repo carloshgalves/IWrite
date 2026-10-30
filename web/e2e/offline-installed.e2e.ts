@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { chromium, expect, test, type BrowserContext } from "@playwright/test";
 import { localPassword, unlock } from "./helpers/offline-fixture";
 import { loginOwner, prepareOwnerScene, withOwnerScene } from "./helpers/offline-owner-fixture";
+import { recordOfflineEvidence } from "./helpers/offline-evidence";
 
 // Explicit host gate. A missing graphical Chrome is VALIDATION_BLOCKED_HOST,
 // never a successful manifest check or a synthetic local authorization.
@@ -39,8 +40,14 @@ for (const boundary of ["within original lease", "exactly 72h", "73h", "observab
         const originalHash = await ciphertextHash(preparing);
         evidence.ciphertextBefore = originalHash;
         const cdp = await context.newCDPSession(preparing);
+        evidence.browserVersion = (await cdp.send("Browser.getVersion")).product;
         await cdp.send("PWA.install", { manifestId, installUrlOrBundleUrl: new URL("/offline/index.html", baseURL).href });
         evidence.install = "PWA.install acknowledged by real Chrome";
+        // CDP installation can default to opening in a browser tab. Select the
+        // real Chrome user preference corresponding to "open in app window".
+        await cdp.send("PWA.changeAppUserSettings", { manifestId, displayMode: "standalone" });
+        await cdp.send("PWA.getOsAppState", { manifestId });
+        evidence.osInstallRecognized = true;
         const browserSession = await context.browser()!.newBrowserCDPSession();
         const processes = await browserSession.send("SystemInfo.getProcessInfo");
         const browserPid = processes.processInfo.find(p => p.type === "browser")?.id;
@@ -66,8 +73,10 @@ for (const boundary of ["within original lease", "exactly 72h", "73h", "observab
         await relaunch.send("PWA.launch", { manifestId });
         const app = await opened;
         await expect(app.getByRole("heading", { name: "Consulta offline", exact: true })).toBeVisible();
-        expect(await app.evaluate(() => matchMedia("(display-mode: standalone)").matches)).toBe(true);
-        expect(await app.evaluate(() => navigator.onLine)).toBe(false);
+        evidence.standalone = await app.evaluate(() => matchMedia("(display-mode: standalone)").matches);
+        evidence.onlineAfterRelaunch = await app.evaluate(() => navigator.onLine);
+        expect(evidence.standalone).toBe(true);
+        expect(evidence.onlineAfterRelaunch).toBe(false);
         const validated = Date.parse(grant.validatedAt);
         await app.clock.install({ time: validated + (boundary === "exactly 72h" ? 72 : boundary === "73h" ? 73 : 1) * 3600000 });
         if (boundary === "within original lease" || boundary === "observable rollback") {
@@ -88,8 +97,18 @@ for (const boundary of ["within original lease", "exactly 72h", "73h", "observab
           await app.getByLabel("Senha local da consulta offline").fill(localPassword);
           await app.getByRole("button", { name: "Desbloquear cena" }).click();
         }
-        await expect(app.getByRole("status")).toContainText("expirada");
+        await expect(app.getByRole("status")).toContainText(/expirada|invalidada/);
         await expect(app.locator("article#scene")).toBeHidden();
+        evidence.boundaryDenied = true;
+        // A denial already observed must survive restoring the document wall
+        // clock. Wait for its cleanup before making a new unlock attempt.
+        await expect.poll(() => app.evaluate(() => localStorage.getItem("iwrite.offline.v2") === null)).toBe(true);
+        await app.clock.setSystemTime(validated + 3600000);
+        await app.getByLabel("Senha local da consulta offline").fill(localPassword);
+        await app.getByRole("button", { name: "Desbloquear cena" }).click();
+        await expect(app.getByRole("status")).toContainText("Cena indisponível");
+        await expect(app.locator("article#scene")).toBeHidden();
+        evidence.reopenAfterObservedDenialDenied = true;
         evidence.successfulApiResponsesAfterRelaunch = authorizedResponses;
         expect(authorizedResponses).toBe(0);
         await relaunch.send("PWA.uninstall", { manifestId });
@@ -98,7 +117,7 @@ for (const boundary of ["within original lease", "exactly 72h", "73h", "observab
       try { await context?.close(); }
       finally {
         await rm(profile, { recursive: true, force: true });
-        await test.info().attach("installed-owner-process-evidence", { body: JSON.stringify(evidence, null, 2), contentType: "application/json" });
+        await recordOfflineEvidence("installed-owner-process-evidence", evidence);
       }
     }
   });
