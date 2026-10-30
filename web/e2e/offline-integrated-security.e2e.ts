@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { localPassword, manuscriptCanary, unlock } from "./helpers/offline-fixture";
 import { ownerMutation, prepareOwnerScene, submitOwnerPreparation, withOwnerScene } from "./helpers/offline-owner-fixture";
+import { recordOfflineEvidence } from "./helpers/offline-evidence";
 
 test.use({ storageState: { cookies: [], origins: [] }, trace: "off", video: "off", screenshot: "off" });
 test.setTimeout(120_000);
@@ -57,7 +58,7 @@ for (const late of ["authorized scene 200", "session denial 401"] as const) {
             const response = await route.fetch(); expect(response.status()).toBe(401);
             evidence.delayedStatus = response.status(); held.arrive(); await held.pending;
             await route.fulfill({ response });
-          });
+          }, { times: 1 });
           await page.bringToFront(); await unlockAttempt(page); await held.reached;
         }
         await withOwnerScene(other, async b => {
@@ -80,7 +81,7 @@ for (const late of ["authorized scene 200", "session denial 401"] as const) {
         }, "B", `${manuscriptCanary}_B`);
       } finally { held.release(); await page.unrouteAll({ behavior: "wait" }); await other.close(); }
     });
-    await test.info().attach("real-two-tab-barrier", { body: JSON.stringify(evidence, null, 2), contentType: "application/json" });
+    await recordOfflineEvidence("real-two-tab-barrier", evidence);
   });
 }
 
@@ -111,6 +112,8 @@ test("an observed backend session denial prevents a held real 200 from repopulat
       await expect(reader.locator("article#scene")).toBeHidden();
       await expect(reader.locator("article#scene")).not.toContainText(manuscriptCanary);
       await noProtectedCache(reader);
+      await recordOfflineEvidence("observed-denial-no-repopulation", { sha: sha(), backendStatus: 401,
+        delayedStatus: 200, ciphertextAbsent: true, plaintextHidden: true, protectedApiCacheEntries: 0 });
     } finally { held.release(); await page.unrouteAll({ behavior: "wait" }); await reader.close(); }
   });
 });

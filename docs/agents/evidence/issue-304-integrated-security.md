@@ -30,6 +30,16 @@ A execução validou a base `0c5bdd9` mais somente o teste integrado com SHA-256
 
 Autorrevisão delimitada: Spec — três cenários de sessão/concorrência executados, sem alegar revogação; Engineering — sincronização por resposta HTTP e estado observável, sem depender de toast desmontado; invariantes — preservação de B e limpeza após negação mantidas, sem mudança em autoridade, lease, exportação/#208 ou rascunhos. Isso não substitui revisão independente. Revogação e suspensão continuam bloqueadas abaixo; telemetria será registrada separadamente.
 
+## Captura autenticada e recibos persistidos — LOCAL_PASS
+
+Em `target/host-e2e-20261030T024707Z-11122-27332/`: **5/5 Playwright, exit 0**, incluindo setup, telemetria autenticada e os três cenários integrados. O Java Agent fixado capturou **32 lotes de logs / 161 de traces**, com spans de login e preparação offline, `leaks=0` e `negative_control_detected=true`. O runner também verificou os logs dos processos sem imprimir linhas/canários. Builds e teardown: exit 0 / `[cleanup] PASS`. JVM limitada a 384 MiB. Resumo sanitizado SHA-256 `cdd20ba0612d8b8d70f0c38319891557c1ce0aa6498bdaea8b1efd901b9d1809`; log Playwright `201c39ad47ca5c57ed7d3e6f926e151498755f07a1cce55b9285f7d41d1cd49b`.
+
+Os JSONs de evidência agora são gravados no output do teste e anexados por caminho: o reporter `line` não preservava os anexos inline de testes aprovados. A barreira do 401 usa `times: 1`, para não interceptar a revalidação legítima de B durante o teardown. A primeira execução conjunta revelou essa race do fixture; seus logs foram preservados, sem classificá-la como PASS.
+
+Comando reproduzível dos controles: `python3 scripts/testing/verify-offline-telemetry-controls.py`, na raiz. **Exit 0**: oito vazamentos sintéticos detectados nas rotas normais OTLP de logs/traces, incluindo gzip e credencial efêmera; canal negativo separado também detectado. Três mutantes em cópias temporárias falham por AssertionError: contador normal desativado, gzip não decodificado, canários de credencial omitidos. Quatro processos encerrados e diretório temporário removido. Esse controle testa o coletor, sem afirmar vazamento na aplicação.
+
+Vínculo de fonte: base real `6fd9c17825107d4134dee580a0825e6f42171f24` mais hashes conferidos antes da execução: helper de evidência `38a8a696b4cb79588b0fae5dbcd35d12cf83c721492922441d785ffff00e9bd1`, teste integrado `978277dcafe3061950fb379e1c0be7512b923d6a9a1b89a66b63a6702134c5dc`, teste de telemetria `ebd2db75511cf146aadc07560a48ca3bafefdd0f10ca23de4019d7e81583fe6d`, controles `f5745426414accf57ddcc3ed9fb60919114f519f97d407fc8642603014898aa9`. O manifesto local também registrou o teste PWA pendente, que não integra esse PASS. A cópia local do runner selecionou os dois specs em sequência; o runner #299 permanece intacto. TypeScript, lint dos fontes alterados e diff check: exit 0. Nenhuma nova revisão independente.
+
 ## Suspensão real — VALIDATION_BLOCKED_HOST
 
 Preflight de `python3 scripts/testing/record-offline-host-suspension.py --preflight`: exit 2, kernel WSL2. O guest WSL não certifica suspensão física do Windows. Não executamos suspend, stopAllWorkers, pause de processo ou timer como substituto de suspensão do SO.

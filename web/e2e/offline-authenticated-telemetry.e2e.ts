@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
 import { localPassword, manuscriptCanary, unlock } from "./helpers/offline-fixture";
 import { prepareOwnerScene, withOwnerScene } from "./helpers/offline-owner-fixture";
+import { recordOfflineEvidence } from "./helpers/offline-evidence";
 
 test.use({ storageState: { cookies: [], origins: [] }, trace: "off", video: "off", screenshot: "off" });
 test("authenticated Owner preparation and offline reading export no private canaries", async ({ page, context, request }) => {
@@ -43,7 +44,5 @@ test("authenticated Owner preparation and offline reading export no private cana
   expect(state.leaks).toBe(0);
   expect(state.negative_control_detected).toBe(true);
   expect(browserLeaks).toBe(0);
-  await test.info().attach("authenticated-telemetry-summary", {
-    body: JSON.stringify({ sha, authenticatedPreparation, browserLeaks, telemetryRequests, ...state }, null, 2), contentType: "application/json",
-  });
+  await recordOfflineEvidence("authenticated-telemetry-summary", { sha, authenticatedPreparation, browserLeaks, telemetryRequests, ...state });
 });
