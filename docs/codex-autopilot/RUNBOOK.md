@@ -6,7 +6,7 @@ O passo a passo da **conta pessoal** está em `docs/codex-autopilot/CLOUD_ENVIRO
 
 Esses arquivos estão na PR #310, **não em master antes do merge**. Para setup provisório, usar a branch `feat/issue309-codex-cloud-autopilot`; depois do merge aprovado, republicar o ambiente baseado em `master`.
 
-**STATUS:** configuração preparada no GitHub; ambiente Codex Cloud ainda não publicado nem validado nesta conversa. A publicação exige a interface autenticada, confirmação `Environment published` e piloto real.
+**STATUS em 30/10/2026:** ambiente Codex Cloud IWrite selecionável e **piloto parcial executado**; evidências em [PR #310, checkpoint do piloto](https://github.com/carloshgalves/IWrite/pull/310#issuecomment-6532953289). JDK 21, Node 24, Docker, PostgreSQL temporário, proxy/TLS e testes focalizados foram comprovados na master `e0ae013`. Não é validação integral da #310 nem #307. Bloqueios: revisão independente em nova sessão (`CONNECT 403`/timeout), Actions sem passos executados e comprovação de required checks. NÃO ativar a rotina das 06h30 até resolução e revalidação.
 
 ## Provision cloud first (do not confuse desktop automations)
 
@@ -30,6 +30,30 @@ python3 -m unittest discover -s scripts -p 'test_codex_autopilot_gate.py'
 ```
 
 Não afirmar que os comandos acima já foram executados. Testes dependentes de PostgreSQL real devem empregar somente Testcontainers/Compose criados para a execução, com teardown `trap` e verificação final. Não remover volume de banco persistente existente nem instalar Docker com privilégio elevado por conta própria.
+
+## Remediação de findings do piloto #310 — próxima validação
+
+No checkpoint de 30/10 havia dois findings OPEN:
+- HIGH: `verify.sh backend` entregava `DB_*`, mas `TestDatabaseInitializer` lê `TEST_DB_*` e executa `DROP DATABASE ... WITH (FORCE)`. **Correção proposta na PR #310:** declarar explicitamente `TEST_DB_URL=jdbc:postgresql://127.0.0.1:<porta-aleatória>/iwrite_test`, `TEST_DB_MAINTENANCE_URL=jdbc:postgresql://127.0.0.1:<porta-aleatória>/postgres`, `TEST_DB_USERNAME` e `TEST_DB_PASSWORD` na mesma invocação Maven. Só chamar RESOLVED após rodar cloud real com teste temporário e cleanup comprovado, sem tocar `iwrite-cloud-dev`.
+- MEDIUM: bridge `.claude/skills/codex-cloud-autopilot/SKILL.md` faltava, em desacordo com `.agents/validate-skills.mjs`. Foi criada a ponte exata, seguindo o validador. Confirmar em HEAD posterior executando `node .agents/validate-skills.mjs`.
+
+**Sequência de revalidação em checkout limpo da branch #310 (NÃO na master):**
+
+```bash
+git fetch origin
+git checkout feat/issue309-codex-cloud-autopilot
+git status --short
+node .agents/validate-skills.mjs
+python3 -m unittest discover -s scripts -p 'test_codex_autopilot_gate.py'
+python3 -m unittest discover -s scripts -p 'test_codex_cloud_isolation.py'
+bash -n scripts/codex_cloud/verify.sh
+bash scripts/codex_cloud/verify.sh backend
+git diff --check
+```
+
+A verificação do modo backend só deve ocorrer depois de confirmar o snapshot de HEAD da branch e que o Docker local gerenciado está autorizado; é **destrutiva apenas na base iwrite_test recém-criada**. O teste sintético usa binários falsos, não substitui PostgreSQL real. Registrar Docker `ps -a` e volumes específicos antes/depois; **não** rodar prune nem `compose down -v` no projeto de desenvolvimento. Se não houver cota, persistir estado e parar.
+
+**Bloqueio REVIEW:** `gh` REST/GraphQL rejeitou requisições e o spawn de Codex CLI em shell encontrou `CONNECT 403`/timeout. O **conector GitHub existente** comprovou leitura/escrita de comentários, mas isso não comprova ability de criar uma nova sessão Codex. Testar **uma tarefa cloud nova e separada** ou o produto **Code Review** do Codex para revisão no HEAD da PR. Não tentar repetir `codex exec` em loop, nem abrir proxy irrestrito, nem assumir que o token da CLI funciona dentro da sandbox. Se o produto não disponibilizar uma sessão independente, `BLOCKED_REVIEW` e outra issue elegível; jamais substituir por autorrevisão ou ignorar revisão formal exigida na branch protection.
 
 ## Retomada: prova de continuidade
 
