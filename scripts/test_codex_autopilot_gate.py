@@ -6,13 +6,13 @@ from scripts.codex_autopilot_gate import evaluate
 def state():
     sha = "a" * 40
     return {
-        "repository": "example/repo", "expected_repository": "example/repo",
-        "pr": {"number": 1, "base": "main", "head_sha": sha,
+        "repository": "carloshgalves/IWrite", "expected_repository": "carloshgalves/IWrite",
+        "pr": {"number": 1, "base": "master", "head_sha": sha,
                "mergeable": True, "dependencies_satisfied": True,
                "scope_approved": True},
         "review": {"independent": True, "approved": True, "head_sha": sha,
                    "inventory_complete": True, "unresolved_threads": 0,
-                   "findings": [], "evidence_url": "https://github.com/example/repo/pull/1"},
+                   "findings": [], "evidence_url": "https://github.com/carloshgalves/IWrite/pull/1"},
         "tests": {"head_sha": sha, "executions": [{"cmd": "python -m unittest", "exit": 0}],
                   "scope_coverage_proven": True, "diff_check": True},
         "ci": {"required_checks_known": True, "required_checks_passed": True,
