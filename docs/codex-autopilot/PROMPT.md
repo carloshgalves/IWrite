@@ -3,6 +3,8 @@
 **Mode:** `CODEX_CLOUD_AUTOPILOT`. **Repo:** `carloshgalves/IWrite`. **Base:** `master`.
 **Default scheduled run:** 06:30 daily (America/Fortaleza); manual invocation uses the same instructions.
 
+CLOUD ENVIRONMENT: confirme que o ambiente escolhido é o ambiente privado IWrite da conta pessoal, publicado conforme `docs/codex-autopilot/CLOUD_ENVIRONMENT.md`. Use `bash scripts/codex_cloud/verify.sh preflight` e não acesse volumes locais. Se os scripts ainda não estiverem em master, retome a configuração da PR #310 antes do backlog.
+
 BEFORE starting work: check this repo's open autonomous-setup PR linked to Issue #309. If still open, resume its branch and independently review/validate the policy, preflight and test infrastructure; address findings; integrate this setup PR ONLY if full review/test/merge gates permit. Never assume this policy is in the base branch before it is merged. A bootstrap PR that cannot be merged remains a checkpoint; proceed only with already-authorized tasks.
 
 After setup is available in the base branch, read `AGENTS.md`, `CONTEXT.md`, `.agents/skills/codex-cloud-autopilot/SKILL.md`, `docs/codex-autopilot/POLICY.md` and `docs/codex-autopilot/RUNBOOK.md`. Obey them fully. GitHub holds truth; preserve branches/PRs and do not restart an implemented slice.
