@@ -17,7 +17,7 @@ Comandos candidatos, executar apenas quando dependências estiverem instaladas e
 python3 scripts/codex_autopilot_preflight.py
 python3 -m unittest discover -s scripts -p 'test_codex_autopilot_gate.py'
 ./mvnw -s .mvn/local-settings.xml test
-(cd web && npm ci && npm test -- --runInBand)  # ajustar flags à versão do runner; registrar falha se inválida
+(cd web && npm ci && npm test)  # package.json: vitest run --coverage
 (cd web && npm run lint && npm run build)
 ```
 
