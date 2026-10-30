@@ -5,6 +5,8 @@ description: Autonomous beta-prioritized GitHub Issue/PR orchestration for IWrit
 
 # Codex Cloud Autopilot
 
+Schedule policy: **daily 06:30 America/Fortaleza**, single pilot **30/10/2026 18:55**, manual at any time; all modes share the exact workflow and writer lock. Read `docs/codex-autopilot/SCHEDULING.md`. Consult actual Codex `/status` in interactive TUI if available; when quota <=10% and a supported cloud scheduler is confirmed, dedupe and schedule one restart at the last blocking reset+10min. Otherwise checkpoint and fallback to next 06:30/manual, no false claim of a scheduled Codex task.
+
 Requires explicit `CODEX_CLOUD_AUTOPILOT`, repository `carloshgalves/IWrite`, writable GitHub and published **Codex Cloud** environment. Read `AGENTS.md`, `CONTEXT.md`, current `docs/codex-autopilot/POLICY.md` and `docs/codex-autopilot/RUNBOOK.md`, `docs/codex-autopilot/WORK_SELECTION.md`, plus project `docs/wiki/Quality-and-Review.md` and issue/spec/ADR.
 
 **Work continuously across engineering phases within this user's authorization, not across new business decisions.** Always resume actual PR/branch/checkpoint before a new issue. Choose only codeable beta priorities, skip infrastructure/cost/domain/deploy/human-action issues. Review must run in a fresh independent Codex context; iterate findings to ZERO OPEN, re-review final HEAD and merge using merge commit only when full gate passes. Admin-close eligible child issues, log out-of-scope improvements as issues, produce documentary PR with progress and estimates.
