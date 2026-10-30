@@ -47,8 +47,8 @@ if cmd == "inspect":
             sys.exit(92)
     sys.exit(0)
 if cmd == "run":
-    assert "--name" in args and "--tmpfs" in args
-    assert "/var/lib/postgresql/data:rw,size=1g" in args
+    assert "--name" in args and "--mount" in args
+    assert "type=tmpfs,destination=/var/lib/postgresql/data,tmpfs-size=1073741824" in args
     assert "--label" in args
     assert "127.0.0.1::5432" in args
     assert any(arg.startswith("postgres:16@sha256:") for arg in args)
