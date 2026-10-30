@@ -1,8 +1,8 @@
-"""Synthetic guard for the cloud test-DB launcher.
+"""Synthetic executable contract for test-owned Docker and Maven isolation.
 
-The test invokes the REAL shell script with fake Docker and fake Maven binaries.
-It never starts a container or connects to PostgreSQL. Real DB-backed validation
-is separately required on the published Codex Cloud environment.
+Exercises the REAL verify.sh with fake Docker/Maven in a temporary Git repo.
+No actual daemon, PostgreSQL, Docker volumes or application databases accessed.
+Real cloud integration verification remains required.
 """
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-import textwrap
 import unittest
 
 
@@ -24,29 +23,60 @@ from pathlib import Path
 args = sys.argv[1:]
 if args and args[0].startswith("--host="):
     args = args[1:]
-Path(os.environ["FAKE_DOCKER_LOG"]).open("a", encoding="utf-8").write(json.dumps(args) + "\n")
+log = Path(os.environ["FAKE_DOCKER_LOG"])
+log.open("a", encoding="utf-8").write(json.dumps(args) + "\n")
+state_path = Path(os.environ["FAKE_DOCKER_STATE"])
+state = json.loads(state_path.read_text()) if state_path.exists() else {"exists": False}
+def save():
+    state_path.write_text(json.dumps(state))
 if not args:
     sys.exit(91)
 cmd = args[0]
 if cmd == "info":
     sys.exit(0)
+if cmd == "inspect":
+    if not state["exists"]:
+        sys.exit(1)
+    if "--format" in args:
+        fmt = args[args.index("--format") + 1]
+        if "iwrite.codex.run" in fmt:
+            print(state["owner"])
+        elif "Mounts" in fmt:
+            print("volume" if os.environ.get("FAKE_MOUNT") == "volume" else "tmpfs")
+        else:
+            sys.exit(92)
+    sys.exit(0)
 if cmd == "run":
-    assert "--rm" in args
-    assert "-p" in args and "127.0.0.1::5432" in args
-    assert not any(arg.startswith("--volume") for arg in args)
-    assert not any(arg == "-v" for arg in args)
+    assert "--name" in args and "--tmpfs" in args
+    assert "/var/lib/postgresql/data:rw,size=1g" in args
+    assert "--label" in args
+    assert "127.0.0.1::5432" in args
     assert any(arg.startswith("postgres:16@sha256:") for arg in args)
+    assert not any(arg in ("-v", "--volume") for arg in args)
+    label = next(x for x in args if x.startswith("iwrite.codex.run="))
+    state["exists"] = True
+    state["owner"] = label.split("=", 1)[1]
+    save()
+    if os.environ.get("FAKE_RUN_FAIL") == "1":
+        # A daemon can create the resource and lose its success response.
+        sys.exit(42)
     print("owned-synthetic-container")
     sys.exit(0)
 if cmd == "port":
+    assert state["exists"]
     print("127.0.0.1:45781")
     sys.exit(0)
-if cmd in ("exec", "rm"):
-    assert "owned-synthetic-container" in args
+if cmd == "exec":
+    assert state["exists"]
     sys.exit(0)
-if cmd == "inspect":
-    # docker inspect failing means the test-owned container has been removed.
-    sys.exit(1)
+if cmd == "rm":
+    assert "-fv" in args
+    assert state["exists"]
+    if os.environ.get("FAKE_RM_FAIL") == "1":
+        sys.exit(9)
+    state["exists"] = False
+    save()
+    sys.exit(0)
 sys.exit(92)
 """
 
@@ -63,12 +93,15 @@ for key, expected in required.items():
     if os.environ.get(key) != expected:
         print("UNSAFE_TEST_DB_ENV: " + key, file=sys.stderr)
         sys.exit(63)
+if os.environ.get("FAKE_MAVEN_FAIL") == "1":
+    print("SYNTHETIC_MAVEN_FAILURE", file=sys.stderr)
+    sys.exit(19)
 print("SYNTHETIC_MAVEN_ENV_VERIFIED")
 """
 
 
 class CloudTestDatabaseIsolation(unittest.TestCase):
-    def invoke(self, script: str):
+    def invoke(self, script: str, flags: dict | None = None):
         if not shutil.which("git") or not shutil.which("bash"):
             self.skipTest("git and bash required for this synthetic shell test")
         with tempfile.TemporaryDirectory(prefix="iwrite-isolation-") as tmp:
@@ -87,46 +120,73 @@ class CloudTestDatabaseIsolation(unittest.TestCase):
             maven = root / "mvnw"
             maven.write_text(FAKE_MAVEN, encoding="utf-8")
             maven.chmod(0o755)
-            subprocess.run(
-                ["git", "init", "-q", str(root)],
-                check=True, capture_output=True, text=True,
-            )
+            subprocess.run(["git", "init", "-q", str(root)],
+                           check=True, capture_output=True, text=True)
             log = root / "docker-invocations.jsonl"
+            state_file = root / "fake-docker-state.json"
             env = dict(os.environ)
             env["PATH"] = str(root / "bin") + os.pathsep + env.get("PATH", "")
             env["FAKE_DOCKER_LOG"] = str(log)
-            # Never inherit a developer/runner database destination in the test.
+            env["FAKE_DOCKER_STATE"] = str(state_file)
             for key in ("TEST_DB_URL", "TEST_DB_MAINTENANCE_URL",
                         "TEST_DB_USERNAME", "TEST_DB_PASSWORD",
                         "DB_URL", "DB_USERNAME", "DB_PASSWORD"):
                 env.pop(key, None)
+            env.update(flags or {})
             result = subprocess.run(
                 ["bash", "scripts/codex_cloud/verify.sh", "backend"],
                 cwd=root, env=env, capture_output=True, text=True, timeout=30,
             )
-            invocations = [json.loads(line) for line in log.read_text().splitlines()]
-            return result, invocations
+            calls = [json.loads(line) for line in log.read_text().splitlines()]
+            state = json.loads(state_file.read_text()) if state_file.exists() else {}
+            return result, calls, state
 
-    def test_backend_uses_exclusively_test_owned_database(self):
-        result, calls = self.invoke(SCRIPT.read_text(encoding="utf-8"))
+    def test_success_uses_tmpfs_and_removes_owned_container(self):
+        result, calls, state = self.invoke(SCRIPT.read_text(encoding="utf-8"))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("SYNTHETIC_MAVEN_ENV_VERIFIED", result.stdout)
-        self.assertIn("run", [args[0] for args in calls])
-        self.assertIn("rm", [args[0] for args in calls])
-        self.assertLess(
-            [args[0] for args in calls].index("run"),
-            [args[0] for args in calls].index("rm"),
-        )
+        self.assertIn("run", [x[0] for x in calls])
+        self.assertIn("rm", [x[0] for x in calls])
+        self.assertFalse(state["exists"])
 
-    def test_removing_test_db_url_is_detected_and_still_cleans_up(self):
+    def test_maven_failure_still_removes_owned_container(self):
+        result, calls, state = self.invoke(
+            SCRIPT.read_text(encoding="utf-8"), {"FAKE_MAVEN_FAIL": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SYNTHETIC_MAVEN_FAILURE", result.stderr)
+        self.assertIn("rm", [x[0] for x in calls])
+        self.assertFalse(state["exists"])
+
+    def test_run_failed_after_resource_creation_is_recovered_by_label(self):
+        result, calls, state = self.invoke(
+            SCRIPT.read_text(encoding="utf-8"), {"FAKE_RUN_FAIL": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("rm", [x[0] for x in calls])
+        self.assertFalse(state["exists"])
+
+    def test_wrong_mount_is_rejected_and_cleaned(self):
+        result, calls, state = self.invoke(
+            SCRIPT.read_text(encoding="utf-8"), {"FAKE_MOUNT": "volume"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not tmpfs", result.stderr)
+        self.assertFalse(state["exists"])
+
+    def test_rm_error_fails_closed(self):
+        result, calls, state = self.invoke(
+            SCRIPT.read_text(encoding="utf-8"), {"FAKE_RM_FAIL": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CLEANUP_FAILED", result.stderr)
+        self.assertTrue(state["exists"])
+
+    def test_mutation_removing_test_url_fails_and_cleans(self):
         original = SCRIPT.read_text(encoding="utf-8")
         needle = 'TEST_DB_URL="$test_db_url" ' + chr(92)
         self.assertIn(needle, original)
-        mutated = original.replace(needle, "", 1)
-        result, calls = self.invoke(mutated)
+        result, calls, state = self.invoke(original.replace(needle, "", 1))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("UNSAFE_TEST_DB_ENV: TEST_DB_URL", result.stderr)
-        self.assertIn("rm", [args[0] for args in calls])
+        self.assertIn("rm", [x[0] for x in calls])
+        self.assertFalse(state["exists"])
 
 
 if __name__ == "__main__":
