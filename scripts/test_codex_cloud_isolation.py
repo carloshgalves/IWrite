@@ -95,6 +95,11 @@ class CloudTestDatabaseIsolation(unittest.TestCase):
             env = dict(os.environ)
             env["PATH"] = str(root / "bin") + os.pathsep + env.get("PATH", "")
             env["FAKE_DOCKER_LOG"] = str(log)
+            # Never inherit a developer/runner database destination in the test.
+            for key in ("TEST_DB_URL", "TEST_DB_MAINTENANCE_URL",
+                        "TEST_DB_USERNAME", "TEST_DB_PASSWORD",
+                        "DB_URL", "DB_USERNAME", "DB_PASSWORD"):
+                env.pop(key, None)
             result = subprocess.run(
                 ["bash", "scripts/codex_cloud/verify.sh", "backend"],
                 cwd=root, env=env, capture_output=True, text=True, timeout=30,
