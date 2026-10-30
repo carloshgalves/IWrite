@@ -24,6 +24,8 @@ for (const boundary of ["within original lease", "exactly 72h", "73h", "observab
       ...(process.env.IWRITE_TEST_CHROME_EXECUTABLE ? { executablePath: process.env.IWRITE_TEST_CHROME_EXECUTABLE } : { channel: "chrome" }),
       headless: false, baseURL, serviceWorkers: "allow",
       args: ["--no-first-run", "--no-default-browser-check"],
+      env: { ...process.env, XDG_DATA_HOME: join(profile, "xdg-data"),
+        XDG_CONFIG_HOME: join(profile, "xdg-config"), XDG_CACHE_HOME: join(profile, "xdg-cache") },
     });
     const ciphertextHash = async (page: import("@playwright/test").Page) => createHash("sha256").update(
       await page.evaluate(() => localStorage.getItem("iwrite.offline.v2") ?? "")).digest("hex");
