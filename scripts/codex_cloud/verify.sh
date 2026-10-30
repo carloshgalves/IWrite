@@ -7,6 +7,25 @@ case "$mode" in preflight|frontend|backend|full) ;; *)
   echo "Usage: bash scripts/codex_cloud/verify.sh [preflight|frontend|backend|full]" >&2; exit 64;;
 esac
 echo "[iwrite-cloud] mode=$mode HEAD=$(git rev-parse --short HEAD)"
+# Reuse the JDK/proxy prepared by the published cloud environment when present.
+maven_settings=".mvn/local-settings.xml"
+if [ -f /workspace/iwrite-cloud/java-env.sh ]; then
+  # shellcheck source=/dev/null
+  source /workspace/iwrite-cloud/java-env.sh
+  export PATH="${JAVA_HOME}/bin:$PATH"
+fi
+if [ -f /workspace/iwrite-cloud/settings.xml ]; then
+  maven_settings="/workspace/iwrite-cloud/settings.xml"
+fi
+# The Codex managed Docker socket may be blocked by proxy/context variables.
+# Do not use privileged escalation: use only the authorized local daemon.
+if [ -S /var/run/docker.sock ]; then
+  docker() {
+    env -u DOCKER_HOST -u DOCKER_CONTEXT -u DOCKER_TLS -u DOCKER_TLS_VERIFY -u DOCKER_CERT_PATH \
+      command docker --host=unix:///var/run/docker.sock "$@"
+  }
+fi
+
 python3 scripts/codex_autopilot_preflight.py
 if [ "$mode" = preflight ]; then
   echo "[iwrite-cloud] PREFLIGHT_ONLY; Docker and PostgreSQL tests NOT_RUN"
@@ -44,7 +63,7 @@ echo "[iwrite-cloud] Starting fresh PostgreSQL 16 test container: $name"
 cid="$(docker run -d --rm --name "$name" \
   --label "iwrite.codex.temporary=true" \
   -e POSTGRES_DB=iwrite -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=codex_test_only \
-  -p 127.0.0.1::5432 postgres:16)"
+  -p 127.0.0.1::5432 postgres:16@sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5)"
 port_line="$(docker port "$cid" 5432/tcp | head -n1)"
 port="$(printf '%s\n' "$port_line" | awk -F: '{print $NF}')"
 case "$port" in ''|*[!0-9]*) echo "BLOCKED_ENV: no temporary postgres host port" >&2; exit 2 ;; esac
@@ -59,5 +78,5 @@ fi
 echo "[iwrite-cloud] PostgreSQL ready; running backend tests on isolated port"
 DB_URL="jdbc:postgresql://127.0.0.1:$port/iwrite" \
 DB_USERNAME="postgres" DB_PASSWORD="codex_test_only" \
-  ./mvnw -s .mvn/local-settings.xml -B test
+  ./mvnw -s "$maven_settings" -B test
 echo "[iwrite-cloud] Backend test command passed; cleanup follows."
