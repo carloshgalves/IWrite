@@ -14,7 +14,7 @@ case "$mode" in
   --pwa)
     specs=(e2e/offline-installed.e2e.ts)
     [[ -n "${DISPLAY:-}" ]] || { echo "[preflight] PWA install requires an authorized graphical Chrome session (DISPLAY missing)." >&2; exit 2; }
-    command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1 || {
+    [[ -x "${IWRITE_TEST_CHROME_EXECUTABLE:-}" ]] || command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1 || {
       echo "[preflight] System Google Chrome required for PWA installation test; no automatic browser install." >&2; exit 2;
     };;
   *) echo "Unexpected mode $mode; valid: --security, --integrated, --telemetry or --pwa" >&2; exit 2;;
