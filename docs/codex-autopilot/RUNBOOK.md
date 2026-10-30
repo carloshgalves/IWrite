@@ -55,6 +55,29 @@ A verificação do modo backend só deve ocorrer depois de confirmar o snapshot 
 
 **Bloqueio REVIEW:** `gh` REST/GraphQL rejeitou requisições e o spawn de Codex CLI em shell encontrou `CONNECT 403`/timeout. O **conector GitHub existente** comprovou leitura/escrita de comentários, mas isso não comprova ability de criar uma nova sessão Codex. Testar **uma tarefa cloud nova e separada** ou o produto **Code Review** do Codex para revisão no HEAD da PR. Não tentar repetir `codex exec` em loop, nem abrir proxy irrestrito, nem assumir que o token da CLI funciona dentro da sandbox. Se o produto não disponibilizar uma sessão independente, `BLOCKED_REVIEW` e outra issue elegível; jamais substituir por autorrevisão ou ignorar revisão formal exigida na branch protection.
 
+## Revisão R310 — 3 novos findings (30/10/2026)
+
+Evidência do revisor independente em [PR #310](https://github.com/carloshgalves/IWrite/pull/310#pullrequestreview-5718522423), HEAD `f18df1c`. O resultado original foi **FAIL**, apesar de 1084/1084 testes backend, skills PASS, 14 testes de gate e 2 testes sintéticos de isolamento. As remediações abaixo estão publicadas na branch, mas não podem ser declaradas RESOLVED sem novo teste e re-review **do HEAD atualizado**.
+
+- **R310-01 (MEDIUM):** gate aceitava `/pull/10` como evidência de `/pull/1`, SHA `z*40`, exit `False` e thread `False`. Corrigido com parsing exato de HTTPS `github.com/carloshgalves/IWrite/pull/{N}`, SHA hexadecimal estrito e tipos `type(x) is int`. Regressões negativas incluídas em `scripts/test_codex_autopilot_gate.py`.
+- **R310-02 (MEDIUM):** Docker removia container mas deixava volume anônimo. Novo `verify.sh` usa `--mount type=tmpfs,destination=/var/lib/postgresql/data,tmpfs-size=1073741824` (não volume persistente), confirma `.Mounts.Type=tmpfs`, registra rótulo único por execução e usa `docker rm -fv` com recuperação por nome + verificação de propriedade quando `docker run` falha depois da criação. Inclui testes sintéticos para sucesso, falha Maven, falha parcial na criação, mount incorreto e falha de cleanup. **Validar REALMENTE** os volumes e container antes/depois; não tocar em `iwrite-cloud-dev_pgdata`.
+- **R310-03 (MEDIUM):** janela entre gate e merge. Agora `scripts/codex_autopilot_merge.py` codifica o contrato `expected_head_sha` na operação de mutação; `scripts/test_codex_autopilot_merge.py` simula HEAD trocando entre a verificação e a chamada, e exige rejeição atômica. O conector GitHub efetivo suporta esse argumento, e a política/prompt o tornaram obrigatório.
+
+**Reteste em nova tarefa cloud, checkout da branch #310, antes de afirmar PASS:**
+
+```bash
+node .agents/validate-skills.mjs
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_codex_autopilot_*.py'
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_codex_cloud_isolation.py'
+bash -n scripts/codex_cloud/verify.sh
+bash scripts/codex_cloud/verify.sh backend
+git diff --check
+```
+
+As verificações de Docker/Java/Maven devem ser feitas na cloud publicada. Os testes com fake Docker NÃO provam ausência de volumes reais. Se a limpeza falhar, classificar FAIL mesmo que Maven retorne 0. A revisão técnica do HEAD novo deve vir de sessão independente, não de um agente que fez a remediação.
+
+**Bloqueios remanescentes externos:** o spawn de revisor com `fork_turns=none` foi exposto mas falhou por `Selected model is at capacity`; trata-se de capacidade, não prova de impossibilidade permanente. `gh` CLI REST/GraphQL foi bloqueado; usar conector GitHub autorizado. Actions `runner_id=0, steps=[]` permanece `CI_NOT_RUN`. Branch protection/required checks não puderam ser consultados pelos endpoints disponíveis (403); **não inventar gates aprovados e não ativar agenda 06h30** sem evidência da precondição real.
+
 ## Retomada: prova de continuidade
 
 A seleção deve ler `docs/codex-autopilot/WORK_SELECTION.md`. No piloto, verificar que, havendo PR com implementação e testes já registrados e ausência de review independente no HEAD final (exemplo histórico #307), o orquestrador seleciona `REVIEW_NEW_SESSION` com checkout da **branch da PR** e preserva commits e testes. Nunca usar o número da PR como regra permanente.
