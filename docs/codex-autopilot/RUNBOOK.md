@@ -1,5 +1,13 @@
 # CODEX_CLOUD_AUTOPILOT — preflight, recovery, manual activation (#309)
 
+## Ambiente pronto para publicação
+
+O passo a passo da **conta pessoal** está em `docs/codex-autopilot/CLOUD_ENVIRONMENT.md`. Na UI do Codex: `Work in → Cloud → Select environment → Create environment`; selecionar somente `carloshgalves/IWrite`, privacidade `Only me`. O Install script é `bash scripts/codex_cloud/install.sh`, e a Start skill fica em `docs/codex-autopilot/CLOUD_START_SKILL.md`. Execute `bash scripts/codex_cloud/verify.sh preflight` e, quando possível, `frontend` e `backend`.
+
+Esses arquivos estão na PR #310, **não em master antes do merge**. Para setup provisório, usar a branch `feat/issue309-codex-cloud-autopilot`; depois do merge aprovado, republicar o ambiente baseado em `master`.
+
+**STATUS:** configuração preparada no GitHub; ambiente Codex Cloud ainda não publicado nem validado nesta conversa. A publicação exige a interface autenticada, confirmação `Environment published` e piloto real.
+
 ## Provision cloud first (do not confuse desktop automations)
 
 1. Sign in to the correct personal/business Codex workspace and confirm workspace admin has enabled **Codex Cloud**. Prepare/publish an isolated cloud environment with ONLY `carloshgalves/IWrite`; GitHub connection must have permission to read Issues/PRs, push branch commits, post review comments and merge, subject to GitHub protection.
