@@ -11,6 +11,8 @@ import json
 from pathlib import Path
 
 VALID_FINDING = "RESOLVED"
+REPOSITORY = "carloshgalves/IWrite"
+TARGET_BRANCH = "master"
 
 
 def evaluate(data: dict) -> dict:
@@ -24,9 +26,9 @@ def evaluate(data: dict) -> dict:
     security = data.get("security") or {}
     sha = pr.get("head_sha")
 
-    if not repo or repo != expected:
+    if not repo or repo != expected or repo != REPOSITORY:
         reasons.append("WRONG_REPOSITORY")
-    if not pr.get("number") or pr.get("base") not in ("main", "master"):
+    if not pr.get("number") or pr.get("base") != TARGET_BRANCH:
         reasons.append("INVALID_BASE_OR_PR")
     if not isinstance(sha, str) or len(sha) != 40:
         reasons.append("HEAD_UNKNOWN")
@@ -54,7 +56,7 @@ def evaluate(data: dict) -> dict:
         reasons.append("FINDINGS_UNVERIFIED")
     elif any(not isinstance(f, dict) or f.get("status") != VALID_FINDING for f in findings):
         reasons.append("OPEN_FINDINGS_ANY_SEVERITY")
-    if not rev.get("evidence_url"):
+    if not str(rev.get("evidence_url", "")).startswith(f"https://github.com/{REPOSITORY}/pull/{pr.get('number')}"):
         reasons.append("REVIEW_EVIDENCE_UNLINKED")
 
     if tests.get("head_sha") != sha:
@@ -70,6 +72,8 @@ def evaluate(data: dict) -> dict:
     if tests.get("diff_check") is not True:
         reasons.append("DIFF_CHECK_MISSING")
 
+    if not isinstance(ci.get("required_ci"), bool):
+        reasons.append("CI_REQUIREMENT_UNKNOWN")
     if ci.get("required_checks_known") is not True or ci.get("required_checks_passed") is not True:
         reasons.append("REQUIRED_CHECKS_NOT_SATISFIED")
     if ci.get("required_ci") is True and (
