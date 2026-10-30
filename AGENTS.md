@@ -144,3 +144,10 @@ Every skill, wrapper, subagent and orchestration phase must apply `docs/agents/c
 ## Codex executor — optional extension
 
 The Codex-specific `$orchestrate` path uses `scripts/agents/orchestrate.py` to launch bounded, separate Luna/Sol/Astra sessions, with workspace guards and Draft PR handoff. It is independent of Claude Code's native Agent delegation. See `docs/agents/model-orchestration.md`; never merge or deploy automatically.
+
+
+## Explicit CODEX_CLOUD_AUTOPILOT mode (Issue #309)
+
+The standard interactive/no-merge human-gated instructions above remain the **default**. The owner separately authorized the **explicit opt-in** `CODEX_CLOUD_AUTOPILOT` for this repository's **published Codex Cloud environment only**, in scheduled or manual runs. The authoritative opt-in contract is `docs/codex-autopilot/POLICY.md`, routing skill `.agents/skills/codex-cloud-autopilot/SKILL.md` and runbook `docs/codex-autopilot/RUNBOOK.md`. This permits the coordinator to automatically cross **engineering** phases and merge **eligible, independently reviewed, zero-open-finding** PRs via merge commits into `master`, without asking for new approval between phases. The standalone Codex CLI executor and human-gated workflows are unchanged and should not be mistaken for this Cloud mode.
+
+Never infer authorization to bypass GitHub branch protections, CI required checks, security or tenant invariants, existing Flyway migration serialization, approved specs, human decisions, production deploy/release, bills, secrets, customer/manuscript data or infrastructure purchasing. The gate `scripts/codex_autopilot_gate.py` is a defensive evidence checker; it does not discover facts itself or create scheduling. Use cloud checkpoints in GitHub; never rely on notebook worktrees or unpushed work. Quota percentage/reset and model/effort switches are conditional on actually available Codex platform capabilities, not assurances from an instruction.
