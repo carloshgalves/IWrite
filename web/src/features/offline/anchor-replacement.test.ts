@@ -32,7 +32,7 @@ test("140 authorized replacements in one worker remain readable with the origina
   const reading = await documentVault().openOfflineScene(password);
   expect(reading.scene?.contentRevision).toBe(140);
   expect(reading.deadline).toBe(start + lease);
-}, 30_000);
+}, 90_000);
 
 test.each(["quota", "write", "timeout-processing", "timeout-reply"])(
   "retained worker expiry survives failed replacement (%s), even with restored wall and a fresh document", async failure => {

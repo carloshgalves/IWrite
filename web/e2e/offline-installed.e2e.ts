@@ -21,7 +21,8 @@ for (const boundary of ["within original lease", "exactly 72h", "73h", "observab
     const evidence: Record<string, unknown> = { sha, boundary, clockControl: "document wall time; no storage restoration or artificial grants" };
     let context: BrowserContext | undefined;
     const launch = () => chromium.launchPersistentContext(profile, {
-      channel: "chrome", headless: false, baseURL, serviceWorkers: "allow",
+      ...(process.env.IWRITE_TEST_CHROME_EXECUTABLE ? { executablePath: process.env.IWRITE_TEST_CHROME_EXECUTABLE } : { channel: "chrome" }),
+      headless: false, baseURL, serviceWorkers: "allow",
       args: ["--no-first-run", "--no-default-browser-check"],
     });
     const ciphertextHash = async (page: import("@playwright/test").Page) => createHash("sha256").update(
