@@ -92,7 +92,7 @@ class SceneAnalysisServiceTest {
     void analyzesSceneWithStructuredResponse() {
         UUID sceneId = UUID.randomUUID();
         Scene scene = sceneWithText("The door opened. The room held its breath.");
-        when(sceneService.getScene(sceneId)).thenReturn(scene);
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene);
         when(writingAssistant.analyzeScene(any()))
                 .thenReturn(LlmCallResult.of(new SceneAnalysisResponse(
                         "A tense entrance.",
@@ -128,7 +128,7 @@ class SceneAnalysisServiceTest {
     @Test
     void rejectsMissingSceneThroughExistingAccessFlow() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenThrow(new ResourceNotFoundException("Scene not found: " + sceneId));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenThrow(new ResourceNotFoundException("Scene not found: " + sceneId));
 
         assertThatThrownBy(() -> service.analyze(sceneId, null))
                 .isInstanceOf(ResourceNotFoundException.class)
@@ -138,7 +138,7 @@ class SceneAnalysisServiceTest {
     @Test
     void rejectsBlankSceneContent() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithText(""));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithText(""));
 
         assertThatThrownBy(() -> service.analyze(sceneId, null))
                 .isInstanceOf(BadRequestException.class)
@@ -148,7 +148,7 @@ class SceneAnalysisServiceTest {
     @Test
     void rejectsWhitespaceOnlySceneContent() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithText("   \n\t  "));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithText("   \n\t  "));
 
         assertThatThrownBy(() -> service.analyze(sceneId, null))
                 .isInstanceOf(BadRequestException.class)
@@ -160,7 +160,7 @@ class SceneAnalysisServiceTest {
         UUID sceneId = UUID.randomUUID();
         String originalText = "a".repeat(12_050);
         Scene scene = sceneWithText(originalText);
-        when(sceneService.getScene(sceneId)).thenReturn(scene);
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene);
         when(writingAssistant.analyzeScene(any())).thenReturn(validAnalysis());
 
         service.analyze(sceneId, null);
@@ -176,7 +176,7 @@ class SceneAnalysisServiceTest {
     @Test
     void normalizesNullFieldsAndLimitsLists() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithText("Some scene words."));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithText("Some scene words."));
         when(writingAssistant.analyzeScene(any()))
                 .thenReturn(LlmCallResult.of(new SceneAnalysisResponse(
                         null,
@@ -198,7 +198,7 @@ class SceneAnalysisServiceTest {
     @Test
     void usesRenderedContentJsonWhenContentTextIsBlank() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithContentJson(paragraphJson("Rendered current words."), ""));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithContentJson(paragraphJson("Rendered current words."), ""));
         when(writingAssistant.analyzeScene(any())).thenReturn(validAnalysis());
 
         service.analyze(sceneId, null);
@@ -211,7 +211,7 @@ class SceneAnalysisServiceTest {
     @Test
     void usesRenderedContentJsonInsteadOfStaleConflictingContentText() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithContentJson(
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithContentJson(
                 paragraphJson("Current JSON words."),
                 "stale fallback words"
         ));
@@ -227,7 +227,7 @@ class SceneAnalysisServiceTest {
     @Test
     void fallsBackToContentTextWhenContentJsonIsAbsent() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithContentJson(null, "Fallback from text."));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithContentJson(null, "Fallback from text."));
         when(writingAssistant.analyzeScene(any())).thenReturn(validAnalysis());
 
         service.analyze(sceneId, null);
@@ -240,7 +240,7 @@ class SceneAnalysisServiceTest {
     @Test
     void fallsBackToContentTextWhenContentJsonCannotBeRendered() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithContentJson("{not-json", "Fallback from invalid JSON."));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithContentJson("{not-json", "Fallback from invalid JSON."));
         when(writingAssistant.analyzeScene(any())).thenReturn(validAnalysis());
 
         service.analyze(sceneId, null);
@@ -253,7 +253,7 @@ class SceneAnalysisServiceTest {
     @Test
     void rejectsSceneWhenContentJsonAndContentTextAreBothEmpty() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithContentJson(paragraphJson(""), "   "));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithContentJson(paragraphJson(""), "   "));
 
         assertThatThrownBy(() -> service.analyze(sceneId, null))
                 .isInstanceOf(BadRequestException.class)
@@ -263,7 +263,7 @@ class SceneAnalysisServiceTest {
     @Test
     void invokesWritingAssistantAfterReadTransactionCompletes() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithText("Some scene words."));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithText("Some scene words."));
         when(writingAssistant.analyzeScene(any())).thenAnswer(invocation -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return validAnalysis();
@@ -275,7 +275,7 @@ class SceneAnalysisServiceTest {
     @Test
     void rejectsInvalidStructuredOutput() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithText("Some scene words."));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithText("Some scene words."));
         when(writingAssistant.analyzeScene(any()))
                 .thenReturn(LlmCallResult.of(new SceneAnalysisResponse(null, null, null, null, null, null)));
 
@@ -288,7 +288,7 @@ class SceneAnalysisServiceTest {
     @Test
     void mapsAssistantRuntimeFailureToSafeUnavailableError() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(sceneWithText("Some scene words."));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(sceneWithText("Some scene words."));
         when(writingAssistant.analyzeScene(any()))
                 .thenThrow(new IllegalStateException("raw upstream body"));
 

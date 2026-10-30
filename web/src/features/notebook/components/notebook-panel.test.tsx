@@ -75,8 +75,15 @@ describe("NotebookPanel writing layout and status", () => {
     mocks.deleteNotebookNote.mockResolvedValue(undefined);
   });
 
-  test("filtro de status mostra opcoes OPEN e RESOLVED", async () => {
+  test("sem capability de export nao oferece arquivo", async () => {
     renderWithClient(<NotebookPanel bookId="book-1" />);
+    await screen.findByRole("button", { name: "Nova nota" });
+    expect(screen.queryByRole("button", { name: "Exportar caderno" })).not.toBeInTheDocument();
+    expect(exportMocks.downloadNotebookExport).not.toHaveBeenCalled();
+  });
+
+  test("filtro de status mostra opcoes OPEN e RESOLVED", async () => {
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     const statusFilters = within(await screen.findByLabelText("Filtros de status")).getAllByRole("button");
 
@@ -93,7 +100,7 @@ describe("NotebookPanel writing layout and status", () => {
       }
       return Promise.resolve([pesquisaNote]);
     });
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Resolvidas" }));
     fireEvent.change(screen.getByLabelText("Buscar notas"), { target: { value: "nao aparece" } });
@@ -117,7 +124,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("atualizar status da nota chama API e atualiza notas", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     const notesList = await screen.findByLabelText("Notas do caderno");
     fireEvent.click(within(notesList).getByText(pesquisaNote.title));
@@ -137,7 +144,7 @@ describe("NotebookPanel writing layout and status", () => {
 
   test("filtro por categoria continua funcionando com Outro por ultimo", async () => {
     mocks.listNotebookNotes.mockResolvedValueOnce([pesquisaNote, resolvedNote]).mockResolvedValueOnce([pesquisaNote]);
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     const filters = within(await screen.findByLabelText("Filtros de categoria")).getAllByRole("button");
     expect(filters.map((button) => button.textContent)).toEqual([
@@ -166,7 +173,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("novo layout renderiza filtros lista e editor em duas areas", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     expect(await screen.findByLabelText("Navegação do caderno")).toBeInTheDocument();
     expect(screen.getByLabelText("Buscar notas")).toBeInTheDocument();
@@ -181,7 +188,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("categorias iniciais exibem acoes de renomear e excluir sem badge Padrao", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Gerenciar categorias" }));
     const defaultCategoryRow = screen.getByRole("group", { name: "Categoria Pesquisa" });
@@ -192,7 +199,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("categorias customizadas continuam exibindo acoes de renomear e excluir", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Gerenciar categorias" }));
     const customCategoryRow = screen.getByRole("group", { name: "Categoria Cronologia" });
@@ -207,7 +214,7 @@ describe("NotebookPanel writing layout and status", () => {
     mocks.listNotebookNotes
       .mockResolvedValueOnce([pesquisaNote, resolvedNote])
       .mockResolvedValueOnce([pesquisaNote, { ...resolvedNote, category: renamedCategory }]);
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     await screen.findByLabelText("Notas do caderno");
     expect(mocks.listNotebookCategories).toHaveBeenCalledTimes(1);
@@ -233,7 +240,7 @@ describe("NotebookPanel writing layout and status", () => {
 
   test("excluir categoria confirma movimento para Sem categoria e preserva conteudo do editor", async () => {
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     const notesList = await screen.findByLabelText("Notas do caderno");
     fireEvent.click(within(notesList).getByText(resolvedNote.title));
@@ -257,7 +264,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("acao de exportar caderno abre opcoes com notas abertas e resolvidas por padrao", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Exportar caderno" }));
 
@@ -270,7 +277,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("exportacao do caderno envia formato e opcoes selecionadas", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Exportar caderno" }));
     fireEvent.click(screen.getByLabelText("Word (.docx)"));
@@ -287,7 +294,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("exportacao do caderno ignora filtros atuais de categoria status e busca", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Pesquisa" }));
     fireEvent.click(screen.getByRole("button", { name: "Abertas" }));
@@ -314,7 +321,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("exportacao do caderno valida selecao vazia de status e nao faz request", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Exportar caderno" }));
     fireEvent.click(screen.getByLabelText(/Incluir notas abertas/));
@@ -333,7 +340,7 @@ describe("NotebookPanel writing layout and status", () => {
           rejectExport = reject;
         })
     );
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Exportar caderno" }));
     fireEvent.click(screen.getByRole("button", { name: "Baixar caderno" }));
@@ -348,7 +355,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("exportacao nao altera filtros nem nota aberta", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Pesquisa" }));
     fireEvent.click(screen.getByRole("button", { name: "Abertas" }));
@@ -372,7 +379,7 @@ describe("NotebookPanel writing layout and status", () => {
   test("excluir categoria usada como filtro ativo muda para Sem categoria", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     mocks.listNotebookNotes.mockResolvedValue([resolvedNote, { ...pesquisaNote, category: null, categoryId: null }]);
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Cronologia" }));
     await waitFor(() => {
@@ -390,7 +397,7 @@ describe("NotebookPanel writing layout and status", () => {
   });
 
   test("clicar no filtro ativo nao refaz busca nem limpa editor", async () => {
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     const notesList = await screen.findByLabelText("Notas do caderno");
     fireEvent.click(within(notesList).getByText(pesquisaNote.title));
@@ -416,7 +423,7 @@ describe("NotebookPanel writing layout and status", () => {
         }
         return Promise.resolve([pesquisaNote, resolvedNote]);
       });
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     const notesList = await screen.findByLabelText("Notas do caderno");
     fireEvent.click(within(notesList).getByText(resolvedNote.title));
@@ -440,7 +447,7 @@ describe("NotebookPanel writing layout and status", () => {
 
   test("salvar nota selecionada apos excluir categoria nao reenvia categoria excluida", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    renderWithClient(<NotebookPanel bookId="book-1" />);
+    renderWithClient(<NotebookPanel bookId="book-1" canExport />);
 
     const notesList = await screen.findByLabelText("Notas do caderno");
     fireEvent.click(within(notesList).getByText(resolvedNote.title));

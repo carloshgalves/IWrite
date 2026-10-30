@@ -43,6 +43,7 @@ type SceneEditorProps = {
    * so without it the header and the metadata form are read-only.
    */
   canMutateStructure: boolean;
+  canRequestAnalysis?: boolean;
   isFocusMode?: boolean;
   isFullscreenAvailable?: boolean;
   isFullscreenActive?: boolean;
@@ -88,6 +89,7 @@ export function SceneEditor({
   bookId,
   sceneId,
   canMutateStructure,
+  canRequestAnalysis = false,
   isFocusMode = false,
   isFullscreenAvailable = false,
   isFullscreenActive = false,
@@ -1007,11 +1009,11 @@ export function SceneEditor({
         </section>
 
         <div className={isFocusMode ? "hidden" : ""}>
-          <SceneAiAnalysisPanel
+          {canRequestAnalysis ? <SceneAiAnalysisPanel
             sceneId={scene.id}
             contentRevision={acceptedContentRevision}
             contentSyncState={contentSyncState}
-          />
+          /> : null}
         </div>
 
         <div className="min-w-0 bg-white">

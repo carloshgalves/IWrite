@@ -115,7 +115,7 @@ vi.mock("@/features/items/components/items-panel", () => ({
 }));
 
 vi.mock("@/features/notebook/components/notebook-panel", () => ({
-  NotebookPanel: () => <h1>Caderno</h1>,
+  NotebookPanel: ({ canExport }: { canExport?: boolean }) => <h1 data-can-export={Boolean(canExport)}>Caderno</h1>,
 }));
 
 vi.mock("@/features/characters/api/characters-hooks", () => ({
@@ -836,6 +836,38 @@ describe("BookWorkspace sem capabilities de estrutura e conteudo", () => {
     mocks.deleteScene.mockResolvedValue(undefined);
   });
 
+  test("capabilities permitem export e analise independentemente do relationship", async () => {
+    mocks.getBook.mockResolvedValue({ ...editorBook, capabilities: ["READ_MANUSCRIPT", "EXPORT_MANUSCRIPT", "EXPORT_NOTEBOOK", "REQUEST_SCENE_AI_ANALYSIS"] });
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+    expect(await screen.findByRole("button", { name: "Exportar manuscrito" })).toBeInTheDocument();
+    selectScene();
+    expect(await screen.findByRole("button", { name: "Expandir análise com IA" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Caderno" }));
+    expect(await screen.findByRole("heading", { name: "Caderno" })).toHaveAttribute("data-can-export", "true");
+  });
+
+  test("perda das capabilities desmonta analise e exportacao previamente abertos", async () => {
+    mocks.getBook.mockResolvedValue({ ...ownedBook, capabilities: ["READ_MANUSCRIPT", "EXPORT_MANUSCRIPT", "REQUEST_SCENE_AI_ANALYSIS"] });
+    const { queryClient } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    expect(await screen.findByRole("button", { name: "Exportar manuscrito" })).toBeInTheDocument();
+    selectScene();
+    fireEvent.click(await screen.findByRole("button", { name: "Expandir análise com IA" }));
+    expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeInTheDocument();
+    act(() => { queryClient.setQueryData(queryKeys.book("book-1"), { ...ownedBook, capabilities: ["READ_MANUSCRIPT"] }); });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Analisar com IA" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Exportar manuscrito" })).not.toBeInTheDocument();
+  });
+
+  test("export e analise seguem somente as capabilities retornadas", async () => {
+    mocks.getBook.mockResolvedValue({ ...ownedBook, capabilities: ["READ_MANUSCRIPT"] });
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+    expect(await screen.findByText("Livro")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Exportar manuscrito" })).not.toBeInTheDocument();
+    selectScene();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    expect(screen.queryByRole("button", { name: "Expandir análise com IA" })).not.toBeInTheDocument();
+  });
+
   test("o outline vira leitura sem acoes de estrutura", async () => {
     renderWithClient(<BookWorkspace bookId="book-1" />);
 
@@ -844,6 +876,7 @@ describe("BookWorkspace sem capabilities de estrutura e conteudo", () => {
 
     expect(screen.getByText(/Somente leitura: voc. n.o altera a estrutura deste livro/)).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Nova seção" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Exportar manuscrito" })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /Novo cap.tulo/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /Nova cena/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Editar" })).not.toBeInTheDocument();
@@ -946,6 +979,7 @@ describe("BookWorkspace quando as capabilities nao carregam", () => {
     expect(screen.queryByText(/Somente leitura: voc. n.o altera a estrutura deste livro/)).not.toBeInTheDocument();
     // Still conservative while it is unknown: no structure control is offered.
     expect(screen.queryByRole("textbox", { name: "Nova seção" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Exportar manuscrito" })).not.toBeInTheDocument();
   });
 
   test("a nova tentativa recarrega as capabilities e devolve os controles", async () => {
@@ -969,5 +1003,6 @@ describe("BookWorkspace quando as capabilities nao carregam", () => {
     expect(await screen.findByText("Livro")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Nova seção" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Exportar manuscrito" })).not.toBeInTheDocument();
   });
 });

@@ -104,7 +104,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void successfulAnalysisEmitsSpanCounterAndDuration() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene(PRIVATE_TEXT));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene(PRIVATE_TEXT));
         when(writingAssistant.analyzeScene(any())).thenReturn(analysis());
 
         service.analyze(sceneId, new SceneAnalysisRequest(PRIVATE_FOCUS));
@@ -131,7 +131,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void analysisSpanNestsUnderTheActiveHttpSpan() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene(PRIVATE_TEXT));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene(PRIVATE_TEXT));
         when(writingAssistant.analyzeScene(any())).thenReturn(analysis());
         Span httpSpan = recording.sdk().getTracer("test-http")
                 .spanBuilder("POST /api/scenes/{sceneId}/ai-analysis").startSpan();
@@ -150,7 +150,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void recordsFallbackAsABooleanOnly() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene(PRIVATE_TEXT));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene(PRIVATE_TEXT));
         when(writingAssistant.analyzeScene(any())).thenReturn(analysis().withFallbackUsed().withModel("gpt-4o"));
 
         service.analyze(sceneId, null);
@@ -167,7 +167,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void anUnrecognizedConfiguredModelBecomesOther() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene(PRIVATE_TEXT));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene(PRIVATE_TEXT));
         when(writingAssistant.model()).thenReturn("llama-3-70b");
         when(writingAssistant.analyzeScene(any())).thenReturn(analysis());
 
@@ -180,7 +180,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void aBlankConfiguredModelBecomesUnknownAndNeverLeaksTheRawValue() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene(PRIVATE_TEXT));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene(PRIVATE_TEXT));
         when(writingAssistant.model()).thenReturn(null);
         when(writingAssistant.analyzeScene(any())).thenReturn(analysis());
 
@@ -195,7 +195,7 @@ class SceneAnalysisTelemetryTest {
     void aCredentialShapedConfiguredModelIsNeverExported() {
         UUID sceneId = UUID.randomUUID();
         String canary = "sk-test-canary";
-        when(sceneService.getScene(sceneId)).thenReturn(scene(PRIVATE_TEXT));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene(PRIVATE_TEXT));
         when(writingAssistant.model()).thenReturn(canary);
         when(writingAssistant.analyzeScene(any())).thenReturn(analysis());
 
@@ -210,7 +210,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void classifiesMissingSceneTextAsValidationErrorAtWarn() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene("   "));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene("   "));
 
         try (CapturedLogs logs = new CapturedLogs()) {
             assertThatThrownBy(() -> service.analyze(sceneId, null)).hasMessageContaining("textual content");
@@ -238,7 +238,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void classifiesMissingSceneAsNotFoundAtWarnWithoutLeakingTheId() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenThrow(new ResourceNotFoundException("Scene not found: " + sceneId));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenThrow(new ResourceNotFoundException("Scene not found: " + sceneId));
 
         try (CapturedLogs logs = new CapturedLogs()) {
             assertThatThrownBy(() -> service.analyze(sceneId, null)).isInstanceOf(ResourceNotFoundException.class);
@@ -266,7 +266,7 @@ class SceneAnalysisTelemetryTest {
     void classifiesUnrecognizedExceptionAsFailureAtError() {
         UUID sceneId = UUID.randomUUID();
         String canary = "sk-test-canary";
-        when(sceneService.getScene(sceneId)).thenThrow(new IllegalStateException("unexpected " + canary));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenThrow(new IllegalStateException("unexpected " + canary));
 
         try (CapturedLogs logs = new CapturedLogs()) {
             assertThatThrownBy(() -> service.analyze(sceneId, null)).isInstanceOf(IllegalStateException.class);
@@ -285,7 +285,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void classifiesProviderOutageAsProviderErrorWithoutLeakingTheMessage() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene(PRIVATE_TEXT));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene(PRIVATE_TEXT));
         when(writingAssistant.analyzeScene(any()))
                 .thenThrow(new ResourceAccessException("connect timed out to https://api.openai.invalid key=sk-secret"));
 
@@ -303,7 +303,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void classifiesUnusableModelOutputAsInvalidResponse() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene(PRIVATE_TEXT));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene(PRIVATE_TEXT));
         when(writingAssistant.analyzeScene(any()))
                 .thenReturn(LlmCallResult.of(new SceneAnalysisResponse(null, null, null, null, null, null)));
 
@@ -316,7 +316,7 @@ class SceneAnalysisTelemetryTest {
     @Test
     void reportsOnlyTheTruncatedBucketForALongScene() {
         UUID sceneId = UUID.randomUUID();
-        when(sceneService.getScene(sceneId)).thenReturn(scene("palavra ".repeat(2_000)));
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene("palavra ".repeat(2_000)));
         when(writingAssistant.analyzeScene(any())).thenReturn(analysis());
 
         service.analyze(sceneId, null);
@@ -330,7 +330,7 @@ class SceneAnalysisTelemetryTest {
         UUID sceneId = UUID.randomUUID();
         Scene scene = scene(PRIVATE_TEXT);
         scene.setTitle(PRIVATE_TITLE);
-        when(sceneService.getScene(sceneId)).thenReturn(scene);
+        when(sceneService.getSceneForAnalysis(sceneId)).thenReturn(scene);
         when(writingAssistant.analyzeScene(any())).thenReturn(analysis());
 
         service.analyze(sceneId, new SceneAnalysisRequest(PRIVATE_FOCUS));
