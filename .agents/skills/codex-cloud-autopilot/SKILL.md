@@ -13,4 +13,6 @@ Start by confirming repo, base `master`, GitHub access, service/test capabilitie
 
 Subagents/CLI sessions: use the cheapest **available** model for status/docs, a stronger current code model for medium/high programming, isolated high reasoning for review/security, and special high/xhigh only for an evidenced hard architecture problem. A model name in this skill is not evidence of routing. Never incur API charges using API keys by surprise.
 
+Before any technical merge, verify the factual gate via `scripts/codex_autopilot_gate.py` and invoke the GitHub mutation with `expected_head_sha` equal to the tested and independently reviewed SHA, `merge_method=merge`, or no merge. Follow `scripts/codex_autopilot_merge.py` and POLICY.md. A SHA check without the mutation precondition is forbidden. Never bypass required checks/protections or treat CI_NOT_RUN as PASS.
+
 When no eligible tasks remain, report `IDLE`, and leave no generated fake issue. Never claim a release or production deployment was approved by code merge.
