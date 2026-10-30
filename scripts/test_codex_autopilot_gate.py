@@ -95,5 +95,71 @@ class Gate(unittest.TestCase):
         self.assertIn("OPEN_REVIEW_THREADS", evaluate(v)["reasons"])
 
 
+    def test_wrong_review_pr_10_not_pr_1(self):
+        v = state()
+        v["review"]["evidence_url"] = "https://github.com/carloshgalves/IWrite/pull/10"
+        self.assertIn("REVIEW_EVIDENCE_UNLINKED", evaluate(v)["reasons"])
+
+    def test_fake_pr_path_suffix(self):
+        v = state()
+        v["review"]["evidence_url"] = "https://github.com/carloshgalves/IWrite/pull/1-fake"
+        self.assertIn("REVIEW_EVIDENCE_UNLINKED", evaluate(v)["reasons"])
+
+    def test_wrong_owner_and_untrusted_host(self):
+        for url in ("https://github.com/carloshgalves/IWrite/pull/1x",
+                    "https://github.com.evil.test/carloshgalves/IWrite/pull/1",
+                    "https://user@github.com/carloshgalves/IWrite/pull/1",
+                    "http://github.com/carloshgalves/IWrite/pull/1",
+                    "https://github.com:443/carloshgalves/IWrite/pull/1"):
+            with self.subTest(url=url):
+                v = state()
+                v["review"]["evidence_url"] = url
+                self.assertIn("REVIEW_EVIDENCE_UNLINKED", evaluate(v)["reasons"])
+
+    def test_real_review_permalink_accepted(self):
+        v = state()
+        v["review"]["evidence_url"] = (
+            "https://github.com/carloshgalves/IWrite/pull/1#pullrequestreview-5718522423"
+        )
+        self.assertTrue(evaluate(v)["allow_merge"])
+
+    def test_bad_sha_not_valid(self):
+        for field in ("pr", "review", "tests"):
+            with self.subTest(field=field):
+                v = state()
+                v[field]["head_sha"] = "z" * 40
+                self.assertFalse(evaluate(v)["allow_merge"])
+                self.assertTrue(any("HEAD" in x for x in evaluate(v)["reasons"]))
+
+    def test_boolean_exit_is_not_numeric_zero(self):
+        v = state()
+        v["tests"]["executions"][0]["exit"] = False
+        self.assertIn("TESTS_MISSING_OR_FAILED", evaluate(v)["reasons"])
+
+    def test_boolean_threads_not_integer_zero(self):
+        v = state()
+        v["review"]["unresolved_threads"] = False
+        self.assertIn("OPEN_REVIEW_THREADS", evaluate(v)["reasons"])
+
+    def test_boolean_pr_number_is_not_one(self):
+        v = state()
+        v["pr"]["number"] = True
+        self.assertIn("INVALID_BASE_OR_PR", evaluate(v)["reasons"])
+
+    def test_nonpositive_or_noninteger_number_rejected(self):
+        for number in (0, -1, 1.0, "1", None):
+            with self.subTest(number=number):
+                v = state()
+                v["pr"]["number"] = number
+                self.assertIn("INVALID_BASE_OR_PR", evaluate(v)["reasons"])
+
+    def test_malformed_structural_snapshots_fail_closed(self):
+        for part in ("pr", "review", "tests", "ci", "security"):
+            with self.subTest(part=part):
+                v = state()
+                v[part] = []
+                self.assertFalse(evaluate(v)["allow_merge"])
+
+
 if __name__ == "__main__":
     unittest.main()
