@@ -8,6 +8,10 @@ Esses arquivos estão na PR #310, **não em master antes do merge**. Para setup 
 
 **STATUS em 30/10/2026:** ambiente Codex Cloud IWrite selecionável e **piloto parcial executado**; evidências em [PR #310, checkpoint do piloto](https://github.com/carloshgalves/IWrite/pull/310#issuecomment-6532953289). JDK 21, Node 24, Docker, PostgreSQL temporário, proxy/TLS e testes focalizados foram comprovados na master `e0ae013`. Não é validação integral da #310 nem #307. Bloqueios: revisão independente em nova sessão (`CONNECT 403`/timeout), Actions sem passos executados e comprovação de required checks. NÃO ativar a rotina das 06h30 até resolução e revalidação.
 
+## Agenda e execução manual — política atualizada 30/10/2026
+
+Padrão diário **06h30 America/Fortaleza**; teste `once` em **30/10/2026 às 18h55**; execução manual a qualquer hora no mesmo ambiente cloud. Uma tarefa não altera o calendário de outra. Leia `docs/codex-autopilot/SCHEDULING.md` para dedupe, prioridades, `/status`, reset+10 minutos e comprovação de scheduler. A existência do ambiente cloud e do CLI não prova a existência de agendamento nativo; uma Scheduled Task web genérica pode não ter o poder de iniciar a VM do Codex. **Não usar lembrete genérico como substituto**, nem GitHub Actions sem billing.
+
 ## Provision cloud first (do not confuse desktop automations)
 
 1. Sign in to the correct personal/business Codex workspace and confirm workspace admin has enabled **Codex Cloud**. Prepare/publish an isolated cloud environment with ONLY `carloshgalves/IWrite`; GitHub connection must have permission to read Issues/PRs, push branch commits, post review comments and merge, subject to GitHub protection.
