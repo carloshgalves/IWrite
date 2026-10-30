@@ -2,7 +2,7 @@
 # Isolated Codex Cloud IWrite verification; never reuses developer databases or volumes.
 set -Eeuo pipefail
 cd "$(git rev-parse --show-toplevel)"
-mode="$1"
+mode="${1:-preflight}"
 case "$mode" in preflight|frontend|backend|full) ;; *)
   echo "Usage: bash scripts/codex_cloud/verify.sh [preflight|frontend|backend|full]" >&2; exit 64;;
 esac
@@ -23,14 +23,18 @@ docker info >/dev/null 2>&1 || { echo "BLOCKED_ENV: Docker daemon unavailable; P
 name="iwrite-codex-test-$(date +%s)-$$"
 cid=""
 cleanup() {
+  rc=$?
   if [ -n "$cid" ]; then
-    docker rm -f "$cid" >/dev/null 2>&1 || {
-      echo "CLEANUP_FAILED: temporary container $cid; investigate before claiming PASS" >&2
-    }
+    if ! docker rm -f "$cid" >/dev/null 2>&1; then
+      echo "CLEANUP_FAILED: cannot remove temporary test container $cid" >&2
+      rc=2
+    fi
     if docker inspect "$cid" >/dev/null 2>&1; then
       echo "CLEANUP_FAILED: temporary test container still exists: $cid" >&2
+      rc=2
     fi
   fi
+  exit "$rc"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
