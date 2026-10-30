@@ -47,6 +47,23 @@ Mostre um relatório de setup e peça publicação do ambiente somente
 depois de eu revisar os resultados.
 ```
 
+## Ambiente efetivamente preparado pelo assistente Codex (relato 30/10/2026)
+
+O assistente de setup apresentou ao proprietário uma configuração gerada **fora do repositório**, em `/workspace/iwrite-cloud`:
+
+- `install.sh`: baixa Temurin JDK **21.0.9+10** com validação SHA-256, prepara Maven proxy/CA, executa package backend, `npm ci`, build Next.js, pull de PostgreSQL 16 via Docker socket gerenciado.
+- `compose.yml`: banco **de desenvolvimento** em projeto `iwrite-cloud-dev`, porta **loopback 5435**, volume nomeado `pgdata` para esse ambiente (persistência limitada a este ambiente/snapshot, nunca tratar como banco de testes).
+- `start.sh`: reinicia PostgreSQL de desenvolvimento, backend 8085 e frontend 3000 e verifica health/ping; precisa de sessão persistente para processos sobreviventes.
+- Os testes informados pelo assistente foram **1.084 backend e 517 frontend**, mas aqui não foram obtidos recibos de comandos/HEAD nem uma prova após publicação em nova tarefa. Esses totais NÃO substituem os **640 testes do frontend da PR #307**, feitos em outro HEAD. Cada PR deve ser compilada e testada contra seu próprio HEAD.
+
+**Cuidado com cache/branch:** a instalação e o build da VM podem pertencer à `master` no momento do setup. Ao revisar `agent/orchestrate/issue-304` ou qualquer outra branch, reconstruir artefatos de frontend/backend desse checkout e evitar reutilizar serviços da `master` como prova do novo HEAD. Uma resposta `/ping` de um processo existente só comprova disponibilidade, não a revisão correta do código.
+
+**Cuidado com banco persistente:** `iwrite-cloud-dev` é somente ambiente de desenvolvimento e pode manter estado entre inicializações. NUNCA reutilizá-lo para testes, migrations adversariais ou validações de isolamento. Iniciar sempre PostgreSQL novo com porta aleatória, tmpfs/armazenamento próprio e remoção apenas dos recursos que o teste criou; `docker compose down -v` no projeto de dev é proibido.
+
+**Compatibilidade:** os scripts versionados em `scripts/codex_cloud` agora reconhecem o JDK e as configurações Maven em `/workspace/iwrite-cloud` quando disponíveis; na cloud, o daemon Docker gerenciado pode exigir socket explícito sem variáveis de proxy de host. Eles não substituem automaticamente os scripts `install.sh` e `start.sh` já publicados pela interface. O usuário não precisa recriar o ambiente por causa dessa diferença.
+
+**Validação que falta:** após confirmar `Environment published`, iniciar uma **NOVA tarefa Cloud** e verificar git auth, HEAD, proxy/socket, frontend/backend, criação e cleanup de banco temporário e capacidade de revisão independente. A continuidade entre tarefas depende de commits/push GitHub, não de serviços/PIDs ou artefatos do snapshot.
+
 ## Dependências e rede
 
 - **Install script versionado:** `scripts/codex_cloud/install.sh`. Usa `npm ci` (frontend) e `./mvnw -s .mvn/local-settings.xml -B -q -DskipTests dependency:go-offline` para aquecer dependências Maven, sem tocar em produção.
