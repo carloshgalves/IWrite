@@ -4,18 +4,20 @@
 set -Eeuo pipefail
 umask 077
 
-[[ "$#" -ge 1 && "$#" -le 2 ]] || { echo "Usage: bash scripts/testing/verify-owner-offline-e2e.sh ISSUE304_WORKTREE [--security|--pwa]" >&2; exit 2; }
+[[ "$#" -ge 1 && "$#" -le 2 ]] || { echo "Usage: bash scripts/testing/verify-owner-offline-e2e.sh ISSUE304_WORKTREE [--security|--integrated|--telemetry|--pwa]" >&2; exit 2; }
 mode="${2:---smoke}"
 case "$mode" in
   --smoke) specs=(e2e/offline-consultation.e2e.ts);;
   --security) specs=(e2e/offline-consultation.e2e.ts e2e/offline-isolation.e2e.ts e2e/offline-owner-authorization.e2e.ts);;
+  --integrated) specs=(e2e/offline-integrated-security.e2e.ts);;
+  --telemetry) specs=(e2e/offline-authenticated-telemetry.e2e.ts);;
   --pwa)
     specs=(e2e/offline-installed.e2e.ts)
     [[ -n "${DISPLAY:-}" ]] || { echo "[preflight] PWA install requires an authorized graphical Chrome session (DISPLAY missing)." >&2; exit 2; }
     command -v google-chrome >/dev/null 2>&1 || command -v google-chrome-stable >/dev/null 2>&1 || {
       echo "[preflight] System Google Chrome required for PWA installation test; no automatic browser install." >&2; exit 2;
     };;
-  *) echo "Unexpected mode $mode; valid: --security or --pwa" >&2; exit 2;;
+  *) echo "Unexpected mode $mode; valid: --security, --integrated, --telemetry or --pwa" >&2; exit 2;;
 esac
 wt="$(cd "$1" && pwd -P)"
 branch="$(git -C "$wt" branch --show-current)"
@@ -30,6 +32,15 @@ head="$(git -C "$wt" rev-parse HEAD)"
 for file in web/e2e/offline-consultation.e2e.ts web/server.mjs web/next.config.mjs pom.xml; do
   [[ -f "$wt/$file" ]] || { echo "Missing $file" >&2; exit 2; }
 done
+if [[ "$mode" == --telemetry ]]; then
+  [[ -f "$wt/scripts/testing/offline-telemetry-collector.py" && -f "${IWRITE_TEST_OTEL_AGENT:-}" ]] || {
+    echo "[preflight] VALIDATION_BLOCKED: isolated collector and pinned IWRITE_TEST_OTEL_AGENT required." >&2; exit 2;
+  }
+  actual_agent_hash="$(sha256sum "$IWRITE_TEST_OTEL_AGENT" | cut -d' ' -f1)"
+  [[ "$actual_agent_hash" == 9d6bc2ad8dd8fb7f730984988e57b8ac0a82d81c7b3b8ae795378718733a509d ]] || {
+    echo "[preflight] Unexpected Java agent hash; require Dockerfile-pinned 2.30.0." >&2; exit 2;
+  }
+fi
 for executable in docker python3 java curl; do
   command -v "$executable" >/dev/null || { echo "Missing $executable" >&2; exit 2; }
 done
@@ -55,6 +66,7 @@ mkdir -p "$log_dir"
 db_created=0
 backend_pid=""
 frontend_pid=""
+collector_pid=""
 auth_state="$wt/web/e2e/.auth/autor-a.json"
 auth_backed_up=0
 auth_generated=0
@@ -64,7 +76,7 @@ cleanup() {
   trap - EXIT INT TERM HUP
   set +e
   local failed=0 ids left volumes networks
-  for pid in "$frontend_pid" "$backend_pid"; do
+  for pid in "$frontend_pid" "$backend_pid" "$collector_pid"; do
     if [[ -n "$pid" ]]; then
       kill "$pid" >/dev/null 2>&1 || true
       for attempt in 1 2 3 4 5; do
@@ -170,7 +182,30 @@ export SERVER_PORT="$backend_port"
 export APP_CORS_ALLOWED_ORIGINS="http://127.0.0.1:$frontend_port"
 export IWRITE_AUTH_TRUSTED_PROXIES="127.0.0.1"
 export IWRITE_OTEL_ENABLED=false
-java -jar "$wt/target/iwrite-backend-0.0.1-SNAPSHOT.jar" >"$log_dir/backend.log" 2>&1 &
+java_args=()
+if [[ "$mode" == --telemetry ]]; then
+  collector_port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')"
+  export IWRITE_TEST_SHA="$head"
+  export IWRITE_TEST_OTLP_ENDPOINT="http://127.0.0.1:$collector_port"
+  python3 "$wt/scripts/testing/offline-telemetry-collector.py" "$collector_port" "$log_dir/telemetry-summary.json" >"$log_dir/collector.log" 2>&1 &
+  collector_pid="$!"
+  for attempt in $(seq 1 30); do
+    curl --silent --fail "$IWRITE_TEST_OTLP_ENDPOINT" -o /dev/null && break
+    sleep 1
+  done
+  curl --silent --fail "$IWRITE_TEST_OTLP_ENDPOINT" -o /dev/null || exit 2
+  export IWRITE_OTEL_ENABLED=true IWRITE_TELEMETRY_E2E=1
+  export OTEL_SERVICE_NAME=iwrite-isolated-offline-test
+  export OTEL_EXPORTER_OTLP_ENDPOINT="$IWRITE_TEST_OTLP_ENDPOINT" OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+  export OTEL_TRACES_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp OTEL_METRICS_EXPORTER=none
+  export OTEL_BSP_SCHEDULE_DELAY=200 OTEL_BLRP_SCHEDULE_DELAY=200
+  export OTEL_INSTRUMENTATION_HTTP_CLIENT_CAPTURE_REQUEST_HEADERS=""
+  export OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_REQUEST_HEADERS=""
+  export OTEL_INSTRUMENTATION_HTTP_CLIENT_CAPTURE_RESPONSE_HEADERS=""
+  export OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_RESPONSE_HEADERS=""
+  java_args=("-javaagent:$IWRITE_TEST_OTEL_AGENT")
+fi
+java "${java_args[@]}" -jar "$wt/target/iwrite-backend-0.0.1-SNAPSHOT.jar" >"$log_dir/backend.log" 2>&1 &
 backend_pid="$!"
 
 wait_url() {
@@ -216,3 +251,17 @@ echo "[e2e] Mode=$mode; selected: ${specs[*]}"
   exit 1
 }
 echo "[e2e] PASS: selected Playwright $mode tests on isolated application (see $log_dir/playwright.log)."
+if [[ "$mode" == --telemetry ]]; then
+  # Check process logs too, without echoing a canary or logging a leaked line.
+  python3 - "$log_dir" <<'PY'
+import json, os, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+canaries = ['SYNTHETIC_OFFLINE_MANUSCRIPT_CANARY_304', 'SYNTHETIC_PRIVATE_TITLE_304', 'synthetic offline passphrase']
+canaries += [os.environ[k] for k in ['IWRITE_DEMO_AUTOR_A_PASSWORD', 'IWRITE_DEMO_AUTOR_B_PASSWORD']]
+leaks = sum(value in (root / name).read_text(errors='replace') for name in ['backend.log', 'frontend.log', 'collector.log'] for value in canaries)
+summary = json.loads((root / 'telemetry-summary.json').read_text())
+assert leaks == 0 and summary['leaks'] == 0 and summary['negative_control_detected'], 'Telemetry/privacy validation failed (payload suppressed)'
+assert summary['signals'].get('traces') and summary['signals'].get('logs') and summary['auth_login_span'] and summary['offline_preparation_span']
+print('[telemetry] PASS: authenticated preparation spans, traces/logs captured; canaries absent; negative control detected; process logs clean.')
+PY
+fi

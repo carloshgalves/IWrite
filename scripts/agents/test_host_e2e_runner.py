@@ -46,7 +46,7 @@ class HostE2ERunnerTests(unittest.TestCase):
     def test_local_build_and_browser_no_automatic_install(self):
         source = self.source
         self.assertIn("npm run build", source)
-        self.assertIn("java -jar", source)
+        self.assertIn('java "${java_args[@]}" -jar', source)
         self.assertIn("./node_modules/.bin/playwright test", source)
         self.assertIn("offline-consultation.e2e.ts", source)
         self.assertIn('specs=(e2e/offline-consultation.e2e.ts e2e/offline-isolation.e2e.ts e2e/offline-owner-authorization.e2e.ts)', source)
@@ -58,6 +58,17 @@ class HostE2ERunnerTests(unittest.TestCase):
         self.assertIn('--output="$log_dir/playwright-artifacts"', source)
         self.assertNotIn("playwright install", source)
         self.assertNotIn("npm ci", source)
+
+    def test_integrated_and_telemetry_modes_capture_real_application(self):
+        source = self.source
+        self.assertIn('specs=(e2e/offline-integrated-security.e2e.ts)', source)
+        self.assertIn('specs=(e2e/offline-authenticated-telemetry.e2e.ts)', source)
+        self.assertIn('offline-telemetry-collector.py', source)
+        self.assertIn('9d6bc2ad8dd8fb7f730984988e57b8ac0a82d81c7b3b8ae795378718733a509d', source)
+        self.assertIn('java_args=("-javaagent:$IWRITE_TEST_OTEL_AGENT")', source)
+        self.assertIn('export OTEL_TRACES_EXPORTER=otlp OTEL_LOGS_EXPORTER=otlp', source)
+        self.assertIn('summary[\'negative_control_detected\']', source)
+        self.assertIn('"$collector_pid"', source)
 
     def test_do_not_leave_or_overwrite_authenticated_browser_data(self):
         source = self.source
