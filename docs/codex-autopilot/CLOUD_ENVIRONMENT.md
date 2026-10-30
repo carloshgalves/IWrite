@@ -1,6 +1,6 @@
 # IWrite — preparar e publicar ambiente Codex Cloud (conta pessoal)
 
-**Status:** configuração no repositório; **ambiente da conta ainda não publicado/validado**. Criar e publicar requer a UI do Codex na conta pessoal. Só usar `carloshgalves/IWrite`, nunca conectar o CRM empresarial neste ambiente.
+**Status 30/10/2026:** ambiente pessoal IWrite foi disponibilizado na interface e o piloto em nova sessão confirmou Java/Node/Docker/PostgreSQL e testes focalizados. Ainda há findings OPEN na PR #310 e bloqueio de revisão independente. Evidência: https://github.com/carloshgalves/IWrite/pull/310#issuecomment-6532953289. Esta documentação por si só não executa testes nem ativa automações. Criar e publicar requer a UI do Codex na conta pessoal. Só usar `carloshgalves/IWrite`, nunca conectar o CRM empresarial neste ambiente.
 
 ## Abrir o assistente de ambientes
 
@@ -93,4 +93,4 @@ O assistente de setup apresentou ao proprietário uma configuração gerada **fo
 
 Codex Cloud publica o filesystem preparado para novas tarefas; mudanças na configuração publicada exigem **Republish**. Tarefas existentes conservam seu próprio estado e não recebem automaticamente a nova configuração. Um checkout/branch/commit feito apenas numa VM isolada não é garantia de persistência entre jobs — fazer commit/push GitHub e registrar checkpoint.
 
-A publicação efetiva não pode ser concluída pelo arquivo versionado: necessita controle da UI autenticada desta conta. Sem evidência dos checks acima, reportar **PREPARED_IN_REPO / NOT_PUBLISHED** e nunca afirmar que a execução agendada está ativa.
+A publicação é feita na UI autenticada da conta; o piloto já confirmou uma tarefa cloud selecionável e capacidade de testes **parciais**. Ainda não há evidência de revisão independente nem automação das 06h30 ativa; reportar **CLOUD_PILOT_PARTIAL / AUTOPILOT_NOT_ENABLED** até os gates da #310 serem satisfeitos.
