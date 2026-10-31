@@ -70,6 +70,16 @@ class ReleaseSelection(unittest.TestCase):
         del x["release_class"]
         self.assertEqual(classify(x)["reason"], "MISSING_RELEASE_CLASS")
 
+    def test_malformed_stage_is_rejected_without_exception(self):
+        x = candidate(85)
+        x["phase"] = []
+        self.assertEqual(classify(x)["reason"], "NOT_EXECUTABLE_STAGE")
+
+    def test_malformed_release_class_is_rejected_without_exception(self):
+        x = candidate(85)
+        x["release_class"] = {}
+        self.assertEqual(classify(x)["reason"], "MISSING_RELEASE_CLASS")
+
     def test_boolean_score_rejected(self):
         self.assertEqual(classify(candidate(85, risk_score=True))["reason"],
                          "INVALID_SEPARATE_SCORES")
