@@ -23,6 +23,7 @@ A decisão é sobre **capacidade**, não uma lista fixa de marcas/modelos. Usar 
 - Capturar `input_tokens`, `output_tokens`, `cost_usd` **somente** se o executor fornecer valores observados para a **mesma sessão**. Informar `usage_source`. Sem telemetria, `usage:null`, `usage_source:null`, relatório `USAGE_TELEMETRY_UNAVAILABLE`. Tokens de API **não equivalem necessariamente** à franquia Codex/Work da assinatura; custo $0 só significa custo adicional observado/registrado, não consumo zero de cota.
 - Capturar cota separadamente (`quota_observation`) somente de `codex_tui_status`, `provider_account_ui` ou `provider_receipt`, com `window`, percentual e timestamp. `Account: Unknown / Limits: refresh requested` implica `QUOTA_UNVERIFIED`. Não fabricar porcentagens nem inferir reset por tempo de execução.
 - Limites *padrão de tempo ativo por fase* (soft, **não convertíveis em tokens ou dinheiro**): DISCOVER 5 min; TRIAGE 5; PLAN 5; IMPLEMENT 30; TEST 20; REVIEW_NEW_SESSION 15; REMEDIATION 15; RE_REVIEW_NEW_SESSION 15; REPORT 7. Ao ultrapassar, registrar e parar de despachar trabalho *novo* para salvar checkpoint, não interromper processos de forma que cause perda de evidência.
+- **Limite de invocações por fase/run:** DISCOVER 1, TRIAGE 1, PLAN 1, IMPLEMENT 3, TEST 2, REVIEW_NEW_SESSION 2, REMEDIATION 2, RE_REVIEW_NEW_SESSION 2, REPORT 2. Antes de cada dispatch usar `--can-dispatch-phase`. Isso é guard de admissão, não interrompe tarefa já iniciada e não substitui limite do provedor.
 - Limite financeiro: **nenhuma API com cobrança própria, recarga de créditos, upgrade ou provider adicional** sem autorização explícita. Quando existir métrica verificável de custo/cota por fase, aplicar limites que o usuário/provedor realmente fornecer; se não existir, registrar indisponibilidade e respeitar os limites de tempo, número de spawns e suites, sem simular um teto monetário.
 - Checkpoint incremental a cada fase e **antes** de primeira suíte ampla/review; preservar acesso em caso de corte súbito. Não há scheduler cloud comprovado e `/status` interativo sozinho não cria o wake-up.
 
@@ -58,6 +59,7 @@ O executor pode salvar uma evidência **sanitizada**, sem prompts, tokens ou dad
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 scripts/codex_autopilot_telemetry.py --evidence-json /tmp/session-evidence.json
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/codex_autopilot_telemetry.py --evidence-json /tmp/session-evidence.json --can-dispatch-phase IMPLEMENT
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_codex_autopilot_telemetry.py'
 ```
 
@@ -67,6 +69,6 @@ PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p 'test_codex
 
 1. Ler `WORK_SELECTION.md`, classificar candidatas com `scripts/codex_autopilot_selection.py`, conferir fatos GitHub e registrar `risk_score` e `beta_urgency_score` distintamente.
 2. Construir registro antes do spawn com modelo/effort pedidos; confirmar os efetivos no retorno **se o executor os oferecer**. Preservar `null` quando não oferecer.
-3. Aplicar os limites de tempo e reexecução antes de **cada nova** chamada custosa; manter contador para a mesma suite/HEAD.
+3. Rodar o guard `--can-dispatch-phase` com a evidência atualizada antes de **cada novo spawn**; aplicar os limites de tempo, número de despachos e reexecução antes de **cada nova** chamada custosa; manter contador para a mesma suite/HEAD.
 4. Registrar recortes de telemetria observada e sua ausência no relatório e checkpoint. Medir `/status` somente quando houver resposta confiável.
 5. Emitir `ROUTING_NOT_VERIFIED` e/ou `USAGE_TELEMETRY_UNAVAILABLE` explicitamente caso não possa medir. Isto **não interrompe automaticamente desenvolvimento seguro**, mas impede afirmar otimização de custo que não foi comprovada.
