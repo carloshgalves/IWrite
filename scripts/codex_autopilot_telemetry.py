@@ -101,7 +101,7 @@ def audit(document: object) -> dict:
             # Both unknown is legal: NEVER infer from parent UI or prompt.
         elif (not isinstance(effective, str) or not effective.strip()
               or not isinstance(effective_effort, str) or effective_effort not in EFFORTS
-              or source not in EFFECTIVE_SOURCES
+              or not isinstance(source, str) or source not in EFFECTIVE_SOURCES
               or not isinstance(model_ref, str) or not model_ref.strip()):
             violations.append(f"{label}:UNPROVEN_EFFECTIVE_MODEL")
         else:
