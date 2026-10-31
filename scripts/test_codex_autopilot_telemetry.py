@@ -2,7 +2,7 @@
 from copy import deepcopy
 import unittest
 
-from scripts.codex_autopilot_telemetry import audit
+from scripts.codex_autopilot_telemetry import audit, can_dispatch
 
 
 def session():
@@ -127,6 +127,28 @@ class ModelRoutingAndUsage(unittest.TestCase):
     def test_no_sessions_is_not_valid(self):
         x = {"sessions": [], "validations": []}
         self.assertIn("AGENT_SESSIONS_MISSING", audit(x)["violations"])
+
+    def test_first_dispatch_without_session_evidence(self):
+        result = can_dispatch({"sessions": [], "validations": []}, "DISCOVER")
+        self.assertTrue(result["allow_dispatch"])
+        self.assertEqual(result["remaining_dispatches"], 1)
+
+    def test_pre_dispatch_limit_blocks_second_discovery(self):
+        self.assertEqual(can_dispatch(evidence(), "IMPLEMENT")["allow_dispatch"], True)
+        x = evidence()
+        x["sessions"][0]["phase"] = "DISCOVER"
+        self.assertEqual(can_dispatch(x, "DISCOVER")["reason"], "DISPATCH_COUNT_BUDGET")
+
+    def test_pre_dispatch_blocks_on_elapsed_budget(self):
+        x = evidence()
+        x["sessions"][0]["phase"] = "IMPLEMENT"
+        x["sessions"][0]["ended_at"] = "2026-10-30T20:20:00-03:00"
+        self.assertEqual(can_dispatch(x, "IMPLEMENT")["reason"], "ACTIVE_TIME_BUDGET")
+
+    def test_bad_session_receipt_blocks_next_dispatch(self):
+        x = evidence()
+        x["sessions"][0]["requested_effort"] = []
+        self.assertEqual(can_dispatch(x, "TEST")["reason"], "UNVERIFIED_EXISTING_EVIDENCE")
 
     def test_partial_actual_receipts_stay_partial(self):
         x = evidence()
