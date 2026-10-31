@@ -68,7 +68,7 @@ def audit(document: object) -> dict:
             if not isinstance(session.get(field), str) or not session[field].strip():
                 violations.append(f"{label}:MISSING_{field.upper()}")
         phase = session.get("phase")
-        if phase not in PHASE_MAX_MINUTES:
+        if not isinstance(phase, str) or phase not in PHASE_MAX_MINUTES:
             violations.append(f"{label}:INVALID_PHASE")
             continue
         start, end = timestamp(session.get("started_at")), timestamp(session.get("ended_at"))
@@ -78,7 +78,8 @@ def audit(document: object) -> dict:
             elapsed = (end - start).total_seconds()
             by_phase[phase]["elapsed_seconds"] += elapsed
         by_phase[phase]["sessions"] += 1
-        if session.get("requested_effort") not in EFFORTS:
+        if (not isinstance(session.get("requested_effort"), str)
+                or session["requested_effort"] not in EFFORTS):
             violations.append(f"{label}:INVALID_REQUESTED_EFFORT")
         effective = session.get("effective_model")
         effective_effort = session.get("effective_effort")
@@ -88,7 +89,7 @@ def audit(document: object) -> dict:
                 violations.append(f"{label}:PARTIAL_MODEL_RECEIPT")
             # Both unknown is legal: NEVER infer from parent UI or prompt.
         elif (not isinstance(effective, str) or not effective.strip()
-              or effective_effort not in EFFORTS
+              or not isinstance(effective_effort, str) or effective_effort not in EFFORTS
               or not isinstance(source, str) or not source.strip()):
             violations.append(f"{label}:UNPROVEN_EFFECTIVE_MODEL")
         else:
