@@ -56,10 +56,10 @@ def classify(candidate: object) -> dict:
     if type(n) is not int or n <= 0:
         return {"eligible": False, "reason": "INVALID_ISSUE"}
     declared = candidate.get("release_class")
-    if declared not in CLASSES:
+    if not isinstance(declared, str) or declared not in CLASSES:
         return {"eligible": False, "number": n, "reason": "MISSING_RELEASE_CLASS"}
     phase = candidate.get("phase")
-    if phase not in PHASE_WEIGHT:
+    if not isinstance(phase, str) or phase not in PHASE_WEIGHT:
         return {"eligible": False, "number": n, "reason": "NOT_EXECUTABLE_STAGE"}
     if candidate.get("blocked") is True or candidate.get("writer_locked") is True:
         return {"eligible": False, "number": n, "reason": "BLOCKED_OR_WRITER_ACTIVE"}
