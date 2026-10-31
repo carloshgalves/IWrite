@@ -17,7 +17,7 @@ No início de cada execução/manualmente: `git fetch --prune`; consultar **ao v
 4. refinar issue grande aceita em slices verticais pequenas com teste e aceite, apenas se permitir execução imediata de código; evitar tickets burocráticos duplicados;
 5. P1 habilitadora de beta. P2/pós-beta somente depois do escopo beta elegível e sem inventar features.
 
-**Score de seleção (somente entre elegíveis):** P0 beta +40; corrige finding regressão/segurança confirmado +25; desbloqueia outra issue beta +20; PR aberta de trabalho parcial +50; é isolada e tem teste cloud verificável +10. Penalização fatal: `HUMAN_ACTION`, `BLOCKED_SPEC`, `BLOCKED_DEPENDENCY`, `BLOCKED_ENV` sem alternativa verificada, duplicada, alteração fora de escopo, conflito com escritor ativo. Em empate, menor ID de issue, nunca chute. Registrar por que escolheu a tarefa e as alternativas rejeitadas.
+**Score de seleção (#318):** não somar +25 por finding HIGH como se isso fosse automaticamente urgência do beta. Primeiro exigir uma classe de release validada (`BETA_REQUIRED`, `BETA_SECURITY_BLOCKER`, `BETA_ENABLER`, `POST_BETA`) e justificativas separadas de `beta_urgency_score` e `risk_score` (0–100). Ranking determinístico conforme `WORK_SELECTION.md` e `scripts/codex_autopilot_selection.py`: classe validada → continuidade PR → fase → urgência beta → risco → menor número em empate. Exceção de segurança de épico pós-beta somente com exposição ATUAL do beta e reprodução confirmada; uma HIGH em papéis futuros não promove a iniciativa inteira. Desqualificar `HUMAN_ACTION`, `BLOCKED_SPEC`, `BLOCKED_DEPENDENCY`, `BLOCKED_ENV` sem slice alternativa, trabalho duplicado e escritor ativo. Registrar candidatas rejeitadas e evidências do porquê.
 
 # Gate beta IWrite
 - Autoridade primária: `#274` BETA-10 para **dez autores**, regras do produto e release gate humano. Critérios do beta primeiro; não confundir extensões pós-beta com bloqueadores.
@@ -26,6 +26,12 @@ No início de cada execução/manualmente: `git fetch --prune`; consultar **ao v
 - Priorizar estabilização e segurança do beta: auth/workspace, RBAC, persistência, E2E, offline autorizado (Issues #304–308 com dependências #145/#184/#65), backup/restore test-owned, UX crítica de escrita; pós-beta (#303 e features novas) depois.
 - Não usar dados reais de manuscritos nem volumes persistentes, em especial `iwrite_iwrite_pgdata` do notebook. Docker/Testcontainers: infraestrutura descartável única por tarefa, limpeza exata com `trap/finally`; sem `docker system prune`/limpeza global. Sem Docker disponível, `NOT_RUN` para testes que dependem de PostgreSQL real; não fingir aprovação.
 - Não atualizar schema Flyway aplicada, não permitir cross-tenant/book, nem transformar grant de frontend em autorização. `master` é a base, não `main`.
+
+## Orçamento de modelos/cota e roteamento verificável (#318)
+
+**Contrato obrigatório:** `docs/codex-autopilot/MODEL_ROUTING_AND_BUDGETS.md`. Antes de despachar cada subagente, tentar especificar `model` e `reasoning` conforme a capacidade real da ferramenta; se a interface não permitir, registrar solicitação como política e resultado **`MODEL_ROUTING_UNVERIFIED`**. Após o agente responder, anexar `effective_model`, `effective_effort` e fonte observada **somente** se a ferramenta devolver esses metadados. O modelo exibido na UI do coordenador não comprova o dos filhos.
+
+Capturar uso e quota por fase somente quando expostos em recibos do provedor/session metadata, distinguindo assinatura Codex/Work de cobrança de API. Sem telemetria, preencher `usage:null`, reportar `USAGE_TELEMETRY_UNAVAILABLE` e **não** inferir quanto da franquia cada fase consumiu. Limite de custo extra sem autorização: **zero chamadas à API faturada**. Aplicar limites de tempo soft e quantidade máxima de agentes por fase via `scripts/codex_autopilot_telemetry.py --can-dispatch-phase <PHASE>` antes do spawn; **no máximo 1 suíte completa por suite+HEAD**, com uma única reexecução excepcional motivada por diagnóstico. Regressão focal não zera o histórico de FAIL amplo. Rodar `scripts/codex_autopilot_telemetry.py` sobre o snapshot do ciclo; se schema inválido, corrigir evidência antes de declarar auditoria concluída. Excesso de orçamento operacional exige checkpoint e não iniciar novo trabalho caro; não equivale a teste de produto FAIL.
 
 ## Continuidade & worktree cloud
 

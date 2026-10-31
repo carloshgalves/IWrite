@@ -23,14 +23,33 @@ As PRs de infraestrutura do próprio automator e de relatório são **maintenanc
 5. PR com check parcial não pode ser promovida a `MERGE_GATE` por resumo de chat ou porque todos os testes unitários estão verdes.
 6. Identificar **escritor ativo** e lock por branch para não colidir com usuário/agente atual. Sem lock comprovável, operar read-only ou outra issue. Nunca publicar commit sobre branch que outro agente está escrevendo.
 
+## Classificação obrigatória de release por candidata (#318)
+
+A fonte de escopo é a [Issue #274](https://github.com/carloshgalves/IWrite/issues/274): **beta fechado para dez autores individuais**, com escrita e segurança próprias. Colaboração completa #145–#148, Scene AI e funcionalidades editoriais pós-beta **não são automaticamente requisitos do piloto**. O finding HIGH de exportação de #208 justifica uma investigação de segurança, mas não promove todo o épico #145 a escopo de release.
+
+**Toda candidata**, inclusive PR já em andamento, precisa ter exatamente uma classe, registrada com `release_authority_url`, `release_rationale` e sinais verificáveis:
+
+- `BETA_REQUIRED`: critério de aceite/gate explicitamente exigido por #274 para o piloto atual (incluindo backup/restore #85 quando há slice testável, segurança/dependências #254, estabilização de login/editor #245/#247, admissão #275, recuperação #278, deploy #279 em suas partes executáveis).
+- `BETA_SECURITY_BLOCKER`: falha concreta **comprovadamente alcançável pelas contas, papéis, endpoints e configuração que o beta realmente disponibilizará**, com reprodução em HEAD atual, impacto, falta de mitigação e link da issue. É a única exceção que pode promover uma **slice específica** de uma iniciativa pós-beta acima das tarefas do beta. **Se o risco for comprovado somente para papéis/flows futuros, fica `POST_BETA`** apesar da severidade HIGH.
+- `BETA_ENABLER`: não é requisito final diretamente, mas entrega uma dependência técnica necessária e **documentada** de item BETA_REQUIRED. Não basta ser útil ao produto em geral.
+- `POST_BETA`: colaboração/editorial/IA que não é exigida por #274 nem apresenta exceção de segurança atual comprovada. Permanecer rastreada, não iniciar enquanto houver trabalho beta elegível.
+
+**Pontuações independentes** em cada candidato: `beta_urgency_score` (0..100, distância até um gate real do beta + impacto no usuário do piloto) e `risk_score` (0..100, impacto/probabilidade técnica). Ambas precisam de justificativa com evidência; **nunca usar só HIGH para converter risco em urgência**. O ranking aplica primeiro a classe de release validada, depois continuidade de PR existente, estágio, urgência beta e finalmente risco. PR parcial pós-beta não derrota tarefa beta exigida apenas pelo investimento anterior; registrar decisão de excepcionalidade quando necessária.
+
+Para exceção `BETA_SECURITY_BLOCKER`, fornecer `security_evidence`: `reachable_by_beta_accounts=true`, `reproduced_on_current_master=true`, `master_sha` 40-hex, `finding_issue_url`, `affected_surface`, `reproduction_summary`, `impact_on_beta` e `mitigation_status`. O script sintético verifica **somente o contrato/formato**, jamais a veracidade da exploração; revalidar a prova em GitHub/testes antes da seleção. Uma claim sem prova completa é reclassificada `POST_BETA`, e o rebaixamento é registrado, não ocultado.
+
+Regras operacionais: **não exigir compra/deploy/host** de issues #279 e #85; identificar slices isoladas que podem ser executadas com fixtures. Não fechar épico beta por causa da conclusão de uma slice. Se não houver candidatos de beta elegíveis, uma issue pós-beta documentada pode avançar, mas relatório deve dizer que houve essa exceção de fila vazia.
+
+Teste determinístico sem rede: `python3 -m unittest discover -s scripts -p 'test_codex_autopilot_selection.py'`. Validador/ranqueador offline: `python3 scripts/codex_autopilot_selection.py --inventory-json <arquivo-json-sanitizado>`. Este segundo comando **não substitui** descoberta/checagem ao vivo e não carrega prioridades fixas de issue.
+
 ## Ranking de prioridades: trabalho existente primeiro
 
-Comparar candidatas realmente elegíveis. Ordem:
-1. PR de **produto beta** com implementação avançada + testes comprovados, aguardando review/remediação final, especialmente P0/P1 e risco de auth/autorização/tenancy. Executar a fase pendente, não refazer implementação.
-2. PR beta com findings abertos e correção objetivamente executável.
-3. PR beta com código incompleto e checkpoint claro.
-4. PR transversal de testes/CI/infra que desbloqueie item beta já em curso e seja executável sem humano.
-5. Outra issue beta P0/P1 desbloqueada e sem PR/branch existente; só agora criar novo trabalho.
+Comparar candidatas realmente elegíveis. **Primeiro respeitar as quatro classes de release acima**; dentro de cada classe:
+1. PR existente da classe com implementação avançada, testes comprovados, revisão/remediação/merge final pendentes; executar fase, não refazer.
+2. PR da classe com findings abertos e correção objetivamente executável.
+3. PR da classe com implementação parcial e checkpoint claro.
+4. Issue da classe com aceite e dependências prontas; criar slice vertical.
+5. Quando não há nenhuma tarefa beta elegível, avaliar `POST_BETA` documentada, sem alegar urgência para #274.
 
 Dentro do mesmo grupo priorizar: risco para proteção/segurança de autores e manuscritos, maior número de critérios de aceite já atendidos, dependências liberadas, menor esforço para concluir uma entrega verificável. Registrar classificação e por que não escolheu alternativas. Não inferir `ready for merge` de status `mergeable=true`: isso só fala de ausência de conflito textual.
 

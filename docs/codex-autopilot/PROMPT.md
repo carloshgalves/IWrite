@@ -1,3 +1,5 @@
+MODEL/PRIORITY AUDIT (#318): leia e siga `docs/codex-autopilot/MODEL_ROUTING_AND_BUDGETS.md` e a classificação obrigatória de `WORK_SELECTION.md`. Antes de qualquer nova issue, classifique TODAS as candidatas como BETA_REQUIRED, BETA_SECURITY_BLOCKER, BETA_ENABLER ou POST_BETA; registre risco e urgência beta separadamente, provas e alternativas. Uma HIGH de colaboração futura não transforma #145 em requisito do beta #274. Para cada subagente, persista requested_model/effort e effective_model/effort com recibo se disponível; senão MODEL_ROUTING_UNVERIFIED e USAGE_TELEMETRY_UNAVAILABLE. Limite séries full por suite+HEAD a uma rodada padrão + uma reexecução com diagnóstico; checkpoint antes de chamadas custosas. Sem API paga.
+
 # Codex Cloud Scheduled / manual — IWrite pessoal
 
 **Mode:** `CODEX_CLOUD_AUTOPILOT`. **Repo:** `carloshgalves/IWrite`. **Base:** `master`.
