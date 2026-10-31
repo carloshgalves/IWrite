@@ -14,9 +14,9 @@ def session():
         "requested_effort": "medium",
         "effective_model": None,
         "effective_effort": None,
-        "effective_source": None,
+        "effective_source": None, "effective_receipt_ref": None,
         "usage": None,
-        "usage_source": None,
+        "usage_source": None, "usage_receipt_ref": None,
         "started_at": "2026-10-30T19:33:00-03:00",
         "ended_at": "2026-10-30T19:35:00-03:00",
     }
@@ -50,20 +50,38 @@ class ModelRoutingAndUsage(unittest.TestCase):
         s = x["sessions"][0]
         s.update({"effective_model": "verified-model", "effective_effort": "medium",
                   "effective_source": "executor_session_receipt",
+                  "effective_receipt_ref": "docs/audit/agent-1.json",
                   "requested_model": "verified-model",
                   "usage": {"input_tokens": 120, "output_tokens": 70, "cost_usd": 0.0},
-                  "usage_source": "provider_usage_receipt"})
+                  "usage_source": "provider_usage_receipt",
+                  "usage_receipt_ref": "docs/audit/agent-1-usage.json"})
         r = audit(x)
         self.assertEqual(r["status"], "VALID")
         self.assertEqual(r["model_routing"], "VERIFIED")
         self.assertEqual(r["usage_telemetry"], "OBSERVED")
         self.assertEqual(r["totals_observed_only"]["input_tokens"], 120)
 
+    def test_prompt_is_not_valid_proof_of_effective_model(self):
+        x = evidence()
+        x["sessions"][0].update(
+            {"effective_model": "modelX", "effective_effort": "medium",
+             "effective_source": "prompt", "effective_receipt_ref": "prompt.md"})
+        self.assertIn("UNPROVEN_EFFECTIVE_MODEL", audit(x)["violations"])
+
+    def test_missing_usage_receipt_reference_rejected(self):
+        x = evidence()
+        x["sessions"][0].update({
+            "usage_source": "provider_usage_receipt",
+            "usage": {"input_tokens": 1, "output_tokens": 2, "cost_usd": 0},
+        })
+        self.assertIn("UNVERIFIED_USAGE", audit(x)["violations"])
+
     def test_model_fallback_requires_reason(self):
         x = evidence()
         x["sessions"][0].update(
             {"effective_model": "second-model", "effective_effort": "low",
-             "effective_source": "runtime_receipt"})
+             "effective_source": "runtime_receipt",
+             "effective_receipt_ref": "docs/audit/agent-fallback.json"})
         self.assertIn("UNEXPLAINED_MODEL_FALLBACK", audit(x)["violations"])
         x["sessions"][0]["fallback_reason"] = "Requested model unavailable"
         self.assertEqual(audit(x)["status"], "VALID")
@@ -155,7 +173,9 @@ class ModelRoutingAndUsage(unittest.TestCase):
         second = deepcopy(session())
         second["session_id"] = "2"
         second.update({"effective_model": "model1", "effective_effort": "high",
-                       "effective_source": "executor_receipt", "requested_model": "model1",
+                       "effective_source": "executor_receipt",
+                       "effective_receipt_ref": "docs/audit/agent-2.json",
+                       "requested_model": "model1",
                        "requested_effort": "high"})
         x["sessions"].append(second)
         self.assertEqual(audit(x)["model_routing"], "PARTIAL")
