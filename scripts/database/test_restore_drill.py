@@ -6,6 +6,7 @@ import subprocess
 import unittest
 import io
 import contextlib
+import signal
 from unittest.mock import patch
 
 SPEC = importlib.util.spec_from_file_location('restore_drill', Path(__file__).with_name('restore_drill.py'))
@@ -167,6 +168,33 @@ class LifecycleTests(unittest.TestCase):
                 call.assert_not_called()
 
 
+class CleanupSignalTests(unittest.TestCase):
+    def test_cleanup_defers_repeated_sigint_and_sigterm_then_reports_interruption(self):
+        for signals in ((signal.SIGTERM,), (signal.SIGINT,),
+                        (signal.SIGTERM, signal.SIGINT, signal.SIGTERM, signal.SIGINT)):
+            with self.subTest(signals=signals):
+                docker = FakeDocker()
+                original = docker.call
+                injected = []
+                def send_during_cleanup(*args, **kwargs):
+                    if args[0] == 'container' and any(arg.startswith('label=') for arg in args) and not injected:
+                        injected.append(True)
+                        for signum in signals:
+                            os.kill(os.getpid(), signum)
+                    return original(*args, **kwargs)
+                docker.call = send_during_cleanup
+                run = drill.Drill(docker)
+                previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+                with patch.object(drill, 'Drill', return_value=run), contextlib.redirect_stdout(io.StringIO()):
+                    code = drill.main([])
+                self.assertEqual(code, 1)
+                self.assertEqual(run.report['status'], 'failed')
+                self.assertTrue(run.report['cleanup_verified'])
+                self.assertEqual(list(docker.containers), ['developer-db'])
+                self.assertTrue(injected)
+                self.assertEqual({sig: signal.getsignal(sig) for sig in previous}, previous)
+
+
 @unittest.skipUnless(os.environ.get('IWRITE_RUN_REAL_RESTORE_TESTS') == '1', 'explicit real Docker validation only')
 class RealFailureTests(unittest.TestCase):
     def test_real_pg_restore_error_still_removes_all_owned_resources(self):
@@ -184,6 +212,47 @@ class RealFailureTests(unittest.TestCase):
         self.assertTrue(run.report['cleanup_verified'])
         self.assertEqual(len(run.owned_names), 2)
         print('EXPECTED_REAL_FAILURE ' + __import__('json').dumps(run.report, sort_keys=True))
+
+
+@unittest.skipUnless(os.environ.get('IWRITE_RUN_REAL_RESTORE_TESTS') == '1', 'explicit real Docker validation only')
+class RealCleanupSignalTests(unittest.TestCase):
+    def test_repeated_signals_during_real_cleanup_preserve_unrelated_fresh_container(self):
+        class SignalDuringCleanup(drill.Docker):
+            injected = False
+            def call(self, *args, **kwargs):
+                if args[0] == 'container' and any(arg.startswith('label=') for arg in args) and not self.injected:
+                    self.injected = True
+                    for signum in (signal.SIGTERM, signal.SIGINT, signal.SIGTERM, signal.SIGINT):
+                        os.kill(os.getpid(), signum)
+                return super().call(*args, **kwargs)
+        unrelated = drill.Drill()
+        run = drill.Drill(SignalDuringCleanup())
+        output = io.StringIO()
+        try:
+            # This control is also fresh/tmpfs and owned by this test, never a dev resource.
+            control = unrelated.create('unrelated-control')
+            before = unrelated.docker.call('inspect', '--format', '{{.Id}} {{.State.Status}}', control).stdout
+            previous = {sig: signal.getsignal(sig) for sig in (signal.SIGINT, signal.SIGTERM)}
+            with patch.object(drill, 'Drill', return_value=run), contextlib.redirect_stdout(output):
+                code = drill.main([])
+            self.assertEqual(code, 1)
+            self.assertEqual(run.report['status'], 'failed')
+            self.assertTrue(run.report['cleanup_verified'])
+            self.assertEqual(run.report['interrupted_signals'], ['SIGTERM', 'SIGINT'])
+            self.assertEqual(len(run.owned_names), 3)
+            self.assertEqual(len(run.report['tmpfs_verified_roles']), 3)
+            self.assertEqual({sig: signal.getsignal(sig) for sig in previous}, previous)
+            after = unrelated.docker.call('inspect', '--format', '{{.Id}} {{.State.Status}}', control).stdout
+            self.assertEqual(after, before)
+            self.assertIn(b'running', after)
+            print('EXPECTED_REAL_INTERRUPTION ' + output.getvalue().strip())
+            print('UNRELATED_FRESH_CONTAINER_PRESERVED true')
+        finally:
+            # Fail-safe test finalizer; assertions above still fail if the script leaked.
+            if not run.report['cleanup_verified']:
+                run.cleanup()
+            unrelated.cleanup()
+        self.assertTrue(unrelated.report['cleanup_verified'])
 
 
 if __name__ == '__main__':

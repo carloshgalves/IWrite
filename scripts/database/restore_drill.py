@@ -122,6 +122,27 @@ class Drill:
                                 '-v', 'ON_ERROR_STOP=1', '-q', data=sql.encode(), check=check)
 
     def cleanup(self):
+        # Signals must not abort mandatory resource removal or its verification.
+        # Record interruption immediately, then propagate it after restoring handlers.
+        received = []
+        def defer(signum, _frame):
+            self.report['status'] = 'failed'
+            name = signal.Signals(signum).name
+            if name not in received:
+                received.append(name)
+            self.report['interrupted_signals'] = list(received)
+        previous = {}
+        try:
+            for signum in (signal.SIGINT, signal.SIGTERM):
+                previous[signum] = signal.signal(signum, defer)
+            self._cleanup()
+        finally:
+            for signum, handler in previous.items():
+                signal.signal(signum, handler)
+            if received:
+                raise KeyboardInterrupt
+
+    def _cleanup(self):
         errors = []
         for name in reversed(self.owned_names):
             try:

@@ -38,8 +38,11 @@ A cada execução:
    que a verificação detecta o dano. Restaura o snapshot em um terceiro PostgreSQL
    novo, novamente verificando dados e constraints.
 7. Remove o dump e os containers, inclusive em exceções, SIGINT e SIGTERM. Verifica
-   ausência dos containers com label da execução e volumes com essa label. A ausência
-   de armazenamento persistente é comprovada também antes do dump por configuração,
+   ausência dos containers com label da execução e volumes com essa label. Durante
+   teardown, SIGINT/SIGTERM são registrados e diferidos até terminar remoção e
+   verificação, inclusive se repetidos; os handlers anteriores são restaurados.
+   A interrupção produz exit code 1 e `status=failed` mesmo se o cleanup tiver sucesso.
+   A ausência de armazenamento persistente é comprovada também antes do dump por configuração,
    inspeção de mounts e filesystem tmpfs, não apenas pela busca de volumes com label.
 
 O script não aplica migrations do IWrite/Flyway e não testa compatibilidade do schema
