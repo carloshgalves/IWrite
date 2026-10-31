@@ -105,6 +105,9 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   // produced it, so a refetch that fails leaves the previous capabilities in the cache; acting on
   // them would keep offering an authority the server is no longer confirming.
   const capabilities = bookQuery.isSuccess ? bookQuery.data.capabilities : undefined;
+  const canExportManuscript = Boolean(capabilities?.includes("EXPORT_MANUSCRIPT"));
+  const canExportNotebook = Boolean(capabilities?.includes("EXPORT_NOTEBOOK"));
+  const canRequestSceneAnalysis = Boolean(capabilities?.includes("REQUEST_SCENE_AI_ANALYSIS"));
   const canMutateStructure = Boolean(capabilities?.includes("MUTATE_MANUSCRIPT_STRUCTURE"));
   // Content editability is deliberately not derived here. EDIT_AUTHORED_CONTRIBUTION is contextual, so
   // book scope only makes a user eligible; the authority over a given scene is resolved by the backend
@@ -405,7 +408,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
             </Button>
           </div>
           {typeof outline?.wordCount === "number" ? <Badge>{outline.wordCount} palavras</Badge> : null}
-          <ExportManuscriptButton bookId={bookId} />
+          {canExportManuscript ? <ExportManuscriptButton bookId={bookId} /> : null}
         </div>
       </header>
       )}
@@ -462,6 +465,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
             <SceneEditor
               bookId={bookId}
               sceneId={selectedSceneId}
+              canRequestAnalysis={canRequestSceneAnalysis}
               canMutateStructure={canMutateStructure}
               isFocusMode={isScenesFocusMode}
               isFullscreenAvailable={isFullscreenAvailable}
@@ -479,7 +483,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
           ) : mode === "items" ? (
             <ItemsPanel bookId={bookId} />
           ) : (
-            <NotebookPanel bookId={bookId} />
+            <NotebookPanel bookId={bookId} canExport={canExportNotebook} />
           )}
         </div>
       </div>

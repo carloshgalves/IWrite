@@ -484,6 +484,12 @@ public class SceneService {
         return requireScene(sceneId, BookCapability.READ_MANUSCRIPT);
     }
 
+    /** Proves current Scene access and the analysis capability before any prompt is constructed. */
+    @Transactional(readOnly = true)
+    public Scene getSceneForAnalysis(UUID sceneId) {
+        return requireScene(sceneId, BookCapability.REQUEST_SCENE_AI_ANALYSIS);
+    }
+
     /**
      * Resolves a Scene by tenant and then proves the capability on its Book.
      *

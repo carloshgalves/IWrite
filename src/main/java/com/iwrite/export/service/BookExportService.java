@@ -1,6 +1,7 @@
 package com.iwrite.export.service;
 
 import com.iwrite.book.entity.Book;
+import com.iwrite.book.authorization.BookCapability;
 import com.iwrite.book.service.BookAccessService;
 import com.iwrite.chapter.entity.Chapter;
 import com.iwrite.chapter.repository.ChapterRepository;
@@ -145,12 +146,12 @@ public class BookExportService {
     }
 
     public String getMarkdownFileName(UUID bookId) {
-        Book book = bookAccessService.requireBookReadAccess(bookId);
+        Book book = bookAccessService.requireCapability(bookId, BookCapability.EXPORT_MANUSCRIPT);
         return manuscriptFileName(book, ExportFormat.MD);
     }
 
     public String getDocxFileName(UUID bookId) {
-        Book book = bookAccessService.requireBookReadAccess(bookId);
+        Book book = bookAccessService.requireCapability(bookId, BookCapability.EXPORT_MANUSCRIPT);
         return manuscriptFileName(book, ExportFormat.DOCX);
     }
 
@@ -214,7 +215,7 @@ public class BookExportService {
     }
 
     private ManuscriptExport getManuscriptExport(UUID bookId) {
-        Book book = bookAccessService.requireBookReadAccess(bookId);
+        Book book = bookAccessService.requireCapability(bookId, BookCapability.EXPORT_MANUSCRIPT);
         List<BookSection> sections = sectionRepository.findByBookIdOrderBySortOrderAsc(bookId);
         List<Chapter> chapters = chapterRepository.findByBookIdOrderBySortOrderAsc(bookId);
         List<Scene> scenes = sceneRepository.findByBookIdOrderBySortOrderAsc(bookId);
@@ -232,7 +233,7 @@ public class BookExportService {
             throw new BadRequestException("At least one notebook note status must be included");
         }
 
-        Book book = bookAccessService.requireBookReadAccess(bookId);
+        Book book = bookAccessService.requireCapability(bookId, BookCapability.EXPORT_NOTEBOOK);
         List<NotebookNote> notes = notebookNoteRepository.findByBookIdOrderByUpdatedAtDescIdAsc(bookId)
                 .stream()
                 .filter(note -> shouldIncludeNotebookStatus(note.getStatus(), includeOpen, includeResolved))

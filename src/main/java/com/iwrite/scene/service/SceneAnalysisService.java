@@ -131,7 +131,7 @@ public class SceneAnalysisService {
     }
 
     private SceneAnalysisPrompt loadPrompt(UUID sceneId, SceneAnalysisRequest request) {
-        Scene scene = sceneService.getScene(sceneId);
+        Scene scene = sceneService.getSceneForAnalysis(sceneId);
         String sceneText = usableSceneText(scene);
         return new SceneAnalysisPrompt(
                 truncateForModel(sceneText),

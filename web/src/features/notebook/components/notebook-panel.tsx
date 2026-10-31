@@ -28,6 +28,7 @@ import { ApiError } from "@/lib/api/client";
 
 type NotebookPanelProps = {
   bookId: string;
+  canExport?: boolean;
 };
 
 type DetailMode = "empty" | "create" | "edit";
@@ -54,7 +55,7 @@ const dateFormatter = new Intl.DateTimeFormat("pt-BR", {
   year: "numeric",
 });
 
-export function NotebookPanel({ bookId }: NotebookPanelProps) {
+export function NotebookPanel({ bookId, canExport = false }: NotebookPanelProps) {
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [searchTerm, setSearchTerm] = useState("");
@@ -256,7 +257,7 @@ export function NotebookPanel({ bookId }: NotebookPanelProps) {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <ExportNotebookButton bookId={bookId} />
+            {canExport ? <ExportNotebookButton bookId={bookId} /> : null}
             <Button type="button" variant="secondary" onClick={startCreate}>
               Nova nota
             </Button>
