@@ -266,3 +266,11 @@ janela de manutenção proporcional à base histórica.
 - [ ] verificar concorrência e unicidade;
 - [ ] documentar correção/recuperação operacional quando uma down migration não for adequada;
 - [ ] executar suíte relevante e `git diff --check`.
+
+
+## Restore drill sintético
+
+O [procedimento de recuperação isolada](../database-recovery-drill.md) executa
+dump/restore em PostgreSQL 16 novo/tmpfs, com fixtures sintéticas e teardown.
+Ele exercita exclusão acidental e alteração destrutiva simulada, sem executar
+migrations da aplicação ou substituir o plano de recuperação de produção da #85.
