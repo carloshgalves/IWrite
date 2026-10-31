@@ -21,6 +21,8 @@ PHASE_MAX_MINUTES = {
     "REMEDIATION": 15, "RE_REVIEW_NEW_SESSION": 15, "REPORT": 7,
 }
 SHA = re.compile(r"[a-fA-F0-9]{40}\Z")
+EFFECTIVE_SOURCES = {"provider_response", "codex_session_metadata", "executor_session_receipt", "runtime_receipt", "executor_receipt"}
+USAGE_SOURCES = {"provider_usage_receipt", "executor_usage_receipt"}
 
 
 MAX_DISPATCHES = {
@@ -91,29 +93,35 @@ def audit(document: object) -> dict:
         effective = session.get("effective_model")
         effective_effort = session.get("effective_effort")
         source = session.get("effective_source")
+        model_ref = session.get("effective_receipt_ref")
         if effective is None or effective_effort is None:
-            if effective is not None or effective_effort is not None or source is not None:
+            if (effective is not None or effective_effort is not None or source is not None
+                    or model_ref is not None):
                 violations.append(f"{label}:PARTIAL_MODEL_RECEIPT")
             # Both unknown is legal: NEVER infer from parent UI or prompt.
         elif (not isinstance(effective, str) or not effective.strip()
               or not isinstance(effective_effort, str) or effective_effort not in EFFORTS
-              or not isinstance(source, str) or not source.strip()):
+              or source not in EFFECTIVE_SOURCES
+              or not isinstance(model_ref, str) or not model_ref.strip()):
             violations.append(f"{label}:UNPROVEN_EFFECTIVE_MODEL")
         else:
             routing_verified += 1
             if ((effective != session.get("requested_model")
                  or effective_effort != session.get("requested_effort"))
-                and not session.get("fallback_reason")):
+                and (not isinstance(session.get("fallback_reason"), str)
+                     or not session["fallback_reason"].strip())):
                 violations.append(f"{label}:UNEXPLAINED_MODEL_FALLBACK")
 
         usage = session.get("usage")
         usage_source = session.get("usage_source")
+        usage_ref = session.get("usage_receipt_ref")
         if usage is None:
-            if usage_source is not None:
+            if usage_source is not None or usage_ref is not None:
                 violations.append(f"{label}:USAGE_SOURCE_WITHOUT_DATA")
             by_phase[phase]["usage_unavailable_sessions"] += 1
         else:
-            if not isinstance(usage, dict) or not isinstance(usage_source, str) or not usage_source.strip():
+            if (not isinstance(usage, dict) or usage_source not in USAGE_SOURCES
+                    or not isinstance(usage_ref, str) or not usage_ref.strip()):
                 violations.append(f"{label}:UNVERIFIED_USAGE")
                 by_phase[phase]["usage_unavailable_sessions"] += 1
             elif not all(nonnegative_number(usage.get(k)) for k in ("input_tokens", "output_tokens", "cost_usd")):
