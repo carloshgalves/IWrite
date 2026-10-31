@@ -120,7 +120,8 @@ def audit(document: object) -> dict:
                 violations.append(f"{label}:USAGE_SOURCE_WITHOUT_DATA")
             by_phase[phase]["usage_unavailable_sessions"] += 1
         else:
-            if (not isinstance(usage, dict) or usage_source not in USAGE_SOURCES
+            if (not isinstance(usage, dict) or not isinstance(usage_source, str)
+                    or usage_source not in USAGE_SOURCES
                     or not isinstance(usage_ref, str) or not usage_ref.strip()):
                 violations.append(f"{label}:UNVERIFIED_USAGE")
                 by_phase[phase]["usage_unavailable_sessions"] += 1
