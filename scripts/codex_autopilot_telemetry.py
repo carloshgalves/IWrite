@@ -18,7 +18,10 @@ EFFORTS = {"low", "medium", "high", "xhigh"}
 PHASE_MAX_MINUTES = {
     "DISCOVER": 5, "TRIAGE": 5, "PLAN": 5, "IMPLEMENT": 30,
     "TEST": 20, "REVIEW_NEW_SESSION": 15,
-    "REMEDIATION": 15, "RE_REVIEW_NEW_SESSION": 15, "REPORT": 7,
+    "REMEDIATE": 15, "REMEDIATION": 15,
+    "RE_REVIEW_NEW_SESSION": 15, "REPORT": 7,
+    "PREFLIGHT": 3, "RESUME": 3, "MERGE_GATE": 5,
+    "MERGE_COMMIT": 3, "CLOSE_ISSUE": 3, "NEXT": 2,
 }
 SHA = re.compile(r"[a-fA-F0-9]{40}\Z")
 EFFECTIVE_SOURCES = {"provider_response", "codex_session_metadata", "executor_session_receipt", "runtime_receipt", "executor_receipt"}
@@ -27,8 +30,10 @@ USAGE_SOURCES = {"provider_usage_receipt", "executor_usage_receipt"}
 
 MAX_DISPATCHES = {
     "DISCOVER": 1, "TRIAGE": 1, "PLAN": 1, "IMPLEMENT": 3,
-    "TEST": 2, "REVIEW_NEW_SESSION": 2, "REMEDIATION": 2,
-    "RE_REVIEW_NEW_SESSION": 2, "REPORT": 2,
+    "TEST": 2, "REVIEW_NEW_SESSION": 2, "REMEDIATE": 2,
+    "REMEDIATION": 2, "RE_REVIEW_NEW_SESSION": 2, "REPORT": 2,
+    "PREFLIGHT": 1, "RESUME": 1, "MERGE_GATE": 1,
+    "MERGE_COMMIT": 1, "CLOSE_ISSUE": 1, "NEXT": 1,
 }
 
 
