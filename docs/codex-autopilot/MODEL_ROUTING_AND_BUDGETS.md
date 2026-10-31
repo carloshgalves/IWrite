@@ -16,11 +16,11 @@ A decisão é sobre **capacidade**, não uma lista fixa de marcas/modelos. Usar 
 
 **Antes de cada spawn:** consultar o catálogo de modelos/effort exposto pelo invocador (se houver), selecionar explicitamente os parâmetros `model` e `reasoning` suportados. Se não houver controle/telemetria, usar o modo disponível, registrar `MODEL_ROUTING_UNVERIFIED` e não atribuir economia ou troca real. Nem uma linha no prompt nem o seletor do coordenador prova o modelo de um subagente. Capacidade ocupada ≠ esgotamento comprovado de cota.
 
-**Prova de cada agente:** checkpoint de sessão com `session_id`, `phase`, `agent_role`, `requested_model`, `requested_effort`, `effective_model`, `effective_effort`, `effective_source`, `started_at` e `ended_at` (timestamps ISO 8601 com offset). O efetivo deve vir de recibo do invocador/provedor ou metadados da sessão, nunca de inferência. Sem recibo: ambos `effective_*` e `effective_source` devem ser `null`, e o relatório declara `MODEL_ROUTING_UNVERIFIED`. Modelos/effort diferentes do solicitado exigem `fallback_reason`. O validador apenas verifica consistência de recibos apresentados; **não acessa nem autentica o provedor**.
+**Prova de cada agente:** checkpoint de sessão com `session_id`, `phase`, `agent_role`, `requested_model`, `requested_effort`, `effective_model`, `effective_effort`, `effective_source`, `started_at` e `ended_at` (timestamps ISO 8601 com offset), além de `effective_receipt_ref` apontando para recibo sanitizado versionado ou link de artefato quando houver. Fontes aceitas: `provider_response`, `codex_session_metadata`, `executor_session_receipt`, `runtime_receipt` e `executor_receipt`. O efetivo deve vir de recibo do invocador/provedor ou metadados da sessão, nunca de inferência. Sem recibo: ambos `effective_*` e `effective_source` devem ser `null`, e o relatório declara `MODEL_ROUTING_UNVERIFIED`. Modelos/effort diferentes do solicitado exigem `fallback_reason`. O validador apenas verifica consistência de recibos apresentados; **não acessa nem autentica o provedor**.
 
 ## 2. Telemetria honesta, limites de custo e consumo
 
-- Capturar `input_tokens`, `output_tokens`, `cost_usd` **somente** se o executor fornecer valores observados para a **mesma sessão**. Informar `usage_source`. Sem telemetria, `usage:null`, `usage_source:null`, relatório `USAGE_TELEMETRY_UNAVAILABLE`. Tokens de API **não equivalem necessariamente** à franquia Codex/Work da assinatura; custo $0 só significa custo adicional observado/registrado, não consumo zero de cota.
+- Capturar `input_tokens`, `output_tokens`, `cost_usd` **somente** se o executor fornecer valores observados para a **mesma sessão**. Informar `usage_source` (`provider_usage_receipt` ou `executor_usage_receipt`) e `usage_receipt_ref` para um recibo sanitizado quando houver dados; sem esses campos, consumo permanece desconhecido. Sem telemetria, `usage:null`, `usage_source:null`, relatório `USAGE_TELEMETRY_UNAVAILABLE`. Tokens de API **não equivalem necessariamente** à franquia Codex/Work da assinatura; custo $0 só significa custo adicional observado/registrado, não consumo zero de cota.
 - Capturar cota separadamente (`quota_observation`) somente de `codex_tui_status`, `provider_account_ui` ou `provider_receipt`, com `window`, percentual e timestamp. `Account: Unknown / Limits: refresh requested` implica `QUOTA_UNVERIFIED`. Não fabricar porcentagens nem inferir reset por tempo de execução.
 - Limites *padrão de tempo ativo por fase* (soft, **não convertíveis em tokens ou dinheiro**): DISCOVER 5 min; TRIAGE 5; PLAN 5; IMPLEMENT 30; TEST 20; REVIEW_NEW_SESSION 15; REMEDIATION 15; RE_REVIEW_NEW_SESSION 15; REPORT 7. Ao ultrapassar, registrar e parar de despachar trabalho *novo* para salvar checkpoint, não interromper processos de forma que cause perda de evidência.
 - **Limite de invocações por fase/run:** DISCOVER 1, TRIAGE 1, PLAN 1, IMPLEMENT 3, TEST 2, REVIEW_NEW_SESSION 2, REMEDIATION 2, RE_REVIEW_NEW_SESSION 2, REPORT 2. Antes de cada dispatch usar `--can-dispatch-phase`. Isso é guard de admissão, não interrompe tarefa já iniciada e não substitui limite do provedor.
@@ -45,8 +45,8 @@ O executor pode salvar uma evidência **sanitizada**, sem prompts, tokens ou dad
     "session_id": "illustrative-run-implement-1",
     "phase": "IMPLEMENT", "agent_role": "implementer",
     "requested_model": "available-code-model", "requested_effort": "medium",
-    "effective_model": null, "effective_effort": null, "effective_source": null,
-    "usage": null, "usage_source": null,
+    "effective_model": null, "effective_effort": null, "effective_source": null, "effective_receipt_ref": null,
+    "usage": null, "usage_source": null, "usage_receipt_ref": null,
     "started_at": "2026-10-30T19:33:00-03:00",
     "ended_at": "2026-10-30T19:34:00-03:00"
   }],
