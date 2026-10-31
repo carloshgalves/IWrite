@@ -23,6 +23,13 @@ PHASE_MAX_MINUTES = {
 SHA = re.compile(r"[a-fA-F0-9]{40}\Z")
 
 
+MAX_DISPATCHES = {
+    "DISCOVER": 1, "TRIAGE": 1, "PLAN": 1, "IMPLEMENT": 3,
+    "TEST": 2, "REVIEW_NEW_SESSION": 2, "REMEDIATION": 2,
+    "RE_REVIEW_NEW_SESSION": 2, "REPORT": 2,
+}
+
+
 def timestamp(value):
     if not isinstance(value, str):
         return None
@@ -183,11 +190,47 @@ def audit(document: object) -> dict:
     }
 
 
+def can_dispatch(document: object, phase: str) -> dict:
+    """Admission guard BEFORE new work: bounds time and number of agent spawns."""
+    if not isinstance(phase, str) or phase not in PHASE_MAX_MINUTES:
+        return {"allow_dispatch": False, "reason": "INVALID_PHASE"}
+    if not isinstance(document, dict):
+        return {"allow_dispatch": False, "reason": "INVALID_EVIDENCE"}
+    sessions = document.get("sessions", [])
+    if not isinstance(sessions, list):
+        return {"allow_dispatch": False, "reason": "INVALID_EVIDENCE"}
+    if sessions:
+        report = audit({"sessions": sessions, "validations": document.get("validations", [])})
+        if report["status"] != "VALID":
+            return {"allow_dispatch": False, "reason": "UNVERIFIED_EXISTING_EVIDENCE",
+                    "violations": report["violations"]}
+        completed = [entry for entry in sessions if entry["phase"] == phase]
+        elapsed = report["phase_totals"].get(phase, {}).get("elapsed_seconds", 0.0)
+    else:
+        completed, elapsed = [], 0.0
+    if len(completed) >= MAX_DISPATCHES[phase]:
+        return {"allow_dispatch": False, "reason": "DISPATCH_COUNT_BUDGET",
+                "phase": phase}
+    if elapsed >= PHASE_MAX_MINUTES[phase] * 60:
+        return {"allow_dispatch": False, "reason": "ACTIVE_TIME_BUDGET",
+                "phase": phase}
+    return {"allow_dispatch": True, "phase": phase,
+            "remaining_dispatches": MAX_DISPATCHES[phase] - len(completed),
+            "remaining_soft_seconds": PHASE_MAX_MINUTES[phase] * 60 - elapsed,
+            "note": "No subscription quota or billed model usage inferred"}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--evidence-json", type=Path, required=True)
+    parser.add_argument("--can-dispatch-phase", choices=sorted(PHASE_MAX_MINUTES))
     args = parser.parse_args()
-    result = audit(json.loads(args.evidence_json.read_text(encoding="utf-8")))
+    data = json.loads(args.evidence_json.read_text(encoding="utf-8"))
+    if args.can_dispatch_phase:
+        result = can_dispatch(data, args.can_dispatch_phase)
+        print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+        return 0 if result["allow_dispatch"] else 2
+    result = audit(data)
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
     return 0 if result["status"] == "VALID" else 2
 
