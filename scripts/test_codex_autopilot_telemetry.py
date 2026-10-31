@@ -93,6 +93,19 @@ class ModelRoutingAndUsage(unittest.TestCase):
                                        "cost_usd": 0}
         self.assertIn("BAD_USAGE_NUMBERS", audit(x)["violations"])
 
+    def test_non_string_usage_source_is_not_a_type_error(self):
+        x = evidence()
+        x["sessions"][0].update({
+            "usage_source": [], "usage_receipt_ref": "docs/receipts/test.json",
+            "usage": {"input_tokens": 1, "output_tokens": 0, "cost_usd": 0},
+        })
+        self.assertIn("UNVERIFIED_USAGE", audit(x)["violations"])
+
+    def test_unhashable_phase_does_not_throw(self):
+        x = evidence()
+        x["sessions"][0]["phase"] = []
+        self.assertIn("session[0]:INVALID_PHASE", audit(x)["violations"])
+
     def test_quota_window_without_source_is_invalid(self):
         x = evidence()
         x["sessions"][0]["quota_observation"] = {
