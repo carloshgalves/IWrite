@@ -2,6 +2,12 @@
 
 **Proposta opt-in de engenharia autorizada pelo proprietário em 30/10/2026.** Exige tarefa Codex Cloud explicitamente iniciada com o token `CODEX_CLOUD_AUTOPILOT`, conta GitHub correta e repositório `carloshgalves/IWrite`. Este documento **não cria por si só** um agendamento Codex nem prova capacidade de rodar Docker/AGENTS API. Fora do opt-in, o fluxo manual anterior continua intacto.
 
+## Disparos padrão e prioridade de execução (decisão 30/10/2026)
+
+A agenda canônica é **06:30 todos os dias em America/Fortaleza**. Para a primeira prova do scheduler, usar somente um **piloto once 30/10/2026 18:55 America/Fortaleza**, sem alterar o padrão. O usuário pode executar **manualmente a qualquer momento** e isso não interfere no agendamento recorrente. Toda modalidade passa pelo mesmo seletor GitHub-first, pelo mesmo gate, e compartilha exclusão de escritor. Ver contrato e critérios de aceite em `docs/codex-autopilot/SCHEDULING.md`.
+
+A sessão autenticada do Codex **pode consultar `/status` no TUI interativo**, que apresenta a cota e resets de janelas 5h/semanal; não tratar `/status` como shell headless nem dizer que não existe esse dado. Ao atingir <=10% em qualquer quota relevante, checkpoint e consultar os resets de todas as janelas bloqueadoras. Se um executor aprovado da conta realmente suportar **`once` vinculado ao Codex Cloud IWrite**, agendar uma única retomada **10 min depois do reset mais tardio necessário** e persistir ID. Caso contrário registrar `RESET_KNOWN_SCHEDULER_UNAVAILABLE`, retomar pela agenda diária/manual e não prometer trigger. Proibido API faturada sem autorização, loop de polling ou tarefas duplicadas.
+
 ## Missão
 
 Trabalhar sem supervisão até terminar todas as **tarefas de código realmente elegíveis para beta** ou até quota/ambiente impedirem, transicionando automaticamente `DISCOVER → TRIAGE → RESUME/PLAN → IMPLEMENT → TEST → REVIEW_NEW_SESSION → REMEDIATE → RE-REVIEW_NEW_SESSION → MERGE_GATE → MERGE_COMMIT → CLOSE_ISSUE → NEXT`. Persistir fase e evidência via GitHub. Decisões de negócio, aquisição de serviço, credencial, custos e deploy continuam com humano; ao encontrar bloqueio de uma issue, procurar próxima issue independente em vez de estacionar a fila.
