@@ -33,12 +33,12 @@
       "usage_unavailable_sessions": 1
     },
     "REVIEW_NEW_SESSION": {
-      "elapsed_seconds": 246.632795,
+      "elapsed_seconds": 438.453215,
       "observed_cost_usd": 0.0,
       "observed_input_tokens": 0,
       "observed_output_tokens": 0,
-      "sessions": 1,
-      "usage_unavailable_sessions": 1
+      "sessions": 2,
+      "usage_unavailable_sessions": 2
     },
     "TRIAGE": {
       "elapsed_seconds": 0.0,
