@@ -1,0 +1,60 @@
+{
+  "repository": "carloshgalves/IWrite",
+  "expected_repository": "carloshgalves/IWrite",
+  "pr": {
+    "number": 330,
+    "base": "master",
+    "head_sha": "e1c132558dc5dbebb37a632732c9ffed189b842d",
+    "mergeable": true,
+    "dependencies_satisfied": true,
+    "scope_approved": true
+  },
+  "one_writer_lock_verified": true,
+  "merge_method": "merge",
+  "review": {
+    "independent": true,
+    "approved": true,
+    "head_sha": "e1c132558dc5dbebb37a632732c9ffed189b842d",
+    "inventory_complete": true,
+    "unresolved_threads": 0,
+    "findings": [],
+    "evidence_url": "https://github.com/carloshgalves/IWrite/pull/330#pullrequestreview-5753028065"
+  },
+  "tests": {
+    "head_sha": "e1c132558dc5dbebb37a632732c9ffed189b842d",
+    "executions": [
+      {
+        "cmd": "bash scripts/codex_cloud/verify.sh backend",
+        "exit": 0
+      },
+      {
+        "cmd": "SpringWebSurfaceIntegrationTest focused",
+        "exit": 0
+      },
+      {
+        "cmd": "Trivy SBOM CRITICAL --ignorefile /dev/null --exit-code 1",
+        "exit": 1
+      }
+    ],
+    "scope_coverage_proven": true,
+    "diff_check": true
+  },
+  "ci": {
+    "required_ci": null,
+    "required_checks_known": false,
+    "required_checks_passed": false,
+    "status": "CI_AND_CONTAINER_SUCCESS_DEPENDENCY_REVIEW_UNAVAILABLE",
+    "head_sha": "e1c132558dc5dbebb37a632732c9ffed189b842d"
+  },
+  "security": {
+    "no_secrets_or_private_data": true,
+    "no_unauthorized_prod_actions": true,
+    "tenant_and_migration_invariants": true
+  },
+  "branch_protection_ok": false,
+  "notes": [
+    "Backend tests pass; nonzero security check is real remaining CVEs, not a backend code failure",
+    "Dependency Review executed and failed due unsupported feature/configuration",
+    "Review PASS only for test/documentation slice, not risk acceptance or issue closure"
+  ]
+}
