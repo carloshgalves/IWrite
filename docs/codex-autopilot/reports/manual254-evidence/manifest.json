@@ -1,0 +1,35 @@
+{
+  "feature_head": "e1c132558dc5dbebb37a632732c9ffed189b842d",
+  "base_head": "0a905b609fcb2fadb91c8cd69adc38d43fd9621c",
+  "scope": "Maven production dependency CycloneDX SBOM; not Docker image/OS/JRE/frontend",
+  "dependency_descriptor_changed": false,
+  "trivy_version": "0.76.1",
+  "scan_command": "trivy sbom --quiet --skip-db-update --scanners vuln --ignorefile /dev/null --format json backend-sbom.json",
+  "informational_exit": 0,
+  "critical_gate_without_exceptions_exit": 1,
+  "counts": {
+    "LOW": 10,
+    "MEDIUM": 36,
+    "HIGH": 19,
+    "CRITICAL": 5
+  },
+  "captured_at": "2026-11-03T13:28:05.163353+00:00",
+  "files": [
+    {
+      "path": "backend-sbom.json",
+      "bytes": 369605,
+      "sha256": "5e3d271b72032a1176426c0b15594c189c7884f5736e5a84b3884809395604e7"
+    },
+    {
+      "path": "backend-trivy-all-severities.json",
+      "bytes": 338058,
+      "sha256": "b80c655d520eabe76c6d4c8ecbbb9bdae89d15912be0483918358e2d5f88aeaf"
+    }
+  ],
+  "db_metadata": {
+    "Version": 2,
+    "NextUpdate": "2026-11-04T07:14:02.629452405Z",
+    "UpdatedAt": "2026-11-03T07:14:02.629452927Z",
+    "DownloadedAt": "2026-11-03T13:22:07.465965661Z"
+  }
+}
