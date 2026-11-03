@@ -1,0 +1,131 @@
+{
+  "issue": 254,
+  "base": "0a905b609fcb2fadb91c8cd69adc38d43fd9621c",
+  "head": "e1c132558dc5dbebb37a632732c9ffed189b842d",
+  "started_at": "2026-11-03T13:19:41Z",
+  "requested_model": "gpt-6.1-sol",
+  "requested_effort": "medium",
+  "effective_model": null,
+  "effective_effort": null,
+  "usage": null,
+  "model_routing": "UNVERIFIED",
+  "status": "BLOCKED_FIX",
+  "claim": "https://github.com/carloshgalves/IWrite/issues/254#issuecomment-6604882273",
+  "checks": {
+    "dependency_tree": {
+      "exit": 0
+    },
+    "sbom": {
+      "exit": 0,
+      "tool": "cyclonedx-maven-plugin:2.9.1",
+      "scope": "Maven production dependencies, not container"
+    },
+    "trivy_report": {
+      "exit": 0,
+      "version": "0.76.1",
+      "critical": 5,
+      "high": 19,
+      "scope": "Maven CycloneDX SBOM, not container"
+    },
+    "trivy_critical_unfiltered": {
+      "exit": 1,
+      "expected": true
+    },
+    "focused": {
+      "exit": 0,
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "fresh_db_tmpfs": true,
+      "cleanup_verified": true
+    },
+    "backend_final": {
+      "status": "LOCAL_PASS",
+      "exit": 0,
+      "head": "e1c132558dc5dbebb37a632732c9ffed189b842d",
+      "tests": 1106,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "command": "bash scripts/codex_cloud/verify.sh backend",
+      "fresh_db_tmpfs": true,
+      "cleanup_verified": true,
+      "full_run_count": 1,
+      "retry_count": 0
+    },
+    "diff_check": {
+      "exit": 0
+    }
+  },
+  "limitations": [
+    "No compatible OSS Framework 6.2 fix established; latest published6.2.19 affected",
+    "Container image OS/JRE/frontend not scanned",
+    "No browser E2E in this test/documentation slice",
+    "No exception removed or extended; beta not authorized"
+  ],
+  "artifacts": {
+    "2026-47892.json": {
+      "bytes": 7388,
+      "sha256": "baa58a7a21727d462b782553d02731ce0941fd5c167e53c73794299807c9a915"
+    },
+    "backend-trivy.json": {
+      "bytes": 191511,
+      "sha256": "45e5a7fe20bfa69a7d1a4a70c1b57a06eccacfff11a9a13ef4e6e5621f4abebb"
+    },
+    "backend-critical-unfiltered.json": {
+      "bytes": 115126,
+      "sha256": "0a52db82ab2093284f9278d844eb254077b31c885e6ad71788060886c17b5287"
+    },
+    "dependency-before.txt": {
+      "bytes": 11352,
+      "sha256": "3c81a020c50fe24cfe3e55ca5dcf93113492bfe89dcff6c6a13f36bc02dbe4cd"
+    },
+    "2026-47890.json": {
+      "bytes": 6017,
+      "sha256": "a4230a1cd36f57e7c5a26edb580aa254bd8fb721e7b2ffd0f36c67ea275028ff"
+    },
+    "backend-sbom.json": {
+      "bytes": 369605,
+      "sha256": "5e3d271b72032a1176426c0b15594c189c7884f5736e5a84b3884809395604e7"
+    },
+    "2026-47884.json": {
+      "bytes": 7600,
+      "sha256": "230264c13424f0851dd7702194e463a8b8fb946dd26cb6763d3eb78fbd5be79f"
+    },
+    "backend-trivy-all-severities.json": {
+      "bytes": 338058,
+      "sha256": "b80c655d520eabe76c6d4c8ecbbb9bdae89d15912be0483918358e2d5f88aeaf"
+    },
+    "backend-final.log": {
+      "bytes": 1665550,
+      "sha256": "0011a1c4f7aa462d1dccb87d0ef3f482f00c86f07a9b66183365ee3bf5113db1"
+    },
+    "backend-final.exit": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "remaining-test-containers.txt": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "remaining-volumes.txt": {
+      "bytes": 24,
+      "sha256": "5af42f1f0a605637ae16ee25fc62d8315e8242ac91c01ee4ff86663175252a82"
+    }
+  },
+  "trivy_db": {
+    "Version": 2,
+    "NextUpdate": "2026-11-04T07:14:02.629452405Z",
+    "UpdatedAt": "2026-11-03T07:14:02.629452927Z",
+    "DownloadedAt": "2026-11-03T13:22:07.465965661Z"
+  },
+  "test_compile_exit": 0,
+  "commands_file": "commands.md",
+  "author_review_file": "author-review.md",
+  "test_resource_policy": "fresh canonical Docker PostgreSQL16 tmpfs; no reuse, traps registered before creation",
+  "feature_tree_frozen": true,
+  "ended_at": "2026-11-03T13:28:34Z",
+  "final_worktree_clean": true,
+  "protected_resources": "No commands targeted devcontainer a81f81c89efd, iwrite-cloud-dev-db-1 or volume iwrite-cloud-dev_pgdata; pre-existing volume remains listed."
+}
