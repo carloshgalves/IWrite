@@ -1,0 +1,484 @@
+{
+  "pr": 330,
+  "issue": 254,
+  "base": "0a905b609fcb2fadb91c8cd69adc38d43fd9621c",
+  "head": "e1c132558dc5dbebb37a632732c9ffed189b842d",
+  "status": "PASS_DELTA",
+  "native_dependency_review": "UNAVAILABLE_ENTITLEMENT",
+  "native_detail": "Runner executed; repository feature unsupported without Dependency graph/GHAS. Reported by parent; not a billing failure or CI_NOT_RUN. Manual review does not replace native required check. Native graph compare connector INVALID_ARGUMENT unsupported. No fake status created.",
+  "requested_model": "gpt-6.1-sol",
+  "requested_effort": "high",
+  "effective_model": null,
+  "effective_effort": null,
+  "usage": null,
+  "routing": "UNVERIFIED_NO_RECEIPT",
+  "review_guard_allow": true,
+  "review_guard_source": "Parent supplied allow=true; no independent receipt asserted",
+  "changed_files": [
+    "M\tdocs/supply-chain-security.md",
+    "A\tdocs/validation/254-spring-security-reassessment.md",
+    "A\tsrc/test/java/com/iwrite/mcp/SpringWebSurfaceIntegrationTest.java"
+  ],
+  "supply_chain_inputs": {
+    "count": 120,
+    "changed": []
+  },
+  "maven": {
+    "components_production": 141,
+    "direct": 13,
+    "transitive": 128,
+    "edges": 321,
+    "added": [],
+    "removed": [],
+    "component_metadata_changed": [],
+    "edges_added": [],
+    "edges_removed": [],
+    "full_tree_unique_nodes_including_root": 174,
+    "full_tree_edges": 173,
+    "full_tree_equal": true,
+    "full_tree_direct": 15,
+    "licenses": {
+      "Apache-2.0": 111,
+      "EPL-1.0": 2,
+      "GNU Lesser General Public License": 2,
+      "MIT": 8,
+      "EPL-2.0": 4,
+      "GPL-2.0-with-classpath-exception": 2,
+      "LGPL-2.1-only": 1,
+      "BSD-3-Clause": 10,
+      "BSD-2-Clause": 2,
+      "CC0-1.0": 2,
+      "BSD-4-Clause": 1,
+      "BSD licence": 1,
+      "MIT-0": 1
+    },
+    "missing_license": [],
+    "named_non_spdx_license": [
+      {
+        "purl": "pkg:maven/ch.qos.logback/logback-classic@1.5.22?type=jar",
+        "license": {
+          "name": "GNU Lesser General Public License",
+          "url": "http://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
+        }
+      },
+      {
+        "purl": "pkg:maven/ch.qos.logback/logback-core@1.5.22?type=jar",
+        "license": {
+          "name": "GNU Lesser General Public License",
+          "url": "http://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"
+        }
+      },
+      {
+        "purl": "pkg:maven/org.antlr/antlr-runtime@3.5.3?type=jar",
+        "license": {
+          "name": "BSD licence",
+          "url": "http://antlr.org/license.html"
+        }
+      }
+    ],
+    "artifact_sha256_verified_against_local_cache": 141,
+    "artifact_hash_missing": [],
+    "artifact_hash_mismatch": [],
+    "cache_repository_ids": {
+      "central-8fac3ebd6edbaca3c794783fa38088af0aa128e7": 141
+    },
+    "source_reference_count": 447,
+    "source_reference_metadata_equal": true,
+    "integrity_limit": "SBOM SHA256 recomputed against local resolved jars; not proof of publisher authenticity, signatures, independent fresh downloads or source-code review. POM-declared VCS/website links inspected as metadata, not independently authenticated."
+  },
+  "npm_static_lock": {
+    "package_entries_including_root": 695,
+    "source_hosts": {
+      "registry.npmjs.org": 610
+    },
+    "missing_integrity": [
+      "node_modules/@alloc/quick-lru",
+      "node_modules/@img/colour",
+      "node_modules/@img/sharp-win32-x64",
+      "node_modules/@jridgewell/gen-mapping",
+      "node_modules/@jridgewell/resolve-uri",
+      "node_modules/@jridgewell/sourcemap-codec",
+      "node_modules/@jridgewell/trace-mapping",
+      "node_modules/@nodelib/fs.scandir",
+      "node_modules/@nodelib/fs.stat",
+      "node_modules/@nodelib/fs.walk",
+      "node_modules/@swc/helpers",
+      "node_modules/any-promise",
+      "node_modules/anymatch",
+      "node_modules/arg",
+      "node_modules/binary-extensions",
+      "node_modules/braces",
+      "node_modules/camelcase-css",
+      "node_modules/chokidar",
+      "node_modules/chokidar/node_modules/glob-parent",
+      "node_modules/client-only",
+      "node_modules/commander",
+      "node_modules/cssesc",
+      "node_modules/csstype",
+      "node_modules/detect-libc",
+      "node_modules/didyoumean",
+      "node_modules/dlv",
+      "node_modules/es-errors",
+      "node_modules/fast-glob",
+      "node_modules/fast-glob/node_modules/glob-parent",
+      "node_modules/fastq",
+      "node_modules/fill-range",
+      "node_modules/fraction.js",
+      "node_modules/function-bind",
+      "node_modules/glob-parent",
+      "node_modules/is-binary-path",
+      "node_modules/is-core-module",
+      "node_modules/is-extglob",
+      "node_modules/is-glob",
+      "node_modules/is-number",
+      "node_modules/jiti",
+      "node_modules/lilconfig",
+      "node_modules/lines-and-columns",
+      "node_modules/merge2",
+      "node_modules/micromatch",
+      "node_modules/mz",
+      "node_modules/next/node_modules/postcss",
+      "node_modules/normalize-path",
+      "node_modules/object-assign",
+      "node_modules/object-hash",
+      "node_modules/path-parse",
+      "node_modules/picocolors",
+      "node_modules/picomatch",
+      "node_modules/pify",
+      "node_modules/pirates",
+      "node_modules/postcss-import",
+      "node_modules/postcss-js",
+      "node_modules/postcss-load-config",
+      "node_modules/postcss-nested",
+      "node_modules/postcss-selector-parser",
+      "node_modules/postcss-value-parser",
+      "node_modules/queue-microtask",
+      "node_modules/read-cache",
+      "node_modules/readdirp",
+      "node_modules/resolve",
+      "node_modules/reusify",
+      "node_modules/run-parallel",
+      "node_modules/scheduler",
+      "node_modules/semver",
+      "node_modules/sharp",
+      "node_modules/styled-jsx",
+      "node_modules/sucrase",
+      "node_modules/supports-preserve-symlinks-flag",
+      "node_modules/tailwindcss",
+      "node_modules/thenify",
+      "node_modules/thenify-all",
+      "node_modules/tinyglobby",
+      "node_modules/tinyglobby/node_modules/fdir",
+      "node_modules/tinyglobby/node_modules/picomatch",
+      "node_modules/to-regex-range",
+      "node_modules/ts-interface-checker",
+      "node_modules/tslib",
+      "node_modules/typescript",
+      "node_modules/undici-types",
+      "node_modules/util-deprecate"
+    ],
+    "licenses": {
+      "MIT": 578,
+      "Apache-2.0": 33,
+      "MIT-0": 1,
+      "ISC": 40,
+      "BSD-3-Clause": 8,
+      "LGPL-3.0-or-later": 10,
+      "Apache-2.0 AND LGPL-3.0-or-later AND MIT": 1,
+      "Apache-2.0 AND LGPL-3.0-or-later": 3,
+      "Python-2.0": 1,
+      "MPL-2.0": 1,
+      "CC-BY-4.0": 1,
+      "BSD-2-Clause": 9,
+      "BlueOak-1.0.0": 5,
+      "CC0-1.0": 1,
+      "0BSD": 1,
+      "(MIT OR CC0-1.0)": 1
+    },
+    "missing_license": [],
+    "limit": "No fresh npm install, audit or vulnerability scan; identical manifest/lock/config confirms no PR dependency delta.",
+    "missing_integrity_count": 84,
+    "missing_source_url_count": 84
+  },
+  "workflow_actions": {
+    "count": 17,
+    "unpinned": []
+  },
+  "container_images": {
+    "count": 12,
+    "unpinned": [],
+    "limit": "Static config only; no image build/scan or OS/JRE provenance verification."
+  },
+  "vulnerabilities": {
+    "fresh_base_occurrences": 70,
+    "fresh_head_occurrences": 70,
+    "severity_counts": {
+      "LOW": 10,
+      "HIGH": 19,
+      "MEDIUM": 36,
+      "CRITICAL": 5
+    },
+    "added": [],
+    "removed": [],
+    "full_occurrence_multiset_equal": true,
+    "issue254_occurrences": [
+      {
+        "id": "CVE-2026-47890",
+        "package": "org.springframework:spring-webflux",
+        "version": "6.2.15",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2026-47892",
+        "package": "org.springframework:spring-webflux",
+        "version": "6.2.15",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2026-47884",
+        "package": "org.springframework:spring-webmvc",
+        "version": "6.2.15",
+        "severity": "CRITICAL"
+      },
+      {
+        "id": "CVE-2026-47890",
+        "package": "org.springframework:spring-webmvc",
+        "version": "6.2.15",
+        "severity": "CRITICAL"
+      }
+    ],
+    "baseline_status": "OPEN; #254 stays OPEN, affected Framework 6.2.15 remains; 5 CRITICAL and 19 HIGH are not fixed or accepted by this review.",
+    "db": {
+      "Version": 2,
+      "NextUpdate": "2026-11-04T07:14:02.629452405Z",
+      "UpdatedAt": "2026-11-03T07:14:02.629452927Z",
+      "DownloadedAt": "2026-11-03T13:22:07.465965661Z"
+    },
+    "scope": "Maven production third-party CycloneDX SBOM only; no container/frontend/OS/JRE vulnerability coverage"
+  },
+  "prior_evidence": {
+    "hash_checks": {
+      "backend-sbom.json": {
+        "expected_sha256": "5e3d271b72032a1176426c0b15594c189c7884f5736e5a84b3884809395604e7",
+        "actual_sha256": "5e3d271b72032a1176426c0b15594c189c7884f5736e5a84b3884809395604e7",
+        "matches": true
+      },
+      "backend-trivy.json": {
+        "expected_sha256": "45e5a7fe20bfa69a7d1a4a70c1b57a06eccacfff11a9a13ef4e6e5621f4abebb",
+        "actual_sha256": "45e5a7fe20bfa69a7d1a4a70c1b57a06eccacfff11a9a13ef4e6e5621f4abebb",
+        "matches": true
+      },
+      "backend-trivy-all-severities.json": {
+        "expected_sha256": "b80c655d520eabe76c6d4c8ecbbb9bdae89d15912be0483918358e2d5f88aeaf",
+        "actual_sha256": "b80c655d520eabe76c6d4c8ecbbb9bdae89d15912be0483918358e2d5f88aeaf",
+        "matches": true
+      }
+    },
+    "component_metadata_matches_fresh_head": true,
+    "edges_matches_fresh_head": true,
+    "attribution": "Prior author artifacts checked for integrity, not presented as a new reviewer-run scan.",
+    "pr329_manifest": {
+      "path": "/workspace/work/security254-report/docs/codex-autopilot/reports/manual254-evidence/manifest.json",
+      "sha256": "a600966bfccea3d78cdcb2b831b6e9cec7c21813e1f942a22f92ba4d3d74f00f",
+      "feature_head": "e1c132558dc5dbebb37a632732c9ffed189b842d",
+      "base_head": "0a905b609fcb2fadb91c8cd69adc38d43fd9621c",
+      "matches_review_shas": true,
+      "files": [
+        {
+          "path": "backend-sbom.json",
+          "expected_bytes": 369605,
+          "actual_bytes": 369605,
+          "expected_sha256": "5e3d271b72032a1176426c0b15594c189c7884f5736e5a84b3884809395604e7",
+          "actual_sha256": "5e3d271b72032a1176426c0b15594c189c7884f5736e5a84b3884809395604e7",
+          "matches_manifest": true,
+          "matches_original": true
+        },
+        {
+          "path": "backend-trivy-all-severities.json",
+          "expected_bytes": 338058,
+          "actual_bytes": 338058,
+          "expected_sha256": "b80c655d520eabe76c6d4c8ecbbb9bdae89d15912be0483918358e2d5f88aeaf",
+          "actual_sha256": "b80c655d520eabe76c6d4c8ecbbb9bdae89d15912be0483918358e2d5f88aeaf",
+          "matches_manifest": true,
+          "matches_original": true
+        }
+      ],
+      "limit": "Local reporting-branch checkout supplied by parent; no fresh GitHub fetch performed."
+    }
+  },
+  "findings": {
+    "new_pr_introduced": [],
+    "Spec": [],
+    "Engineering": [],
+    "IWrite_invariants": [],
+    "baseline_security": "OPEN as recorded above; license metadata gaps are pre-existing and not legal approval."
+  },
+  "license_limit": "No repo allow/deny license policy found in supply-chain policy; SPDX/POM declarations only, missing/name-only data listed, no legal approval or license compatibility opinion.",
+  "checks": {
+    "head-sbom.exit": 0,
+    "head-trivy.exit": 0,
+    "base-tree.exit": 0,
+    "head-tree.exit": 0,
+    "base-trivy.exit": 0,
+    "base-sbom.exit": 0,
+    "diff_check": 0
+  },
+  "started_at": "2026-11-03T13:51:59Z",
+  "ended_at": "2026-11-03T13:55:10.820420+00:00",
+  "feature_worktrees_clean": true,
+  "scope_limit": "Independent dependency review only; no general exploit applicability, code quality test suite or legal license audit claimed. No DB/container/API-paid commands; no feature edits, commit, push, publish or status mutations.",
+  "artifacts": {
+    "head-tools.txt": {
+      "bytes": 599,
+      "sha256": "90178e516721b51038c3ece861d967bc17fa4be96b40279b6e7fc4ee6f85d5b4"
+    },
+    "head-trivy.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "finalize.py": {
+      "bytes": 9891,
+      "sha256": "80445451fa6312b2e7961bfa0480e5bfa8872d468359aad260c7b6941e305d09"
+    },
+    "base-end.txt": {
+      "bytes": 21,
+      "sha256": "e50fc41ec0eeded3c99c80efe6bb06b883b9a7754d89408effbeaa8354fdd901"
+    },
+    "head-sbom.exit": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "supply-chain-inputs.json": {
+      "bytes": 30422,
+      "sha256": "863704901719155be252f4d2314ee5b9f3891c4535cbd372bfe52147d7355ae5"
+    },
+    "base-sbom.log": {
+      "bytes": 3226,
+      "sha256": "69513c77e8be8015805c6033f2224a76efafdbc53fab29de824ce5039de177ea"
+    },
+    "head-end.txt": {
+      "bytes": 21,
+      "sha256": "a0a7981fe2c3762f99e98db831079f52573cca5def460ec52d438bca1b325b28"
+    },
+    "head-trivy.exit": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "base-trivy.json": {
+      "bytes": 338046,
+      "sha256": "16b3ab4292419b176415ef8b4b9725ddb5662ba865d8da585bbd7e9eeedfbe0e"
+    },
+    "head-sbom.xml": {
+      "bytes": 333260,
+      "sha256": "d155f132421d850bc74eb246dfeacb4c163c1074839f747e320203e5cf48fb7b"
+    },
+    "source-references.json": {
+      "bytes": 79081,
+      "sha256": "b658825e024ea68a696bf3d8c32da22c48ad2a993fc4811362e09e9eaf307d88"
+    },
+    "head-sbom.json": {
+      "bytes": 369605,
+      "sha256": "5e3d271b72032a1176426c0b15594c189c7884f5736e5a84b3884809395604e7"
+    },
+    "edges.json": {
+      "bytes": 49507,
+      "sha256": "9059b83238421e1b54e2da27d8838ca3777aa2ed736a546805cf5c680f03555c"
+    },
+    "head-tree.log": {
+      "bytes": 2586,
+      "sha256": "aa2cce6a3efbcc18dde63ab66368ce9583b6aacf09c085d01151147417c4a5c3"
+    },
+    "base-tree.exit": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "workflow-images.json": {
+      "bytes": 5536,
+      "sha256": "d306b2b5aa7a1d9445cf8a77f7a543a86d408e637e2d2b4671bc41db1b8ed605"
+    },
+    "head-tree.json": {
+      "bytes": 52092,
+      "sha256": "49a8cc7c3fcb3ee800c5a0f9941545189a237936bb6512b11de7476331b5fa72"
+    },
+    "analysis-summary.txt": {
+      "bytes": 8780,
+      "sha256": "0da109e196c9e072c2234fd709e92e2f5c232b7d5fe1d584bdb5284e23fb3fe7"
+    },
+    "base-trivy.log": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "run-maven.sh": {
+      "bytes": 817,
+      "sha256": "b966463e58452a880828b3f86e866e1262b1976d6299dd9a55d01b14d725192c"
+    },
+    "analyze.py": {
+      "bytes": 10554,
+      "sha256": "085b75c11b6bc5490b088787169ee9877e1f9a0531a6b1ae3340b6f55f6651b2"
+    },
+    "trivy-db-metadata.json": {
+      "bytes": 153,
+      "sha256": "4ac42701eba9207d0745555e986dfda89dae448402a410f0b295295cd57837d7"
+    },
+    "head-trivy.json": {
+      "bytes": 338046,
+      "sha256": "ebaa23d911fec9a0942e1ee5d293019606f202327a7194b7038ef4019fd39436"
+    },
+    "base-start.txt": {
+      "bytes": 21,
+      "sha256": "e2eca818c5cefdc886de32995a7214cec8042ff2f8379b85e27160202ea3c2ff"
+    },
+    "head-sbom.log": {
+      "bytes": 3226,
+      "sha256": "cb3a0504ca3d166f9a29832104b21e2607e5e4074949f36ea5f3a7909f25c2b2"
+    },
+    "maven-cache-origins.json": {
+      "bytes": 24578,
+      "sha256": "4a729f3e02cd96c545f42ba0f89b7b1043cae7163db80d27b7c1fcc43fc9f630"
+    },
+    "head-tree.exit": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "base-sbom.json": {
+      "bytes": 369605,
+      "sha256": "5e3d271b72032a1176426c0b15594c189c7884f5736e5a84b3884809395604e7"
+    },
+    "base-tools.txt": {
+      "bytes": 599,
+      "sha256": "90178e516721b51038c3ece861d967bc17fa4be96b40279b6e7fc4ee6f85d5b4"
+    },
+    "head-start.txt": {
+      "bytes": 21,
+      "sha256": "001abdf450a6372c8487a0d2bdb2a1ddc4bec575f6bc97d36aea10a998ac1205"
+    },
+    "base-tree.log": {
+      "bytes": 2586,
+      "sha256": "713ba54b01c0b6f53153b60db7d996fae784ea7f422bf75d333671491dab8c58"
+    },
+    "base-tree.json": {
+      "bytes": 52092,
+      "sha256": "49a8cc7c3fcb3ee800c5a0f9941545189a237936bb6512b11de7476331b5fa72"
+    },
+    "trivy-version.txt": {
+      "bytes": 16,
+      "sha256": "84e54b2d02a5de1ad8dff546f152fb3aa252379d25a3a8d0f982d6d3a1fe4cba"
+    },
+    "base-trivy.exit": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    },
+    "base-sbom.xml": {
+      "bytes": 333260,
+      "sha256": "d155f132421d850bc74eb246dfeacb4c163c1074839f747e320203e5cf48fb7b"
+    },
+    "component-inventory.json": {
+      "bytes": 301210,
+      "sha256": "0472d92c58a5935d3100c1a38e0b81d46e5e9aef4f2e78ff1049381f61c1b9c3"
+    },
+    "base-sbom.exit": {
+      "bytes": 2,
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa"
+    }
+  }
+}
