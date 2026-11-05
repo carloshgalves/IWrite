@@ -1,0 +1,21 @@
+# Gate proposto de dependências resolvidas
+
+Este workflow complementa, mas não equivale automaticamente ao GitHub Dependency Review nem altera seus required checks. O GitHub documenta que a action exige Code Security ou Advanced Security em repositórios privados. A indisponibilidade dessa action não é aprovação de segurança.
+
+Em cada PR para master o job seleciona explicitamente os SHAs base e head. Maven CycloneDX 2.9.1 resolve dependências transitivas de produção e teste; `npm ci --ignore-scripts --include=dev` valida a instalação segundo o lockfile, incluindo desenvolvimento; Trivy 0.76.1 gera SBOM npm com `--include-dev-deps` e escaneia ambos os SBOMs. A versão Trivy e o checksum do tarball são fixos. O banco de vulnerabilidades é atualizado uma vez, sua validade é verificada e a mesma cópia é usada para os dois lados. Um controle com `minimist@0.0.8` deve detectar CVE-2021-44906 e um controle limpo deve passar antes da comparação.
+
+Além do inventário completo, são comparados inventários sem dependências apenas de teste/dev, para detectar promoção ao conjunto de produção. A comparação usa PURL com versão e advisory: CRITICAL novo ou agravado causa falha, inclusive sem correção disponível. O mesmo achado CRITICAL preexistente não bloqueia este diff, mas continua nos relatórios integrais e nos totais. Inventário vazio, lock npm não suportado/incompleto, discrepância entre lock/SBOM/relatório, falta de dados, scanner ausente ou banco expirado resultam em erro. SBOMs, relatórios completos, SHAs, metadados do banco, hashes e comparação são artifacts; não use textos ou credenciais reais. Os scans das imagens e suas exceções documentadas permanecem independentes; a #254 e a reavaliação dos CRITICAL existentes continuam abertas.
+
+## Limites
+
+- O Trivy alerta que SBOM de terceiros pode produzir detecção imprecisa: o Maven SBOM não tem necessariamente todos os metadados que o Trivy geraria. A comparação de inventário detecta omissões no relatório, mas não prova que cada pacote possui cobertura de advisory. Hashes não suportados do SBOM podem gerar avisos. Não confundir ausência de resultado com prova de segurança.
+- Dependências Maven efetivamente resolvidas incluem escopo de teste, mas não cobrem transitivas dos plugins de build, execução de outros perfis nem binários externos. O lock npm inclui dependências dev e opcionais, mas pode cobrir plataformas não instaladas; links e entradas não reconhecidas falham. Scripts de instalação não são executados para evitar execução incidental de código da PR. O install real pode ter dependências ou efeitos adicionais.
+- A comparação trata a mesma versão/advisory CRITICAL como existente mesmo se outra rota do mesmo conjunto o acrescentar; promoção de teste/dev para produção é avaliada separadamente. Não há política de licenças, cobertura do GitHub Dependency Graph/submissions ou equivalência de fontes GHSA/Trivy garantida. Vulnerabilidades sem correspondência na base do scanner e advisories publicados posteriormente não são detectáveis no instante anterior. Executar scans periódicos e revisão manual de mudanças no pipeline.
+- Este check só roda nas PRs quando o workflow está disponível na base; o teste da própria PR não prova que as PRs #332/#333 já receberam o check. Executar no head final de cada PR após integração do workflow e repetir se a base mudar. PRs podem alterar arquivos do próprio gate: revisão de workflow, scripts e fixtures é obrigatória; não conceder secrets ao código de PR.
+
+## Procedimento para decisão humana
+
+1. Revisar implementação, controles negativos, artifacts e CI do head final; confirmar escopo, cobertura e risco residual.
+2. Inspecionar regras e checks obrigatórios reais da branch, com permissão e recursos adequados; 403 não prova ausência de proteção.
+3. Se `Dependency Review` for obrigatório, apresentar ao proprietário a troca exata: adicionar `Resolved dependency security`, verificar execução no head/base atuais e somente depois remover/substituir a exigência indisponível, preservando os demais controles. A configuração e a eventual exceção exigem autorização explícita; esta PR não as modifica.
+4. Reexecutar e conferir checks no head final das PRs; revisão e merge continuam decisões humanas. Não declarar sucesso para Dependency Review nem tratar scans locais como um status GitHub.
