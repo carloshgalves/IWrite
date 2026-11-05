@@ -104,3 +104,26 @@ real, com revisão humana:
 `scripts/database/encrypted_restore_drill.py` cria repositório restic local e senha aleatória em diretório temporário privado, captura `pg_dump` custom de um PostgreSQL 16 sintético e usa restic para criptografar e verificar os dados antes de restaurar em outro PostgreSQL novo e isolado. O script aceita **nenhum argumento** de banco, volume ou repositório. É necessário instalar restic separadamente e permitir acesso ao Docker local. Execute `python3 scripts/database/encrypted_restore_drill.py`; a saída JSON não contém senhas nem dados da fixture. O dump em memória e o hash são exclusivamente sintéticos.
 
 Esta é uma etapa experimental, não um backup operacional: não há destino off-host aprovado, política de retenção, agendamento, gestão de chaves, RPO/RTO medidos ou teste de schema real. Não usar para produção. O recibo registra caminho resolvido, versão e SHA-256 do executável restic observado antes e depois da operação; isso identifica o binário, mas não autentica sua origem. Os testes exercitam falha real de gravação e corrupção no repositório temporário; testes de SIGINT/SIGTERM usam colaboradores Docker simulados. SIGKILL e perda do host não garantem limpeza. A issue #85 permanece aberta.
+
+## Drill criptografado com schema real (sintético)
+
+Execute `PATH=/caminho/para/restic:$PATH python3 scripts/database/real_schema_restore_drill.py`
+no checkout do IWrite com Java, Maven e Docker locais disponíveis. Não aceita banco,
+volume, repositório ou URL de conexão como argumento. Reutiliza o ciclo isolado e o
+repositório temporário criptografado do drill anterior. São criados PostgreSQL 16 em
+`tmpfs`, sem rede, e um proxy loopback temporário para executar o Flyway e os testes do
+backend. Um marcador aleatório vincula o helper Flyway aos bancos do drill. O proxy é
+local ao host enquanto o teste executa; execute em uma máquina confiável.
+
+O ensaio aplica as migrations reais, insere dados exclusivamente sintéticos, compara
+os dados completos e as definições de constraints das tabelas públicas e valida os checksums Flyway após
+restaurar. Também testa vínculos, constraints de propriedade, unicidade e papel, e acesso aos livros dos
+dois autores pelo `BookAccessService`. Simula exclusão após o backup, falha real de
+uma migration sintética transacional (divisão por zero), verifica rollback e restaura
+novamente em um terceiro PostgreSQL. Nenhuma migration real é modificada. A falha
+transacional não reproduz todos os efeitos possíveis de uma migration já confirmada
+ou não transacional. O recibo informa o resultado e a limpeza; não contém dados de
+manuscrito nem senhas.
+
+O repositório de teste é local e descartável. Este ensaio não demonstra backup de
+produção, destino off-host, retenção operacional, RPO/RTO ou recuperação de objetos.
