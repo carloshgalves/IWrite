@@ -98,3 +98,9 @@ real, com revisão humana:
   snapshot coerente; retenção e pedidos de exclusão/LGPD (#114).
 - Periodicidade do restore drill real, responsável, local de evidência e critérios de
   escalonamento. Este comando é manual e não configura cron, serviço ou agendamento.
+
+## Protótipo sintético com backup criptografado
+
+`scripts/database/encrypted_restore_drill.py` cria repositório restic local e senha aleatória em diretório temporário privado, captura `pg_dump` custom de um PostgreSQL 16 sintético e usa restic para criptografar e verificar os dados antes de restaurar em outro PostgreSQL novo e isolado. O script aceita **nenhum argumento** de banco, volume ou repositório. É necessário instalar restic separadamente e permitir acesso ao Docker local. Execute `python3 scripts/database/encrypted_restore_drill.py`; a saída JSON não contém senhas nem dados da fixture. O dump em memória e o hash são exclusivamente sintéticos.
+
+Esta é uma etapa experimental, não um backup operacional: não há destino off-host aprovado, política de retenção, agendamento, gestão de chaves, RPO/RTO medidos ou teste de schema real. Não usar para produção. Ainda faltam testes automatizados de falha de armazenamento e limpeza do repositório durante interrupção, além de proveniência verificável da ferramenta no recibo. A issue #85 permanece aberta.
