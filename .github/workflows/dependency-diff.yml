@@ -1,67 +1,32 @@
-name: Resolved dependency security
+name: Resolved dependency security (bootstrap)
 on:
-  pull_request:
-    branches: [master]
   workflow_dispatch:
     inputs:
       base_sha:
-        description: Base commit SHA
+        description: Full current master commit SHA
         required: true
       head_sha:
-        description: Head commit SHA
+        description: Full PR head commit SHA
         required: true
 permissions:
   contents: read
 jobs:
-  dependency-diff:
-    name: Resolved dependency security
+  bootstrap:
+    name: Dependency security bootstrap (not a security verdict)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
-      - name: Check out gate and head
+      - name: Check out workflow revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
-          path: head
+          ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Check out base
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
-          path: base
-          persist-credentials: false
-      - name: Set up Java
-        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '20'
-      - name: Install pinned Trivy
-        shell: bash
-        run: |
-          curl --fail --location --retry 3 --output "$RUNNER_TEMP/trivy.tar.gz" https://github.com/aquasecurity/trivy/releases/download/v0.76.1/trivy_0.76.1_Linux-64bit.tar.gz
-          echo 'c7cbe3137fb8a48a17574bede3dd6beb16742d1e9772929940fc90082c39d9c0  '"$RUNNER_TEMP/trivy.tar.gz" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP" trivy
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-      - name: Test comparison policy
-        run: python3 -m unittest discover -s head/scripts/dependency-gate -p 'test_*.py' -v
-      - name: Resolve, scan and compare
+      - name: Validate request and fail closed
         env:
-          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-cache
-          BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base_sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || inputs.head_sha }}
-        run: |
-          mkdir -p evidence
-          printf 'base=%s\nhead=%s\n' "$BASE_SHA" "$HEAD_SHA" > evidence/commits.txt
-          head/scripts/dependency-gate/run.sh base head evidence
-      - name: Upload complete evidence
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: resolved-dependency-security
-          path: evidence/
-          retention-days: 14
-          if-no-files-found: error
+          BASE_SHA: ${{ inputs.base_sha }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          RUN_REF: ${{ github.ref }}
+          RUN_SHA: ${{ github.sha }}
+        run: python3 scripts/dependency-gate/bootstrap.py
