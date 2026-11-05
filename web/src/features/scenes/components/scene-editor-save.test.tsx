@@ -118,9 +118,10 @@ describe("SceneEditor content save contract", () => {
     mocks.realAvailability = true;
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ sceneAnalysis: false }) });
     vi.stubGlobal("fetch", fetchMock);
-    renderEditor();
+    const { queryClient } = renderEditor();
     await screen.findByRole("heading", { name: sceneForPlanning.title });
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/capabilities/scene-analysis", expect.anything()));
+    await waitFor(() => expect(queryClient.getQueryData(["scene-analysis-availability"])).toEqual({ sceneAnalysis: false }));
+    expect(fetchMock).toHaveBeenCalledWith("/api/capabilities/scene-analysis", expect.anything());
     expect(screen.queryByRole("button", { name: "Expandir análise com IA" })).not.toBeInTheDocument();
   });
 
