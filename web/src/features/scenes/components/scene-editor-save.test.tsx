@@ -10,8 +10,8 @@ import type { QueryClient } from "@tanstack/react-query";
 
 vi.mock("@/features/scenes/components/ai-availability", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/scenes/components/ai-availability")>();
-  return { AiAvailability: ({ children }: { children: React.ReactNode }) =>
-    mocks.realAvailability ? <actual.AiAvailability>{children}</actual.AiAvailability> : children };
+  return { AiAvailability: ({ children }: { children: (confirmed: boolean, canSubmit: () => boolean) => React.ReactNode }) =>
+    mocks.realAvailability ? <actual.AiAvailability>{children}</actual.AiAvailability> : children(true, () => true) };
 });
 
 const mocks = vi.hoisted(() => ({

@@ -23,6 +23,8 @@ type SceneAiAnalysisPanelProps = {
   sceneId: string;
   contentRevision: number;
   contentSyncState: SceneContentSyncState;
+  capabilityConfirmed: boolean;
+  canSubmitAnalysis: () => boolean;
 };
 
 const contentSyncMessages: Partial<Record<SceneContentSyncState, string>> = {
@@ -34,7 +36,7 @@ const contentSyncMessages: Partial<Record<SceneContentSyncState, string>> = {
   empty: "Escreva algum conteúdo na cena antes de solicitar uma análise.",
 };
 
-export function SceneAiAnalysisPanel({ sceneId, contentRevision, contentSyncState }: SceneAiAnalysisPanelProps) {
+export function SceneAiAnalysisPanel({ sceneId, contentRevision, contentSyncState, capabilityConfirmed, canSubmitAnalysis }: SceneAiAnalysisPanelProps) {
   const activeSceneIdRef = useRef(sceneId);
   activeSceneIdRef.current = sceneId;
   const activeContentRevisionRef = useRef(contentRevision);
@@ -101,6 +103,8 @@ export function SceneAiAnalysisPanel({ sceneId, contentRevision, contentSyncStat
     event.preventDefault();
     if (
       loadingRef.current ||
+      !capabilityConfirmed ||
+      !canSubmitAnalysis() ||
       contentSyncStateRef.current !== "saved" ||
       focus.length > MAX_FOCUS_LENGTH
     ) {
@@ -208,6 +212,7 @@ export function SceneAiAnalysisPanel({ sceneId, contentRevision, contentSyncStat
             <div id={FOCUS_HELP_ID} className="flex flex-wrap items-start justify-between gap-2 text-xs text-zinc-500">
               <span>
                 <span className="block">A IA analisa a última versão salva.</span>
+                {!capabilityConfirmed ? <span role="status" className="mt-0.5 block">Verificando disponibilidade da análise…</span> : null}
                 {contentSyncMessages[contentSyncState] ? (
                   <span className="mt-0.5 block">{contentSyncMessages[contentSyncState]}</span>
                 ) : null}
@@ -215,7 +220,7 @@ export function SceneAiAnalysisPanel({ sceneId, contentRevision, contentSyncStat
               <span>{focus.length}/{MAX_FOCUS_LENGTH}</span>
             </div>
             <div>
-              <Button type="submit" size="sm" disabled={isLoading || !isAnalysisAvailable}>
+              <Button type="submit" size="sm" disabled={isLoading || !isAnalysisAvailable || !capabilityConfirmed}>
                 {isLoading ? "Analisando..." : "Analisar com IA"}
               </Button>
             </div>

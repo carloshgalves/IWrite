@@ -9,7 +9,7 @@ import { renderWithClient } from "@/test/test-utils";
 import { queryKeys } from "@/lib/query/keys";
 
 vi.mock("@/features/scenes/components/ai-availability", () => ({
-  AiAvailability: ({ children }: { children: React.ReactNode }) => children,
+  AiAvailability: ({ children }: { children: (confirmed: boolean, canSubmit: () => boolean) => React.ReactNode }) => children(true, () => true),
 }));
 
 const outline: BookOutline = {

@@ -1010,11 +1010,13 @@ export function SceneEditor({
         </section>
 
         <div className={isFocusMode ? "hidden" : ""}>
-          {canRequestAnalysis ? <AiAvailability><SceneAiAnalysisPanel
+          {canRequestAnalysis ? <AiAvailability>{(confirmed, canSubmit) => <SceneAiAnalysisPanel
             sceneId={scene.id}
             contentRevision={acceptedContentRevision}
             contentSyncState={contentSyncState}
-          /></AiAvailability> : null}
+            capabilityConfirmed={confirmed}
+            canSubmitAnalysis={canSubmit}
+          />}</AiAvailability> : null}
         </div>
 
         <div className="min-w-0 bg-white">

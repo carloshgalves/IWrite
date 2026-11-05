@@ -1,16 +1,26 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/api/client";
 
-/** A missing, failed or malformed capability response keeps the control hidden. */
-export function AiAvailability({ children }: { children: ReactNode }) {
+const AVAILABILITY_KEY = ["scene-analysis-availability"] as const;
+type Availability = { sceneAnalysis: boolean };
+
+/** Keep an approved panel mounted while checking again, but never submit during uncertainty. */
+export function AiAvailability({ children }: { children: (confirmed: boolean, canSubmit: () => boolean) => ReactNode }) {
+  const client = useQueryClient();
   const capability = useQuery({
-    queryKey: ["scene-analysis-availability"],
-    queryFn: () => apiRequest<{ sceneAnalysis: boolean }>("/api/capabilities/scene-analysis"),
+    queryKey: AVAILABILITY_KEY,
+    queryFn: () => apiRequest<Availability>("/api/capabilities/scene-analysis"),
     staleTime: 60_000,
     retry: false,
   });
-  return capability.isSuccess && !capability.isFetching && capability.data?.sceneAnalysis === true ? children : null;
+  const canSubmit = () => {
+    const current = client.getQueryState<Availability>(AVAILABILITY_KEY);
+    return current?.status === "success" && current.fetchStatus === "idle" && current.data?.sceneAnalysis === true;
+  };
+  return capability.isSuccess && capability.data?.sceneAnalysis === true
+    ? children(capability.fetchStatus === "idle", canSubmit)
+    : null;
 }
