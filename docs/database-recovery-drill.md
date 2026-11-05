@@ -116,11 +116,12 @@ backend. Um marcador aleatório vincula o helper Flyway aos bancos do drill. O p
 local ao host enquanto o teste executa; execute em uma máquina confiável.
 
 O ensaio aplica as migrations reais, insere dados exclusivamente sintéticos, compara
-os dados completos e as definições de constraints das tabelas públicas e valida os checksums Flyway após
+os dados completos, o catálogo de constraints e as definições de constraints que não são CHECK, e valida os checksums Flyway após
 restaurar. Também testa vínculos, constraints de propriedade, unicidade e papel, e acesso aos livros dos
 dois autores pelo `BookAccessService`. Simula exclusão após o backup, falha real de
 uma migration sintética transacional (divisão por zero), verifica rollback e restaura
-novamente em um terceiro PostgreSQL. Nenhuma migration real é modificada. A falha
+novamente em um terceiro PostgreSQL. Nenhuma migration real é modificada. As expressões CHECK não são comparadas textualmente: PostgreSQL pode reescrevê-las
+ao restaurar; o ensaio testa exemplos por comportamento. A falha
 transacional não reproduz todos os efeitos possíveis de uma migration já confirmada
 ou não transacional. O recibo informa o resultado e a limpeza; não contém dados de
 manuscrito nem senhas.

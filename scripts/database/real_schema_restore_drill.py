@@ -27,7 +27,7 @@ DO $$ DECLARE t record; h text; BEGIN
  END LOOP;
 END $$;
 SELECT name || ':' || digest FROM recovery_digests ORDER BY name;
-SELECT 'constraint:' || r.relname || ':' || c.conname || ':' || pg_get_constraintdef(c.oid)
+SELECT 'constraint:' || r.relname || ':' || c.conname || ':' || c.contype::text || ':' || c.convalidated::text || ':' || c.condeferrable::text || ':' || CASE WHEN c.contype='c' THEN 'CHECK' ELSE pg_get_constraintdef(c.oid) END
 FROM pg_constraint c JOIN pg_class r ON r.oid=c.conrelid JOIN pg_namespace n ON n.oid=r.relnamespace
 WHERE n.nspname='public' ORDER BY r.relname,c.conname;
 """
@@ -136,7 +136,9 @@ def run():
             drill.sql(source, "CREATE SCHEMA recovery_guard; CREATE TABLE recovery_guard.marker (token text NOT NULL); INSERT INTO recovery_guard.marker VALUES ('" + marker + "');")
             flyway(drill, source, 'migrate', marker)
             drill.sql(source, FIXTURE)
+            drill.report['stage'] = 'source_constraints'
             drill.sql(source, CONSTRAINTS)
+            drill.report['stage'] = 'source_digest'
             baseline = drill.sql(source, DIGEST).stdout
             dump = drill.docker.call('exec', source, 'pg_dump', '-U', 'postgres', '-d', 'drill', '--format=custom', '--no-owner', '--no-acl').stdout
             store.backup(dump)
@@ -148,32 +150,43 @@ def run():
                 raise DrillError('dump mismatch')
             target = drill.create('target')
             drill.docker.call('exec', '-i', target, 'pg_restore', '-U', 'postgres', '-d', 'drill', '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', data=restored)
+            drill.report['stage'] = 'target_flyway_validate'
             flyway(drill, target, 'validate', marker)
+            drill.report['stage'] = 'target_constraints'
             drill.sql(target, CONSTRAINTS)
+            drill.report['stage'] = 'target_authorization'
             flyway(drill, target, 'authorization', marker)
+            drill.report['stage'] = 'target_digest'
             if drill.sql(target, DIGEST).stdout != baseline:
                 raise DrillError('restored data differs')
+            drill.report['stage'] = 'synthetic_migration_failure'
             flyway(drill, target, 'failure', marker)
             flyway(drill, target, 'validate', marker)
             if drill.sql(target, DIGEST).stdout != baseline:
                 raise DrillError('failed migration did not roll back')
+            drill.report['stage'] = 'migration_recovery_restore'
             recovered = drill.create('migration-recovery')
             drill.docker.call('exec', '-i', recovered, 'pg_restore', '-U', 'postgres', '-d', 'drill', '--exit-on-error', '--single-transaction', '--no-owner', '--no-acl', data=store.restore())
+            drill.report['stage'] = 'migration_recovery_validate'
             flyway(drill, recovered, 'validate', marker)
             drill.sql(recovered, CONSTRAINTS)
             if drill.sql(recovered, DIGEST).stdout != baseline:
                 raise DrillError('migration recovery data differs')
+            drill.report['stage'] = 'restic_provenance'
             if identity != store.provenance():
                 raise DrillError('restic executable changed')
             drill.report.update(status='passed', restic=identity, dump_sha256=hashlib.sha256(dump).hexdigest(),
                                 scenarios=['deletion_restore', 'restored_author_access', 'failed_flyway_migration_rollback', 'migration_recovery_restore'])
-    except BaseException:
+    except BaseException as error:
         drill.report['status'] = 'failed'
+        if isinstance(error, DrillError):
+            drill.report['error'] = str(error)
         raise
     finally:
         try:
             drill.cleanup()
         except BaseException:
+            drill.report['stage'] = 'cleanup'
             drill.report['status'] = 'failed'
             raise
         finally:
