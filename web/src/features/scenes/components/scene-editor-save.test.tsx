@@ -8,7 +8,14 @@ import { queryKeys } from "@/lib/query/keys";
 import type { Scene } from "@/features/scenes/types";
 import type { QueryClient } from "@tanstack/react-query";
 
+vi.mock("@/features/scenes/components/ai-availability", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/scenes/components/ai-availability")>();
+  return { AiAvailability: ({ children }: { children: React.ReactNode }) =>
+    mocks.realAvailability ? <actual.AiAvailability>{children}</actual.AiAvailability> : children };
+});
+
 const mocks = vi.hoisted(() => ({
+  realAvailability: false,
   getScene: vi.fn(),
   updateScene: vi.fn(),
   updateSceneContent: vi.fn(),
@@ -87,6 +94,7 @@ const analysisResult = {
 describe("SceneEditor content save contract", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.realAvailability = false;
     mocks.getScene.mockReset();
     mocks.updateSceneContent.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
@@ -104,6 +112,16 @@ describe("SceneEditor content save contract", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  test("the real editor hides AI when server availability is disabled", async () => {
+    mocks.realAvailability = true;
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ sceneAnalysis: false }) });
+    vi.stubGlobal("fetch", fetchMock);
+    renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/capabilities/scene-analysis", expect.anything()));
+    expect(screen.queryByRole("button", { name: "Expandir análise com IA" })).not.toBeInTheDocument();
   });
 
   test("without the analysis capability the editor offers no AI control", async () => {

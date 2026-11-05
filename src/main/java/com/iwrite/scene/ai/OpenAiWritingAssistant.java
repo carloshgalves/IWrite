@@ -65,6 +65,9 @@ public class OpenAiWritingAssistant implements WritingAssistant {
     }
 
     @Override
+    public boolean available() { return true; }
+
+    @Override
     public String provider() {
         return PROVIDER;
     }

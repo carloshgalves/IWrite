@@ -8,6 +8,10 @@ import { sceneForPlanning } from "@/test/fixtures";
 import { renderWithClient } from "@/test/test-utils";
 import { queryKeys } from "@/lib/query/keys";
 
+vi.mock("@/features/scenes/components/ai-availability", () => ({
+  AiAvailability: ({ children }: { children: React.ReactNode }) => children,
+}));
+
 const outline: BookOutline = {
   id: "book-1",
   title: "Livro de teste",
