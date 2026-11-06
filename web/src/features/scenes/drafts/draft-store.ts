@@ -1,5 +1,7 @@
+import { clearUnstoredDrafts } from "@/features/catalog/unstored-drafts";
 import type { UpdateSceneContentRequest } from "@/features/scenes/types";
 const PREFIX = "iwrite.draft.v1:";
+const CATALOG_PREFIX = "iwrite.catalog-draft.v1:";
 const OWNER = "iwrite.draft-owner.v1";
 const EPOCH = "iwrite.draft-epoch.v1";
 const RETENTION_MS = 7 * 86400_000;
@@ -18,10 +20,11 @@ export function draftEpoch(): string {
   try { return `${memoryEpoch}:${localStorage.getItem(EPOCH) ?? ""}`; } catch { return "unavailable"; }
 }
 export function clearDrafts(): void {
+  clearUnstoredDrafts();
   memoryEpoch += 1;
   try { localStorage.setItem(EPOCH, crypto.randomUUID()); } catch { /* Cleanup must still run at quota. */ }
   try {
-    Object.keys(localStorage).filter(k => k.startsWith(PREFIX)).forEach(k => localStorage.removeItem(k));
+    Object.keys(localStorage).filter(k => (k.startsWith(PREFIX) || k.startsWith(CATALOG_PREFIX))).forEach(k => localStorage.removeItem(k));
     localStorage.removeItem(OWNER);
   } catch { /* Storage disabled. Recovery also remains unavailable. */ }
 }
@@ -31,20 +34,25 @@ export function adoptDraftScope(scope: string | null): void {
     if (scope) localStorage.setItem(OWNER, scope);
   } catch { /* The editor reports unavailable persistence. */ }
 }
-export function writeDraft(draft: LocalDraft, previous?: LocalDraft | null): boolean {
+/** Shared bounded storage for scene and catalog snapshots. */
+export function writeDraftSnapshot(key: string, value: string, previousKey?: string | null): boolean {
   try {
-    const key = keyFor(draft), value = JSON.stringify(draft);
     if (bytes(value) > MAX_RECORD_BYTES) return false;
-    const previousKey = previous?.scope === draft.scope && previous.bookId === draft.bookId && previous.sceneId === draft.sceneId
-      ? keyFor(previous) : null;
-    const used = Object.keys(localStorage).filter(k => k.startsWith(PREFIX) && k !== key && k !== previousKey)
+    const used = Object.keys(localStorage).filter(k => (k.startsWith(PREFIX) || k.startsWith(CATALOG_PREFIX)) && k !== key && k !== previousKey)
       .reduce((total, k) => total + bytes(localStorage.getItem(k) ?? ""), 0);
     if (used + bytes(value) > MAX_TOTAL_BYTES) return false;
     localStorage.setItem(key, value);
-    // Write the new immutable snapshot before removing only this writer's previous one.
     if (previousKey && previousKey !== key) localStorage.removeItem(previousKey);
     return true;
   } catch { return false; }
+}
+export const catalogDraftPrefix = CATALOG_PREFIX;
+export const draftRetentionMs = RETENTION_MS;
+export function writeDraft(draft: LocalDraft, previous?: LocalDraft | null): boolean {
+  const key = keyFor(draft);
+  const previousKey = previous?.scope === draft.scope && previous.bookId === draft.bookId && previous.sceneId === draft.sceneId
+    ? keyFor(previous) : null;
+  return writeDraftSnapshot(key, JSON.stringify(draft), previousKey);
 }
 export function removeDraft(draft: LocalDraft): void {
   try { localStorage.removeItem(keyFor(draft)); } catch { /* Storage disabled. */ }

@@ -1,6 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { catalogScrollKey, clearCatalogScrollPositions, readActiveCatalogForm, setActiveCatalogForm, useScrollRestoration } from "@/features/workspace/scene-scroll";
+import { confirmLeavingUnstored, findUnstoredEntity } from "@/features/catalog/unstored-drafts";
+import { listCatalogDrafts } from "@/features/catalog/catalog-drafts";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
@@ -19,6 +25,7 @@ type ItemsPanelProps = {
 type DetailMode = "empty" | "create" | "edit";
 
 export function ItemsPanel({ bookId }: ItemsPanelProps) {
+  const draftScope = useQueryClient().getQueryData<AuthenticatedSession>(SESSION_QUERY_KEY)?.draftScope;
   const itemsQuery = useItems(bookId);
   const charactersQuery = useCharacters(bookId);
   const createMutation = useCreateItem(bookId);
@@ -27,6 +34,39 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   const [selectedItem, setSelectedItem] = useState<ItemResponse | null>(null);
   const [detailMode, setDetailMode] = useState<DetailMode>("empty");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [confirmedProjection, setConfirmedProjection] = useState(false);
+  useEffect(() => {
+    if (draftScope && itemsQuery.error instanceof ApiError && [401, 403, 404].includes(itemsQuery.error.status)) {
+      clearCatalogScrollPositions(draftScope, bookId, "item");
+    }
+  }, [draftScope, bookId, itemsQuery.error]);
+  useEffect(() => {
+    if (itemsQuery.data && !itemsQuery.isError && !itemsQuery.isFetching) setConfirmedProjection(true);
+  }, [itemsQuery.data, itemsQuery.isError, itemsQuery.isFetching]);
+  const formId = detailMode === "edit" ? selectedItem?.id ?? null : detailMode === "create" ? "new" : null;
+  const scrollKey = draftScope && formId ? catalogScrollKey(draftScope, bookId, "item", formId) : null;
+  const [readyKey, setReadyKey] = useState<string | null>(null);
+  const scroll = useScrollRestoration<HTMLElement>(scrollKey, Boolean(scrollKey && readyKey === scrollKey && itemsQuery.data && !(itemsQuery.error instanceof ApiError && [401, 403, 404].includes(itemsQuery.error.status))));
+  const generation = useRef(0);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !draftScope || !itemsQuery.data || itemsQuery.isError || itemsQuery.isFetching) return;
+    restored.current = true;
+    const active = readActiveCatalogForm(draftScope, bookId, "item");
+    if (active === "new") { setDetailMode("create"); return; }
+    const activeEntity = itemsQuery.data.find(item => item.id === active);
+    if (activeEntity) { setSelectedItem(activeEntity); setDetailMode("edit"); return; }
+    const memoryId = findUnstoredEntity(draftScope, bookId, "item");
+    if (memoryId === "new") { setDetailMode("create"); return; }
+    const memoryEntity = itemsQuery.data.find(item => item.id === memoryId);
+    if (memoryEntity) { setSelectedItem(memoryEntity); setDetailMode("edit"); return; }
+    const drafts = listCatalogDrafts(draftScope, bookId, "item");
+    for (const draft of drafts) {
+      if (draft.entityId === "new") { setDetailMode("create"); return; }
+      const entity = itemsQuery.data.find(item => item.id === draft.entityId);
+      if (entity) { setSelectedItem(entity); setDetailMode("edit"); return; }
+    }
+  }, [draftScope, bookId, itemsQuery.data, itemsQuery.isError, itemsQuery.isFetching]);
 
   const activeMutation = detailMode === "edit" ? updateMutation : createMutation;
   const errorMessage = useMemo(() => getItemErrorMessage(activeMutation.error), [activeMutation.error]);
@@ -36,6 +76,9 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     : null;
 
   function startCreate() {
+    if (!confirmLeavingUnstored("item")) return;
+    generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", "new");
     setSelectedItem(null);
     setDetailMode("create");
     setSuccessMessage(null);
@@ -45,6 +88,9 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   }
 
   function startEdit(item: ItemResponse) {
+    if (!confirmLeavingUnstored("item")) return;
+    generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", item.id);
     setSelectedItem(item);
     setDetailMode("edit");
     setSuccessMessage(null);
@@ -54,6 +100,9 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   }
 
   function clearDetail() {
+    if (!confirmLeavingUnstored("item")) return;
+    generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", null);
     setSelectedItem(null);
     setDetailMode("empty");
     setSuccessMessage(null);
@@ -62,7 +111,8 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     deleteMutation.reset();
   }
 
-  function handleSubmit(payload: ItemRequest) {
+  function handleSubmit(payload: ItemRequest, onSaved: () => void) {
+    const requestGeneration = generation.current;
     setSuccessMessage(null);
 
     if (detailMode === "edit" && selectedItem) {
@@ -70,6 +120,8 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
         { itemId: selectedItem.id, payload },
         {
           onSuccess: (item) => {
+            onSaved();
+            if (requestGeneration !== generation.current) return;
             setSelectedItem(item);
             setSuccessMessage("Item atualizado com sucesso.");
           },
@@ -80,6 +132,9 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
 
     createMutation.mutate(payload, {
       onSuccess: (item) => {
+        onSaved();
+        if (requestGeneration !== generation.current) return;
+        if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", item.id);
         setSelectedItem(item);
         setDetailMode("edit");
         setSuccessMessage("Item criado com sucesso.");
@@ -88,6 +143,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   }
 
   function handleDeleteItem(item: ItemResponse) {
+    if (!confirmLeavingUnstored("item")) return;
     const confirmed = window.confirm(`Excluir o item "${item.name}"? Esta ação não pode ser desfeita.`);
     if (!confirmed) {
       return;
@@ -101,6 +157,8 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     deleteMutation.mutate(item.id, {
       onSuccess: () => {
         if (selectedItem?.id === item.id) {
+          generation.current += 1;
+          if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", null);
           setSelectedItem(null);
           setDetailMode("empty");
         }
@@ -110,7 +168,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   }
 
   return (
-    <section className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
+    <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -133,7 +191,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
         {deleteErrorMessage ? <ErrorState message={deleteErrorMessage} /> : null}
         {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
 
-        {itemsQuery.data ? (
+        {itemsQuery.data && (confirmedProjection || (!itemsQuery.isError && !itemsQuery.isFetching)) && !(itemsQuery.error instanceof ApiError && [401, 403, 404].includes(itemsQuery.error.status)) ? (
           <div className="grid min-h-[calc(100vh-180px)] gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
             <aside className="min-h-0 min-w-0 lg:max-w-[340px]">
               <ItemsList
@@ -151,12 +209,16 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
                 <EmptyState title="Selecione um item para visualizar ou editar." className="h-full" />
               ) : (
                 <ItemForm
-                  item={detailMode === "edit" ? selectedItem : null}
+                  onReady={() => setReadyKey(scrollKey)}
+                  key={`${draftScope}:${bookId}:${detailMode === "edit" ? selectedItem?.id : "new"}`}
+                  bookId={bookId}
+                  draftScope={draftScope}
+                  item={detailMode === "edit" ? selectNewer(selectedItem, itemsQuery.data) : null}
                   characters={charactersQuery.data ?? []}
                   charactersPending={charactersQuery.isLoading}
                   isPending={activeMutation.isPending}
                   errorMessage={errorMessage}
-                  successMessage={null}
+                  successMessage={successMessage}
                   onCancelEdit={clearDetail}
                   onSubmit={handleSubmit}
                 />
@@ -179,4 +241,9 @@ function getItemErrorMessage(error: unknown) {
   }
 
   return "Não foi possível salvar o item. Verifique a API e tente novamente.";
+}
+
+function selectNewer<T extends { id: string; updatedAt: string }>(selected: T | null, items: T[]): T | null {
+  const latest = items.find(item => item.id === selected?.id);
+  return latest && selected && Date.parse(latest.updatedAt) > Date.parse(selected.updatedAt) ? latest : selected;
 }

@@ -62,3 +62,14 @@ test("the total budget rejects a new draft but still permits replacing one write
   expect(copies.some(copy => copy.id === "updated-copy")).toBe(true);
   expect(copies.some(copy => copy.id === "copy-0")).toBe(false);
 });
+
+test("catalog snapshots share logout and scope-change cleanup", async () => {
+  const { saveCatalogDraft, listCatalogDrafts } = await import("@/features/catalog/catalog-drafts");
+  const catalog = { id: "catalog-tab", scope: "scope-a", bookId: "book", kind: "item", entityId: "new", revision: null, fields: { name: "Synthetic" }, updatedAt: Date.now() };
+  adoptDraftScope("scope-a");
+  expect(saveCatalogDraft(catalog)).toBe(true);
+  expect(listCatalogDrafts("scope-a", "book", "item", "new")).toHaveLength(1);
+  adoptDraftScope("scope-b");
+  expect(listCatalogDrafts("scope-a", "book", "item", "new")).toHaveLength(0);
+  expect(listCatalogDrafts("scope-b", "book", "item", "new")).toHaveLength(0);
+});

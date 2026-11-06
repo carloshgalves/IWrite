@@ -1,6 +1,8 @@
 "use client";
 
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { DraftChoices } from "@/features/catalog/draft-choices";
+import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Input } from "@/components/ui/input";
@@ -8,12 +10,15 @@ import { Textarea } from "@/components/ui/textarea";
 import type { LocationRequest, LocationResponse } from "@/features/locations/types";
 
 type LocationFormProps = {
+  onReady?: () => void;
+  bookId?: string;
+  draftScope?: string;
   location: LocationResponse | null;
   isPending: boolean;
   errorMessage: string | null;
   successMessage: string | null;
   onCancelEdit: () => void;
-  onSubmit: (payload: LocationRequest) => void;
+  onSubmit: (payload: LocationRequest, onSaved: () => void) => void;
 };
 
 type LocationFormState = {
@@ -35,6 +40,9 @@ const emptyForm: LocationFormState = {
 };
 
 export function LocationForm({
+  onReady,
+  bookId,
+  draftScope,
   location,
   isPending,
   errorMessage,
@@ -42,14 +50,10 @@ export function LocationForm({
   onCancelEdit,
   onSubmit,
 }: LocationFormProps) {
-  const [form, setForm] = useState<LocationFormState>(emptyForm);
+  const { form, setForm, conflict, dirty, storageFailed, discard, captureSave, drafts, recoverDraft, discardDraft } = useCatalogForm(location, emptyForm, toFormState, Boolean(successMessage), { scope: draftScope, bookId, kind: "location" });
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
+  useEffect(() => { onReady?.(); }, [onReady]);
   const isEditing = Boolean(location);
-
-  useEffect(() => {
-    setForm(location ? toFormState(location) : emptyForm);
-    setValidationMessage(null);
-  }, [location]);
 
   const title = useMemo(() => (isEditing ? "Editar localização" : "Nova localização"), [isEditing]);
 
@@ -60,6 +64,7 @@ export function LocationForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (conflict) return;
 
     if (!form.name.trim()) {
       setValidationMessage("Informe o nome da localização.");
@@ -73,7 +78,7 @@ export function LocationForm({
       historyContext: nullableText(form.historyContext),
       narrativeImportance: nullableText(form.narrativeImportance),
       notes: nullableText(form.notes),
-    });
+    }, captureSave());
   }
 
   return (
@@ -142,12 +147,16 @@ export function LocationForm({
         />
       </FormSection>
 
+      <DraftChoices disabled={isPending} drafts={drafts} onRecover={recoverDraft} onDiscard={discardDraft} />
+      {dirty ? <p role="status">Rascunho não salvo</p> : null}
+      {storageFailed ? <FeedbackMessage variant="error">Não foi possível guardar o rascunho neste dispositivo. Copie o conteúdo antes de sair.</FeedbackMessage> : null}
+      {conflict ? <FeedbackMessage variant="error">A versão no servidor mudou. Copie suas alterações antes de cancelar e reabrir para revisar a versão atual.</FeedbackMessage> : null}
+      {dirty ? <Button type="button" variant="ghost" disabled={isPending} onClick={() => { if (window.confirm("Descartar as alterações não salvas?")) discard(); }}>Descartar rascunho</Button> : null}
       {validationMessage ? <FeedbackMessage variant="error">{validationMessage}</FeedbackMessage> : null}
       {errorMessage ? <FeedbackMessage variant="error">{errorMessage}</FeedbackMessage> : null}
-      {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
 
       <div className="border-t border-zinc-200 pt-4">
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" disabled={isPending || conflict}>
           {isPending ? "Salvando..." : isEditing ? "Salvar localização" : "Criar localização"}
         </Button>
       </div>

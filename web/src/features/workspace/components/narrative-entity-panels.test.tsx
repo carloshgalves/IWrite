@@ -1,4 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+import { clearDrafts } from "@/features/scenes/drafts/draft-store";
+import { ApiError } from "@/lib/api/client";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import { act, fireEvent, render as testingRender, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { CharactersPanel } from "@/features/characters/components/characters-panel";
 import type { CharacterResponse } from "@/features/characters/types";
@@ -6,6 +11,12 @@ import { ItemsPanel } from "@/features/items/components/items-panel";
 import type { ItemResponse } from "@/features/items/types";
 import { LocationsPanel } from "@/features/locations/components/locations-panel";
 import type { LocationResponse } from "@/features/locations/types";
+
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(SESSION_QUERY_KEY, { draftScope: "scope-a" });
+  return testingRender(ui, { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+}
 
 const hooks = vi.hoisted(() => ({
   useCharacters: vi.fn(),
@@ -116,6 +127,8 @@ describe("narrative entity panels", () => {
   let itemDelete: ReturnType<typeof mutation>;
 
   beforeEach(() => {
+    clearDrafts();
+    sessionStorage.clear();
     vi.clearAllMocks();
     vi.spyOn(window, "confirm").mockReturnValue(true);
 
@@ -270,6 +283,180 @@ describe("narrative entity panels", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
     expect(itemDelete.mutate).toHaveBeenCalledWith(item.id, expect.any(Object));
+  });
+
+  test.each([
+    ["personagem", () => <CharactersPanel bookId="book-1" />, "Novo personagem"],
+    ["item", () => <ItemsPanel bookId="book-1" />, "Novo item"],
+    ["localização", () => <LocationsPanel bookId="book-1" />, "Nova localização"],
+  ])("recupera automaticamente o formulário de criação de %s após navegar", (_label, panel, newLabel) => {
+    const view = render(panel());
+    fireEvent.click(screen.getByRole("button", { name: newLabel }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Nome sintético" } });
+    fireEvent.change(screen.getByLabelText("Notas"), { target: { value: "Notas sintéticas" } });
+    if (_label === "item") fireEvent.change(screen.getByLabelText("Dono atual"), { target: { value: character.id } });
+    view.unmount();
+    render(panel());
+    expect(screen.getByLabelText("Nome")).toHaveValue("Nome sintético");
+    expect(screen.getByLabelText("Notas")).toHaveValue("Notas sintéticas");
+    if (_label === "item") expect(screen.getByLabelText("Dono atual")).toHaveValue(character.id);
+  });
+
+  test.each([
+    ["personagem", () => <CharactersPanel bookId="book-1" />],
+    ["item", () => <ItemsPanel bookId="book-1" />],
+    ["localização", () => <LocationsPanel bookId="book-1" />],
+  ])("recupera automaticamente a edição de %s após navegar", (_label, panel) => {
+    const view = render(panel());
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Nome editado sintético" } });
+    view.unmount();
+    render(panel());
+    expect(screen.getByLabelText("Nome")).toHaveValue("Nome editado sintético");
+    expect(screen.getByText("Rascunho não salvo")).toBeInTheDocument();
+  });
+
+  test("um refetch de personagem preserva texto local e sinaliza revisão diferente", () => {
+    const view = render(<CharactersPanel bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Rascunho sintético" } });
+    hooks.useCharacters.mockReturnValue({ ...query([{ ...character, name: "Alterado remotamente", updatedAt: "2026-02-01T00:00:00Z" }]), isFetching: true });
+    view.rerender(<CharactersPanel bookId="book-1" />);
+    expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho sintético");
+    expect(screen.getByText(/versão no servidor mudou/i)).toBeInTheDocument();
+  });
+
+  test("falha no armazenamento mantém texto durante refetch de foco", () => {
+    const view = render(<CharactersPanel bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Rascunho em memória" } });
+    expect(screen.getByText(/não foi possível guardar o rascunho/i)).toBeInTheDocument();
+    hooks.useCharacters.mockReturnValue({ ...query([character]), isFetching: true });
+    view.rerender(<CharactersPanel bookId="book-1" />);
+    expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho em memória");
+    write.mockRestore();
+  });
+
+  test("falha no armazenamento pede confirmação antes de trocar de formulário ou cancelar", () => {
+    render(<CharactersPanel bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Rascunho em memória" } });
+    vi.mocked(window.confirm).mockReturnValue(false);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho em memória");
+    fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
+    expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho em memória");
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho em memória");
+    write.mockRestore();
+  });
+
+  test("uma resposta tardia não substitui outro formulário com rascunho em memória", () => {
+    let finish: ((entity: CharacterResponse) => void) | undefined;
+    characterUpdate.mutate.mockImplementation((_variables, options) => { finish = options.onSuccess; });
+    render(<CharactersPanel bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Enviado" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar personagem" }));
+    fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Novo em memória" } });
+    act(() => finish?.({ ...character, name: "Enviado" }));
+    expect(screen.getByLabelText("Nome")).toHaveValue("Novo em memória");
+    expect(screen.getByText(/não foi possível guardar o rascunho/i)).toBeInTheDocument();
+    write.mockRestore();
+  });
+
+  test("reconciliação da sessão recupera a cópia em memória quando a quota falha", () => {
+    const view = render(<CharactersPanel bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Rascunho em memória" } });
+    view.unmount();
+    render(<CharactersPanel bookId="book-1" />);
+    expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho em memória");
+    expect(screen.getByText(/não foi possível guardar o rascunho/i)).toBeInTheDocument();
+    write.mockRestore();
+  });
+
+  test.each([
+    ["Personagens", () => <CharactersPanel bookId="book-1" />, "Novo personagem"],
+    ["Personagens", () => <CharactersPanel bookId="book-1" />, "Editar"],
+    ["Itens", () => <ItemsPanel bookId="book-1" />, "Novo item"],
+    ["Itens", () => <ItemsPanel bookId="book-1" />, "Editar"],
+    ["Localizações", () => <LocationsPanel bookId="book-1" />, "Nova localização"],
+    ["Localizações", () => <LocationsPanel bookId="book-1" />, "Editar"],
+  ])("restaura scroll em %s após foco e remontagem (%s)", (heading, panel, button) => {
+    const view = render(panel());
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Rascunho sintético" } });
+    const port = screen.getByRole("heading", { name: heading }).closest("section")!;
+    port.scrollTop = 420;
+    fireEvent.scroll(port);
+    fireEvent.focus(window);
+    fireEvent(document, new Event("visibilitychange"));
+    view.unmount();
+    render(panel());
+    expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho sintético");
+    expect(screen.getByRole("heading", { name: heading }).closest("section")!.scrollTop).toBe(420);
+  });
+
+  test.each([
+    ["Personagens", () => <CharactersPanel bookId="book-1" />, "Novo personagem"],
+    ["Personagens", () => <CharactersPanel bookId="book-1" />, "Editar"],
+    ["Itens", () => <ItemsPanel bookId="book-1" />, "Novo item"],
+    ["Itens", () => <ItemsPanel bookId="book-1" />, "Editar"],
+    ["Localizações", () => <LocationsPanel bookId="book-1" />, "Nova localização"],
+    ["Localizações", () => <LocationsPanel bookId="book-1" />, "Editar"],
+  ])("reabre formulário sem rascunho de %s após remontagem (%s)", (heading, panel, button) => {
+    const view = render(panel());
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    const initialName = (screen.getByLabelText("Nome") as HTMLInputElement).value;
+    const port = screen.getByRole("heading", { name: heading }).closest("section")!;
+    port.scrollTop = 270;
+    fireEvent.scroll(port);
+    view.unmount();
+    render(panel());
+    expect(screen.getByLabelText("Nome")).toHaveValue(initialName);
+    expect(screen.getByRole("heading", { name: heading }).closest("section")!.scrollTop).toBe(270);
+  });
+
+  test("posições são separadas entre criar e editar a mesma categoria", () => {
+    render(<CharactersPanel bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
+    const port = screen.getByRole("heading", { name: "Personagens" }).closest("section")!;
+    port.scrollTop = 420;
+    fireEvent.scroll(port);
+    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    expect(port.scrollTop).toBe(0);
+    port.scrollTop = 180;
+    fireEvent.scroll(port);
+    fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
+    expect(port.scrollTop).toBe(420);
+  });
+
+  test("aguarda projeção autorizada antes de restaurar e remove posições em revogação", () => {
+    const view = render(<CharactersPanel bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Nome sintético" } });
+    const port = screen.getByRole("heading", { name: "Personagens" }).closest("section")!;
+    port.scrollTop = 310;
+    fireEvent.scroll(port);
+    view.unmount();
+    hooks.useCharacters.mockReturnValue({ ...query([character]), isFetching: true });
+    const pending = render(<CharactersPanel bookId="book-1" />);
+    expect(screen.queryByLabelText("Nome")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Personagens" }).closest("section")!.scrollTop).toBe(0);
+    hooks.useCharacters.mockReturnValue(query([character]));
+    pending.rerender(<CharactersPanel bookId="book-1" />);
+    expect(screen.getByLabelText("Nome")).toHaveValue("Nome sintético");
+    expect(screen.getByRole("heading", { name: "Personagens" }).closest("section")!.scrollTop).toBe(310);
+    hooks.useCharacters.mockReturnValue({ ...query([character]), isError: true, error: new ApiError("Negado", 403) });
+    pending.rerender(<CharactersPanel bookId="book-1" />);
+    expect(screen.queryByLabelText("Nome")).not.toBeInTheDocument();
+    expect(Object.keys(sessionStorage).some(key => key.startsWith("iwrite.catalogScroll"))).toBe(false);
   });
 
   test("shows loading and query errors", () => {

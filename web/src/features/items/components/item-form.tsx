@@ -1,6 +1,8 @@
 "use client";
 
 import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
+import { DraftChoices } from "@/features/catalog/draft-choices";
+import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Input } from "@/components/ui/input";
@@ -9,6 +11,9 @@ import type { CharacterResponse } from "@/features/characters/types";
 import type { ItemRequest, ItemResponse } from "@/features/items/types";
 
 type ItemFormProps = {
+  onReady?: () => void;
+  bookId?: string;
+  draftScope?: string;
   item: ItemResponse | null;
   characters: CharacterResponse[];
   isPending: boolean;
@@ -16,7 +21,7 @@ type ItemFormProps = {
   errorMessage: string | null;
   successMessage: string | null;
   onCancelEdit: () => void;
-  onSubmit: (payload: ItemRequest) => void;
+  onSubmit: (payload: ItemRequest, onSaved: () => void) => void;
 };
 
 type ItemFormState = {
@@ -40,6 +45,9 @@ const emptyForm: ItemFormState = {
 };
 
 export function ItemForm({
+  onReady,
+  bookId,
+  draftScope,
   item,
   characters,
   isPending,
@@ -49,14 +57,10 @@ export function ItemForm({
   onCancelEdit,
   onSubmit,
 }: ItemFormProps) {
-  const [form, setForm] = useState<ItemFormState>(emptyForm);
+  const { form, setForm, conflict, dirty, storageFailed, discard, captureSave, drafts, recoverDraft, discardDraft } = useCatalogForm(item, emptyForm, toFormState, Boolean(successMessage), { scope: draftScope, bookId, kind: "item" });
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
+  useEffect(() => { onReady?.(); }, [onReady]);
   const isEditing = Boolean(item);
-
-  useEffect(() => {
-    setForm(item ? toFormState(item) : emptyForm);
-    setValidationMessage(null);
-  }, [item]);
 
   const title = useMemo(() => (isEditing ? "Editar item" : "Novo item"), [isEditing]);
 
@@ -67,6 +71,7 @@ export function ItemForm({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (conflict) return;
 
     if (!form.name.trim()) {
       setValidationMessage("Informe o nome do item.");
@@ -81,7 +86,7 @@ export function ItemForm({
       currentOwnerCharacterId: form.currentOwnerCharacterId || null,
       narrativeImportance: nullableText(form.narrativeImportance),
       notes: nullableText(form.notes),
-    });
+    }, captureSave());
   }
 
   return (
@@ -166,12 +171,16 @@ export function ItemForm({
         />
       </FormSection>
 
+      <DraftChoices disabled={isPending} drafts={drafts} onRecover={recoverDraft} onDiscard={discardDraft} />
+      {dirty ? <p role="status">Rascunho não salvo</p> : null}
+      {storageFailed ? <FeedbackMessage variant="error">Não foi possível guardar o rascunho neste dispositivo. Copie o conteúdo antes de sair.</FeedbackMessage> : null}
+      {conflict ? <FeedbackMessage variant="error">A versão no servidor mudou. Copie suas alterações antes de cancelar e reabrir para revisar a versão atual.</FeedbackMessage> : null}
+      {dirty ? <Button type="button" variant="ghost" disabled={isPending} onClick={() => { if (window.confirm("Descartar as alterações não salvas?")) discard(); }}>Descartar rascunho</Button> : null}
       {validationMessage ? <FeedbackMessage variant="error">{validationMessage}</FeedbackMessage> : null}
       {errorMessage ? <FeedbackMessage variant="error">{errorMessage}</FeedbackMessage> : null}
-      {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
 
       <div className="border-t border-zinc-200 pt-4">
-        <Button type="submit" disabled={isPending}>
+        <Button type="submit" disabled={isPending || conflict}>
           {isPending ? "Salvando..." : isEditing ? "Salvar item" : "Criar item"}
         </Button>
       </div>
