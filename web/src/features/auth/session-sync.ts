@@ -1,6 +1,6 @@
 "use client";
 
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
   markReconciliationStart,
@@ -10,6 +10,8 @@ import {
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
 import { beginOfflineValidation, rejectOfflineValidation, suspendOfflineWorkingSet } from "@/features/offline/working-set";
+import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
+import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 
 const CHANNEL_NAME = "iwrite-session-sync";
 const STORAGE_KEY = "iwrite-session-sync";
@@ -68,29 +70,78 @@ async function refetchSession(client: QueryClient) {
   await client.refetchQueries({ queryKey: SESSION_QUERY_KEY, exact: true }, { throwOnError: true });
 }
 
-/**
- * Both remote announcements and focus revalidate the session and purge domain caches
- * unconditionally. Pending offline responses are fenced immediately; ciphertext is deleted only
- * after an accepted online answer (or an observed denial). A failed network check retains its lease.
- * The opaque draft namespace is reserved for local recovery; it never relaxes
- * cache or authorization checks. Email and workspace display names remain unsuitable identities.
- */
-async function reconcile(queryClient: QueryClient): Promise<void> {
-  const validation = beginOfflineValidation();
-  await queryClient.cancelQueries();
-  purgeAuthenticatedCaches(queryClient, true);
-  markReconciliationStart(queryClient);
-  try { await refetchSession(queryClient); }
-  catch { return; } // Unknown connectivity/authority: keep the fixed offline lease, block online UI.
-  rejectOfflineValidation(validation);
-  if (!queryClient.getQueryData(SESSION_QUERY_KEY)) clearSceneScrollPositions();
-  // A session worth keeping, not a logout: whatever domain queries are still actively observed (the
-  // interstitial screen may or may not have actually unmounted them - React is free to collapse
-  // isReconciling's true-then-false into one commit when this whole function settles within a single
-  // batch, which a fast /api/auth/me answer does) need to reload for it.
-  if (queryClient.getQueryData(SESSION_QUERY_KEY)) {
-    await refetchActiveDomainQueries(queryClient);
+/** The opaque namespace partitions accounts and workspaces; it does not confer Book access. */
+function sameSession(a: AuthenticatedSession | null | undefined, b: AuthenticatedSession | null | undefined) {
+  return Boolean(a?.draftScope && b?.draftScope && a.draftScope === b.draftScope &&
+    a.activeWorkspace.role === b.activeWorkspace.role);
+}
+
+// Only server projections carrying effective Book/Scene authority can validate a mounted surface.
+function isAuthorityQuery(key: readonly unknown[]) {
+  return (key[0] === "books" && key.length <= 2) ||
+    (key[0] === "scenes" && key.length === 2 && key[1] !== "empty");
+}
+
+function authorityProjection(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(authorityProjection);
+  if (!value || typeof value !== "object") return null;
+  const item = value as Record<string, unknown>;
+  if ("capabilities" in item || "canEditContent" in item) {
+    return { id: item.id, role: item.role, relationship: item.relationship,
+      capabilities: item.capabilities, contextualCapabilities: item.contextualCapabilities,
+      canEditContent: item.canEditContent };
   }
+  return null;
+}
+
+async function drainMutations(queryClient: QueryClient): Promise<void> {
+  if (!queryClient.isMutating()) return;
+  await new Promise<void>((resolve, reject) => {
+    const timeout = setTimeout(() => { unsubscribe(); reject(new Error("Pending mutation")); }, 15000);
+    const unsubscribe = queryClient.getMutationCache().subscribe(() => {
+      if (!queryClient.isMutating()) { clearTimeout(timeout); unsubscribe(); resolve(); }
+    });
+    if (!queryClient.isMutating()) { clearTimeout(timeout); unsubscribe(); resolve(); }
+  });
+}
+
+async function reconcile(queryClient: QueryClient): Promise<boolean> {
+  const validation = beginOfflineValidation();
+  const previous = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
+  await queryClient.cancelQueries();
+  // Drain through local onSettled callbacks before allowing their projections to be revalidated.
+  // Advancing the generation first would let the global stale-mutation purge remove the mutation
+  // from the cache before its local callbacks had completed.
+  await drainMutations(queryClient);
+  markReconciliationStart(queryClient);
+  await refetchSession(queryClient);
+  rejectOfflineValidation(validation);
+  const current = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
+  if (!sameSession(previous, current)) {
+    purgeAuthenticatedCaches(queryClient, true);
+    clearSceneScrollPositions();
+    if (current) await refetchActiveDomainQueries(queryClient);
+    return false;
+  }
+
+  const authorities = queryClient.getQueryCache().findAll({
+    predicate: query => query.isActive() && isAuthorityQuery(query.queryKey),
+  });
+  const before = authorities.map(query => JSON.stringify(authorityProjection(query.state.data)));
+  // Calling fetch directly propagates denial and transport errors, unlike refetchQueries' default.
+  await Promise.all(authorities.map(query => query.fetch()));
+  const changed = authorities.some((query, index) =>
+    before[index] !== JSON.stringify(authorityProjection(query.state.data)));
+  if (changed) {
+    purgeAuthenticatedCaches(queryClient, true);
+    clearSceneScrollPositions();
+    await refetchActiveDomainQueries(queryClient);
+    return false;
+  }
+  // Unobserved entries have not been reauthorized and must not become visible later from staleTime.
+  queryClient.removeQueries({ type: "inactive", predicate: query =>
+    query.getObserversCount() === 0 && hashKey(query.queryKey) !== hashKey(SESSION_QUERY_KEY) });
+  return true;
 }
 
 /**
@@ -99,9 +150,12 @@ async function reconcile(queryClient: QueryClient): Promise<void> {
  * in both cases by asking /api/auth/me again rather than trusting anything carried in the trigger.
  * Returns whether that check is in flight, so the caller can block the protected UI meanwhile.
  */
-export function useSessionReconciliation(): boolean {
+export function useSessionReconciliation() {
   const queryClient = useQueryClient();
   const [isReconciling, setIsReconciling] = useState(false);
+  const [validationFailed, setValidationFailed] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+  const retryRef = useRef<() => void>(() => undefined);
 
   // Refs, not state: these coordinate overlapping async triggers within one effect's lifetime and
   // must never themselves cause a render.
@@ -109,6 +163,7 @@ export function useSessionReconciliation(): boolean {
   const rerunPendingRef = useRef(false);
   const lastRunRef = useRef(0);
   const unmountedRef = useRef(false);
+  const validationTokenRef = useRef<symbol | null>(null);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -124,18 +179,38 @@ export function useSessionReconciliation(): boolean {
         return;
       }
       runningRef.current = true;
+      validationTokenRef.current ??= beginSessionValidation();
       setIsReconciling(true);
+      setValidationFailed(false);
+      let accepted = false;
       try {
         do {
           rerunPendingRef.current = false;
-          await reconcile(queryClient);
+          const preserved = await reconcile(queryClient);
+          if (!preserved && !unmountedRef.current) setEpoch(value => value + 1);
         } while (rerunPendingRef.current);
+        accepted = true;
+      } catch {
+        purgeAuthenticatedCaches(queryClient, true);
+        clearSceneScrollPositions();
+        const ended = queryClient.getQueryData(SESSION_QUERY_KEY) === null;
+        if (ended) accepted = true;
+        if (!unmountedRef.current) {
+          setEpoch(value => value + 1);
+          // A protected request may have observed 401 during validation and ended the session.
+          setValidationFailed(!ended);
+        }
       } finally {
         lastRunRef.current = Date.now();
         runningRef.current = false;
+        if (accepted && validationTokenRef.current) {
+          endSessionValidation(validationTokenRef.current);
+          validationTokenRef.current = null;
+        }
         if (!unmountedRef.current) setIsReconciling(false);
       }
     }
+    retryRef.current = () => { void runReconciliation(); };
 
     let channel: BroadcastChannel | undefined;
     function onStorage(event: StorageEvent) {
@@ -183,6 +258,9 @@ export function useSessionReconciliation(): boolean {
 
     return () => {
       unmountedRef.current = true;
+      if (validationTokenRef.current) endSessionValidation(validationTokenRef.current);
+      validationTokenRef.current = null;
+      retryRef.current = () => undefined;
       channel?.close();
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("focus", onFocusLike);
@@ -191,5 +269,5 @@ export function useSessionReconciliation(): boolean {
     };
   }, [queryClient]);
 
-  return isReconciling;
+  return { isReconciling, validationFailed, epoch, retry: () => retryRef.current() };
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isSessionValidationCurrent, isSessionValidationPending, sessionValidationGeneration, subscribeSessionValidation } from "@/features/auth/session-validation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -110,6 +111,13 @@ export function SceneEditor({
   const activeSceneIdRef = useRef<string | null>(sceneId);
   const loadedSceneIdRef = useRef<string | null>(null);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const validationPending = useSyncExternalStore(subscribeSessionValidation, isSessionValidationPending, () => false);
+  const wasValidationPending = useRef(false);
+  const resumeAutosaveRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (wasValidationPending.current && !validationPending) resumeAutosaveRef.current();
+    wasValidationPending.current = validationPending;
+  }, [validationPending]);
   const autosaveGenerationRef = useRef(0);
   const contentSavePendingRef = useRef(false);
   const contentSavePromiseRef = useRef<Promise<Scene | null> | null>(null);
@@ -593,6 +601,7 @@ export function SceneEditor({
     };
     persistLocalDraft(currentContentJsonRef.current, currentContentTextRef.current, request);
     const requestEpoch = draftEpochRef.current;
+    const sessionGeneration = sessionValidationGeneration();
     const savePromise = contentMutation.mutateAsync({ targetSceneId, ...request,
       contentJson: request.contentJson ?? "", contentText: request.contentText ?? "", source: request.source ?? source,
     });
@@ -600,7 +609,7 @@ export function SceneEditor({
 
     try {
       const savedScene = await savePromise;
-      if (requestEpoch !== draftEpoch()) return null;
+      if (requestEpoch !== draftEpoch() || !isSessionValidationCurrent(sessionGeneration)) return null;
       trackEvent({ name: "scene_saved", data: { source: request.source === "AUTO_SAVE" ? "AUTO_SAVE" : "MANUAL_SAVE" } });
       applyMutationResponse(savedScene);
       void queryClient.invalidateQueries({ queryKey: queryKeys.outline(bookId) });
@@ -649,7 +658,7 @@ export function SceneEditor({
     } catch (error) {
       // Logout/relogin may already have created a new draft in this same account and scene.
       // A denial of the old request must not delete that copy or refetch under the new session.
-      if (requestEpoch !== draftEpoch()) return null;
+      if (requestEpoch !== draftEpoch() || !isSessionValidationCurrent(sessionGeneration)) return null;
       if (error instanceof ApiError && [401, 403, 404].includes(error.status) && draftScope) {
         clearSceneDrafts(draftScope, bookId, targetSceneId);
         if (activeSceneIdRef.current === targetSceneId) {
@@ -666,7 +675,7 @@ export function SceneEditor({
       if (contentSavePromiseRef.current === savePromise) {
         contentSavePromiseRef.current = null;
       }
-      if (requestEpoch === draftEpoch()) reconcilePendingRemoteContent();
+      if (requestEpoch === draftEpoch() && isSessionValidationCurrent(sessionGeneration)) reconcilePendingRemoteContent();
     }
   }
 
@@ -711,6 +720,8 @@ export function SceneEditor({
     autosaveTimerRef.current = setTimeout(() => {
       autosaveTimerRef.current = null;
 
+      if (isSessionValidationPending()) return;
+
       if (scheduledGeneration !== autosaveGenerationRef.current) {
         return;
       }
@@ -741,6 +752,13 @@ export function SceneEditor({
     }, CONTENT_AUTOSAVE_DELAY_MS);
   }
 
+  resumeAutosaveRef.current = () => {
+    const activeSceneId = activeSceneIdRef.current;
+    if (activeSceneId && hasCurrentContentAuthority(activeSceneId)) {
+      scheduleAutosave(activeSceneId, currentContentJsonRef.current, currentContentTextRef.current);
+    }
+  };
+
   async function awaitInFlightContentSave() {
     const savePromise = contentSavePromiseRef.current;
     if (!savePromise) {
@@ -752,6 +770,7 @@ export function SceneEditor({
   }
 
   async function handleRestoreVersion(versionId: string, mode: SceneVersionRestoreMode) {
+    const sessionGeneration = sessionValidationGeneration();
     const targetSceneId = activeSceneIdRef.current;
     if (!targetSceneId) {
       return;
@@ -797,6 +816,7 @@ export function SceneEditor({
         expectedContentRevision,
         operationId: crypto.randomUUID(),
       });
+      if (!isSessionValidationCurrent(sessionGeneration)) return;
       handleVersionRestored(restoredScene);
     } catch {
       setRestoreError("Nao foi possivel restaurar. Recarregue a cena e tente novamente.");

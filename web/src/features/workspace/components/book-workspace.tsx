@@ -1,5 +1,7 @@
 "use client";
 
+import { isSessionValidationPending } from "@/features/auth/session-validation";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { confirmLeavingUnstored } from "@/features/catalog/unstored-drafts";
@@ -311,6 +313,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (isSessionValidationPending()) return;
       const isFocusShortcut =
         event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === "f";
 

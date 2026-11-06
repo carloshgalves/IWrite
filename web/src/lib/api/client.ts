@@ -2,6 +2,8 @@
 // rewrites it to the backend (see next.config.mjs). The browser therefore never makes a cross-site
 // request, which is what lets the SameSite=Lax session cookie ride along and lets the CSRF
 // double-submit read its own cookie.
+import { assertSessionValidated } from "@/features/auth/session-validation";
+
 const CSRF_COOKIE = "XSRF-TOKEN";
 const CSRF_HEADER = "X-XSRF-TOKEN";
 const CSRF_PATH = "/api/auth/csrf";
@@ -31,7 +33,10 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (method !== "GET") {
+    if (!path.startsWith("/api/auth/")) assertSessionValidated();
     headers[CSRF_HEADER] = await requireCsrfToken();
+    // A focus event can arrive while fetching the CSRF token.
+    if (!path.startsWith("/api/auth/")) assertSessionValidated();
   }
 
   const response = await fetch(path, {
