@@ -33,7 +33,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             RestAuthenticationEntryPoint authenticationEntryPoint,
-            @Value("${spring.ai.mcp.server.enabled:false}") boolean mcpServerEnabled
+            @Value("${spring.ai.mcp.server.enabled:false}") boolean mcpServerEnabled,
+            @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies
     ) throws Exception {
         // Spring Security 6 defaults to the BREACH-protecting handler, which defers token
         // resolution and breaks the plain double-submit contract the SPA relies on. Clearing the
@@ -41,12 +42,15 @@ public class SecurityConfig {
         CsrfTokenRequestAttributeHandler csrfTokenRequestHandler = new CsrfTokenRequestAttributeHandler();
         csrfTokenRequestHandler.setCsrfRequestAttributeName(null);
 
+        var csrfCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        if (secureCookies) csrfCookies.setSecure(true);
+
         return http
                 // Reuses the CORS mapping already declared in WebConfig via the MVC introspector,
                 // so the cross-origin setup keeps working until the same-origin proxy is proven.
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> {
-                    csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                    csrf.csrfTokenRepository(csrfCookies)
                             .csrfTokenRequestHandler(csrfTokenRequestHandler);
                     if (mcpServerEnabled) {
                         // No MCP client performs the double-submit handshake, so CSRF can only ever be
