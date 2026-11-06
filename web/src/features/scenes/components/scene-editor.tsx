@@ -565,11 +565,13 @@ export function SceneEditor({
   }
 
   async function handleRebaseDraft() {
+    const sessionGeneration = sessionValidationGeneration();
+    if (!isSessionValidationCurrent(sessionGeneration)) return;
     const targetSceneId = activeSceneIdRef.current;
     cancelQueuedAutosaves();
     // Revalidate access and revision at the explicit conflict resolution action too.
     const result = await sceneQuery.refetch();
-    if (!result.isSuccess || result.data.id !== targetSceneId || activeSceneIdRef.current !== targetSceneId || !result.data.canEditContent || draftEpochRef.current !== draftEpoch()) return;
+    if (!isSessionValidationCurrent(sessionGeneration) || !result.isSuccess || result.data.id !== targetSceneId || activeSceneIdRef.current !== targetSceneId || !result.data.canEditContent || draftEpochRef.current !== draftEpoch()) return;
     acceptContentRevision(result.data.contentRevision);
     lastSavedContentJsonRef.current = result.data.contentJson ?? "";
     lastSavedContentTextRef.current = result.data.contentText ?? "";
@@ -595,6 +597,7 @@ export function SceneEditor({
     nextContentText: string,
     source: SceneVersionSource
   ): Promise<Scene | null> {
+    if (!isSessionValidationCurrent(sessionValidationGeneration())) return null;
     if (!targetSceneId || targetSceneId !== activeSceneIdRef.current) {
       return null;
     }
@@ -778,6 +781,7 @@ export function SceneEditor({
 
   async function handleRestoreVersion(versionId: string, mode: SceneVersionRestoreMode) {
     const sessionGeneration = sessionValidationGeneration();
+    if (!isSessionValidationCurrent(sessionGeneration)) return;
     const targetSceneId = activeSceneIdRef.current;
     if (!targetSceneId) {
       return;
@@ -795,7 +799,7 @@ export function SceneEditor({
 
     try {
       const inFlightSaveSucceeded = await awaitInFlightContentSave();
-      if (!inFlightSaveSucceeded || activeSceneIdRef.current !== targetSceneId) {
+      if (!isSessionValidationCurrent(sessionGeneration) || !inFlightSaveSucceeded || activeSceneIdRef.current !== targetSceneId) {
         setRestoreError("Nao foi possivel confirmar o conteudo atual. Recarregue a cena e tente novamente.");
         return;
       }
@@ -808,7 +812,7 @@ export function SceneEditor({
           currentContentTextRef.current,
           "MANUAL_SAVE"
         );
-        if (!savedScene || activeSceneIdRef.current !== targetSceneId ||
+        if (!isSessionValidationCurrent(sessionGeneration) || !savedScene || activeSceneIdRef.current !== targetSceneId ||
             currentContentJsonRef.current !== (savedScene.contentJson ?? "") ||
             currentContentTextRef.current !== (savedScene.contentText ?? "")) {
           setRestoreError("Nao foi possivel salvar as alteracoes locais antes de restaurar.");

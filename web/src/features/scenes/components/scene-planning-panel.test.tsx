@@ -79,6 +79,16 @@ describe("ScenePlanningPanel", () => {
     expect(screen.getByRole("button", { name: "Expandir lista de itens da cena" })).toBeInTheDocument();
   });
 
+  test("uma nova projeção preserva planejamento local não salvo e atualiza campos limpos", () => {
+    const { rerender } = renderWithClient(<ScenePlanningPanel formId="planning-form" bookId="book-1" scene={sceneForPlanning} />);
+    fireEvent.change(screen.getByLabelText("Objetivo"), { target: { value: "Objetivo sintético local" } });
+    rerender(<ScenePlanningPanel formId="planning-form" bookId="book-1" scene={{
+      ...sceneForPlanning, goal: "Objetivo remoto", conflict: "Conflito remoto",
+    }} />);
+    expect(screen.getByLabelText("Objetivo")).toHaveValue("Objetivo sintético local");
+    expect(screen.getByLabelText("Conflito")).toHaveValue("Conflito remoto");
+  });
+
   test("permite selecionar POV, localizacao, participantes e itens e monta payload de planning", () => {
     const { container } = renderWithClient(
       <ScenePlanningPanel formId="planning-form" bookId="book-1" scene={sceneForPlanning} />

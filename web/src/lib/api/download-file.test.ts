@@ -1,6 +1,7 @@
 import { Blob as NodeBlob } from "node:buffer";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { downloadFile, getFileNameFromContentDisposition } from "@/lib/api/download-file";
+import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
 
 describe("downloadFile", () => {
   beforeEach(() => {
@@ -65,5 +66,16 @@ describe("downloadFile", () => {
     expect(appendSpy).toHaveBeenCalledWith(expect.objectContaining({ download: "livro-exportado.md" }));
     expect(clickMock).toHaveBeenCalledTimes(1);
     expect(window.URL.revokeObjectURL).toHaveBeenCalledWith("blob:export");
+  });
+
+  test("não salva arquivo quando a sessão muda durante o download", async () => {
+    let finish!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const pending = downloadFile({ path: "/api/export", fallbackFileName: "synthetic.txt" });
+    const token = beginSessionValidation("synthetic-a");
+    endSessionValidation(token);
+    finish(new Response("synthetic", { status: 200 }));
+    await expect(pending).rejects.toThrow(/sessão mudou/i);
+    expect(window.URL.createObjectURL).not.toHaveBeenCalled();
   });
 });

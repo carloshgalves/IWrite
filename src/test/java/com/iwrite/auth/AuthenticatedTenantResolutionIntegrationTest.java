@@ -151,6 +151,20 @@ class AuthenticatedTenantResolutionIntegrationTest {
                 .andExpect(jsonPath("$[?(@.id == '%s')]".formatted(bookA)).isEmpty());
     }
 
+    @Test
+    void responseScopeBindsBothSuccessAndDenialToTheAuthenticatedPrincipal() throws Exception {
+        MockHttpSession sessionA = login(emailA);
+        MockHttpSession sessionB = login(emailB);
+        UUID bookB = createBook(sessionB, "Synthetic B book");
+        var a = mockMvc.perform(get("/api/books/" + bookB).session(sessionA))
+                .andExpect(status().isNotFound()).andReturn().getResponse();
+        var b = mockMvc.perform(get("/api/books/" + bookB).session(sessionB))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(a.getHeader(SessionScopeHeaderFilter.HEADER)).isEqualTo(AuthSessionService.draftScope(userAId, tenantAId));
+        assertThat(b.getHeader(SessionScopeHeaderFilter.HEADER)).isEqualTo(AuthSessionService.draftScope(userBId, tenantBId));
+        assertThat(a.getHeader(SessionScopeHeaderFilter.HEADER)).isNotEqualTo(b.getHeader(SessionScopeHeaderFilter.HEADER));
+    }
+
     // 4, 5 — a real book of another tenant and an id that never existed are answered the same way,
     // so the response cannot be used to test whether a resource exists.
     @Test

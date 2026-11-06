@@ -13,13 +13,13 @@ test("workspace layout and instance stay stable through delayed session validati
     if (path === "/api/auth/me") {
       sessionCalls += 1;
       if (sessionCalls > 1) await pending;
-      await route.fulfill({ json: session });
+      await route.fulfill({ json: session, headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
     } else if (path === "/api/books/book-1") {
-      await route.fulfill({ json: book });
+      await route.fulfill({ json: book, headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
     } else if (path === "/api/books/book-1/outline") {
-      await route.fulfill({ json: { id: "book-1", title: "Synthetic book", status: "WRITING", wordCount: 0, sections: [] } });
+      await route.fulfill({ json: { id: "book-1", title: "Synthetic book", status: "WRITING", wordCount: 0, sections: [] }, headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
     } else {
-      await route.fulfill({ json: [] });
+      await route.fulfill({ json: [], headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
     }
   });
   await page.goto("/books/book-1?tab=kanban");
@@ -39,6 +39,10 @@ test("workspace layout and instance stay stable through delayed session validati
   const name = page.getByLabel("Nome");
   await name.fill("Rascunho sintético");
   await name.focus();
+  const catalogScroll = page.getByRole("heading", { name: "Personagens" }).locator("xpath=ancestor::section[1]");
+  await expect.poll(() => catalogScroll.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(30);
+  const scrollBefore = await catalogScroll.evaluate(element => { element.scrollTop = 100; return element.scrollTop; });
+  expect(scrollBefore).toBeGreaterThan(0);
   await name.evaluate(element => { (window as unknown as { savedInput: Element }).savedInput = element; });
   await page.evaluate(() => {
     (window as unknown as { shifts: number }).shifts = 0;
@@ -71,6 +75,7 @@ test("workspace layout and instance stay stable through delayed session validati
   await expect(name).toHaveValue("Rascunho sintético");
   expect(await name.evaluate(element => element === (window as unknown as { savedInput: Element }).savedInput)).toBe(true);
   await expect(name).toBeFocused();
+  expect(await catalogScroll.evaluate(element => element.scrollTop)).toBe(scrollBefore);
   expect(await header.evaluate(element => element === (window as unknown as { savedHeader: Element }).savedHeader)).toBe(true);
   const after = await header.boundingBox();
   expect(after?.height).toBe(before.headerHeight);
@@ -78,3 +83,147 @@ test("workspace layout and instance stay stable through delayed session validati
   expect(await page.evaluate(() => (window as unknown as { shifts: number }).shifts)).toBe(0);
   await other.close();
 });
+
+test("book revocation stays blocked on retry even when the session remains valid", async ({ page }) => {
+  test.setTimeout(45_000);
+  const session = { draftScope: "synthetic-scope", user: { displayName: "Synthetic", email: "synthetic@example.test" },
+    activeWorkspace: { name: "Synthetic workspace", role: "OWNER" } };
+  let revoked = false;
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me") return route.fulfill({ json: session, headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
+    if (path === "/api/books/book-1") {
+      if (revoked) return route.fulfill({ status: 403, json: { error: "Forbidden" }, headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
+      return route.fulfill({ json: { id: "book-1", title: "Synthetic private book", status: "WRITING",
+        relationship: "OWNER", role: null, capabilities: ["READ_MANUSCRIPT"], contextualCapabilities: [] }, headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
+    }
+    if (path === "/api/books/book-1/outline") return route.fulfill({ json: {
+      id: "book-1", title: "Synthetic private book", status: "WRITING", wordCount: 0, sections: [],
+    }, headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
+    return route.fulfill({ json: [], headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
+  });
+  await page.goto("/books/book-1?tab=kanban");
+  await expect(page.getByRole("heading", { name: "Synthetic private book" })).toBeVisible();
+  revoked = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const retry = page.getByRole("button", { name: "Tentar novamente" });
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Synthetic private book")).not.toBeVisible();
+  await retry.click();
+  await expect(retry).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Synthetic private book")).not.toBeVisible();
+});
+
+test("a book response from another account cannot be displayed under the old session", async ({ page }) => {
+  test.setTimeout(30_000);
+  const session = { draftScope: "synthetic-scope-a", user: { displayName: "Synthetic A", email: "a@example.test" },
+    activeWorkspace: { name: "Synthetic", role: "OWNER" } };
+  let swapped = false;
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const scope = swapped && path === "/api/books/book-1" ? "synthetic-scope-b" : "synthetic-scope-a";
+    const headers = { "X-IWrite-Session-Scope": scope };
+    if (path === "/api/auth/me") return route.fulfill({ json: session, headers });
+    if (path === "/api/books/book-1") return route.fulfill({ headers, json: { id: "book-1", title: "Synthetic A book",
+      status: "WRITING", relationship: "OWNER", role: null, capabilities: ["READ_MANUSCRIPT"], contextualCapabilities: [] } });
+    if (path === "/api/books/book-1/outline") return route.fulfill({ headers, json: {
+      id: "book-1", title: "Synthetic A book", status: "WRITING", wordCount: 0, sections: [],
+    } });
+    return route.fulfill({ headers, json: [] });
+  });
+  await page.goto("/books/book-1?tab=kanban");
+  await expect(page.getByRole("heading", { name: "Synthetic A book" })).toBeVisible();
+  swapped = true;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("Synthetic A book")).not.toBeVisible();
+});
+
+for (const scenario of [
+  { name: "Localizações", tab: "locations", create: "Nova localização", field: "Nome" },
+  { name: "Itens", tab: "items", create: "Novo item", field: "Nome" },
+  { name: "Caderno", tab: "notebook", create: "Nova nota", field: "Título" },
+] as const) {
+  test(`${scenario.name} keeps its form and focus after session validation`, async ({ page }) => {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const headers = { "X-IWrite-Session-Scope": "synthetic-scope" };
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/auth/me") {
+        calls += 1;
+        if (calls > 1) await gate;
+        return route.fulfill({ headers, json: { draftScope: "synthetic-scope",
+          user: { displayName: "Synthetic", email: "synthetic@example.test" },
+          activeWorkspace: { name: "Synthetic", role: "OWNER" } } });
+      }
+      if (path === "/api/books/book-1") return route.fulfill({ headers, json: { id: "book-1", title: "Synthetic book",
+        status: "WRITING", relationship: "OWNER", role: null, capabilities: ["READ_MANUSCRIPT", "READ_NOTEBOOK"], contextualCapabilities: [] } });
+      if (path === "/api/books/book-1/outline") return route.fulfill({ headers, json: {
+        id: "book-1", title: "Synthetic book", status: "WRITING", wordCount: 0, sections: [] } });
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto(`/books/book-1?tab=${scenario.tab}`);
+    await page.getByRole("button", { name: scenario.create }).click();
+    const field = page.getByLabel(scenario.field, { exact: true });
+    await field.fill("Rascunho sintético");
+    await field.focus();
+    await field.evaluate(element => { (window as unknown as { savedField: Element }).savedField = element; });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => calls).toBe(2);
+    expect(await page.locator("[data-session-protected]").evaluate(element => getComputedStyle(element).opacity)).toBe("0");
+    release();
+    await expect.poll(() => page.locator("[data-session-protected]").evaluate(element => getComputedStyle(element).opacity)).toBe("1");
+    await expect(field).toHaveValue("Rascunho sintético");
+    await expect(field).toBeFocused();
+    expect(await field.evaluate(element => element === (window as unknown as { savedField: Element }).savedField)).toBe(true);
+  });
+}
+
+for (const mode of ["editor", "planning"] as const) {
+  test(`${mode} keeps the mounted scene through session validation`, async ({ page }) => {
+    let calls = 0;
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const headers = { "X-IWrite-Session-Scope": "synthetic-scope" };
+    const scene = { id: "scene-1", bookId: "book-1", chapterId: "chapter-1", title: "Cena sintética", summary: null,
+      contentJson: '{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Texto sintético"}]}]}',
+      contentText: "Texto sintético", status: "DRAFT", sortOrder: 0, wordCount: 2, contentRevision: 1, canEditContent: true,
+      goal: null, conflict: null, outcome: null, planningNotes: null, povCharacter: null, mainLocation: null,
+      participantCharacters: [], items: [], createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" };
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/auth/me") {
+        calls += 1;
+        if (calls > 1) await gate;
+        return route.fulfill({ headers, json: { draftScope: "synthetic-scope", user: { displayName: "Synthetic", email: "synthetic@example.test" },
+          activeWorkspace: { name: "Synthetic", role: "OWNER" } } });
+      }
+      if (path === "/api/books/book-1") return route.fulfill({ headers, json: { id: "book-1", title: "Synthetic book",
+        status: "WRITING", relationship: "OWNER", role: null,
+        capabilities: ["READ_MANUSCRIPT", "MUTATE_MANUSCRIPT_STRUCTURE", "READ_CANONICAL_PLANNING", "EDIT_CANONICAL_PLANNING"], contextualCapabilities: [] } });
+      if (path === "/api/books/book-1/outline") return route.fulfill({ headers, json: { id: "book-1", title: "Synthetic book", status: "WRITING", wordCount: 2,
+        sections: [{ id: "section-1", title: "Parte", type: "PART", sortOrder: 0, wordCount: 2,
+          chapters: [{ id: "chapter-1", title: "Capítulo", summary: null, sortOrder: 0, wordCount: 2,
+            scenes: [{ id: "scene-1", title: "Cena sintética", status: "DRAFT", sortOrder: 0, wordCount: 2, planningGaps: [] }] }] }] } });
+      if (path === "/api/scenes/scene-1") return route.fulfill({ headers, json: scene });
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto("/books/book-1?sceneId=scene-1");
+    await expect(page.getByRole("heading", { name: "Cena sintética" })).toBeVisible();
+    if (mode === "planning") await page.getByRole("button", { name: "Expandir planejamento da cena" }).click();
+    const field = mode === "planning" ? page.getByRole("textbox", { name: "Objetivo", exact: true }) : page.getByTestId("scene-content-editor");
+    await field.fill(mode === "planning" ? "Objetivo sintético" : "Texto editado sintético");
+    await expect(field).toBeFocused();
+    await field.evaluate(element => { (window as unknown as { savedField: Element }).savedField = element; });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => calls).toBe(2);
+    release();
+    await expect.poll(() => page.locator("[data-session-protected]").evaluate(element => getComputedStyle(element).opacity)).toBe("1");
+    if (mode === "planning") await expect(field).toHaveValue("Objetivo sintético");
+    else await expect(field).toContainText("Texto editado sintético");
+    await expect(field).toBeFocused();
+    expect(await field.evaluate(element => element === (window as unknown as { savedField: Element }).savedField)).toBe(true);
+  });
+}

@@ -5,12 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   markReconciliationStart,
   purgeAuthenticatedCaches,
-  refetchActiveDomainQueries,
 } from "@/features/auth/session-cache";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
 import { beginOfflineValidation, rejectOfflineValidation, suspendOfflineWorkingSet } from "@/features/offline/working-set";
-import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
+import { beginSessionValidation, endSessionValidation, UnboundSessionResponseError } from "@/features/auth/session-validation";
 import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 
 const CHANNEL_NAME = "iwrite-session-sync";
@@ -118,13 +117,12 @@ async function reconcile(queryClient: QueryClient, requiredAuthorities: Map<stri
   await queryClient.cancelQueries();
   await drainMutations(queryClient);
   await refetchSession(queryClient);
-  rejectOfflineValidation(validation);
   const current = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
   if (!sameSession(previous, current)) {
+    rejectOfflineValidation(validation);
     requiredAuthorities.clear();
     purgeAuthenticatedCaches(queryClient, true);
     clearSceneScrollPositions();
-    if (current) await refetchActiveDomainQueries(queryClient);
     return false;
   }
 
@@ -145,10 +143,21 @@ async function reconcile(queryClient: QueryClient, requiredAuthorities: Map<stri
       if (before[index] !== JSON.stringify(authorityProjection(query.state.data))) changed = true;
     });
   }
+  // The cookie can change while authority requests are in flight. Confirm the identity again
+  // before accepting any of their projections; a cross-tab signal may have been missed.
+  await refetchSession(queryClient);
+  const confirmed = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
+  if (!sameSession(current, confirmed)) {
+    rejectOfflineValidation(validation);
+    requiredAuthorities.clear();
+    purgeAuthenticatedCaches(queryClient, true);
+    clearSceneScrollPositions();
+    return false;
+  }
+  rejectOfflineValidation(validation);
   if (changed) {
     purgeAuthenticatedCaches(queryClient, true);
     clearSceneScrollPositions();
-    await refetchActiveDomainQueries(queryClient);
     requiredAuthorities.clear();
     return false;
   }
@@ -165,7 +174,7 @@ async function reconcile(queryClient: QueryClient, requiredAuthorities: Map<stri
  * in both cases by asking /api/auth/me again rather than trusting anything carried in the trigger.
  * Returns whether that check is in flight, so the caller can block the protected UI meanwhile.
  */
-export function useSessionReconciliation() {
+export function useSessionReconciliation(pathname: string) {
   const queryClient = useQueryClient();
   const [isReconciling, setIsReconciling] = useState(false);
   const [validationFailed, setValidationFailed] = useState(false);
@@ -182,6 +191,17 @@ export function useSessionReconciliation() {
   const validationTokenRef = useRef<symbol | null>(null);
   const awayRef = useRef(false);
   const requiredAuthoritiesRef = useRef(new Map<string, Query>());
+  const failedPathRef = useRef(pathname);
+  const currentPathRef = useRef(pathname);
+
+  useEffect(() => {
+    // A failed Book no longer gates a different route once the old protected tree was discarded.
+    currentPathRef.current = pathname;
+    if (validationFailed && failedPathRef.current !== pathname) {
+      requiredAuthoritiesRef.current.clear();
+      failedPathRef.current = pathname;
+    }
+  }, [pathname, validationFailed]);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -194,8 +214,10 @@ export function useSessionReconciliation() {
         element.setAttribute("aria-hidden", "true");
       });
       if (!validationTokenRef.current) {
+        failedPathRef.current = currentPathRef.current;
         markReconciliationStart(queryClient);
-        validationTokenRef.current = beginSessionValidation();
+        const priorSession = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
+        validationTokenRef.current = beginSessionValidation(priorSession?.draftScope ?? null);
         // A response started under the old cookie must not revoke or repopulate the next identity.
         void queryClient.cancelQueries();
       }
@@ -223,15 +245,26 @@ export function useSessionReconciliation() {
           if (!preserved && !unmountedRef.current) setEpoch(value => value + 1);
         } while (rerunPendingRef.current);
         accepted = true;
-      } catch {
+      } catch (error) {
+        if (error instanceof UnboundSessionResponseError && error.status === 401) {
+          // An anonymous denial may be an expired session or a response for an old cookie. Ask the
+          // server again before ending anything; never let the old response revoke a newer account.
+          try { await refetchSession(queryClient); } catch { /* Authority remains unknown. */ }
+        }
         purgeAuthenticatedCaches(queryClient, true);
         clearSceneScrollPositions();
         const ended = queryClient.getQueryData(SESSION_QUERY_KEY) === null;
-        if (ended) accepted = true;
+        const current = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
+        const switched = error instanceof UnboundSessionResponseError && error.status === 401 &&
+          Boolean(current?.draftScope && current.draftScope !== error.expectedScope);
+        if (ended || switched) {
+          requiredAuthoritiesRef.current.clear();
+          accepted = true;
+        }
         if (!unmountedRef.current) {
           setEpoch(value => value + 1);
           // A protected request may have observed 401 during validation and ended the session.
-          setValidationFailed(!ended);
+          setValidationFailed(!ended && !switched);
         }
       } finally {
         lastRunRef.current = Date.now();

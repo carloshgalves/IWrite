@@ -33,7 +33,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   const { data: session, isPending, isError, isFetching, errorUpdateCount, refetch } = useSession();
   // Mounted unconditionally (not just on protected routes) so a login in another tab is still
   // picked up while this tab happens to be sitting on /login.
-  const { isReconciling, validationFailed, epoch, shieldRevision, retry } = useSessionReconciliation();
+  const { isReconciling, validationFailed, epoch, shieldRevision, retry } = useSessionReconciliation(pathname);
   const online = useOnline();
   const isPublicAuthRoute = PUBLIC_AUTH_ROUTES.includes(pathname);
   const hadSession = useRef(false);
@@ -143,11 +143,14 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   if (!isReconciling) lastAcceptedSession.current = displayedSession;
 
   return (
-    <div ref={protectedRoot} key={epoch} data-session-protected className="flex h-screen flex-col" inert={isReconciling} aria-hidden={isReconciling || undefined}
-      style={isReconciling ? { opacity: 0 } : undefined}>
-      <SessionBar session={displayedSession} />
-      {children}
-    </div>
+    <>
+      <div aria-live="polite" className="sr-only">{isReconciling ? "Verificando sessão…" : ""}</div>
+      <div ref={protectedRoot} key={epoch} data-session-protected className="flex h-screen flex-col" inert={isReconciling} aria-hidden={isReconciling || undefined}
+        style={isReconciling ? { opacity: 0 } : undefined}>
+        <SessionBar session={displayedSession} />
+        {children}
+      </div>
+    </>
   );
 }
 

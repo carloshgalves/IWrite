@@ -120,4 +120,23 @@ describe("api client", () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally { endSessionValidation(token); }
   });
+
+  test("rejeita resposta de domínio emitida para outra identidade durante validação", async () => {
+    const token = beginSessionValidation("synthetic-scope-a");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", {
+      status: 200, headers: { "Content-Type": "application/json", "X-IWrite-Session-Scope": "synthetic-scope-b" },
+    }));
+    try {
+      await expect(apiRequest("/api/books/book-1")).rejects.toThrow(/identidade da sessão mudou/i);
+    } finally { endSessionValidation(token); }
+  });
+
+  test("aceita resposta de domínio vinculada ao escopo confirmado", async () => {
+    const token = beginSessionValidation("synthetic-scope-a");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", {
+      status: 200, headers: { "Content-Type": "application/json", "X-IWrite-Session-Scope": "synthetic-scope-a" },
+    }));
+    try { await expect(apiRequest("/api/books/book-1")).resolves.toEqual({}); }
+    finally { endSessionValidation(token); }
+  });
 });

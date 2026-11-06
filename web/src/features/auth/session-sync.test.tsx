@@ -11,6 +11,7 @@ import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflin
 import { webcrypto } from "node:crypto";
 import { announceSessionChanged } from "@/features/auth/session-sync";
 import { ApiError } from "@/lib/api/client";
+import { UnboundSessionResponseError } from "@/features/auth/session-validation";
 
 const SYNC_KEY = "iwrite-session-sync";
 
@@ -271,6 +272,46 @@ describe("sincronização de sessão entre abas", () => {
     expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
   });
 
+  test("after leaving a revoked book, retry can validate the library instead", async () => {
+    navigation.pathname = "/books/book-1";
+    const { rerender } = renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    authorityApi.fetchBook.mockRejectedValue(new Error("revoked"));
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    navigation.pathname = "/library";
+    rerender(<QueryProvider><ClientProbe onClient={() => undefined} /><App /></QueryProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await screen.findByText("Livro do Autor A");
+    expect(authorityApi.fetchBook).toHaveBeenCalledTimes(2);
+  });
+
+  test("leaving a book while its authorization is pending does not trap library retry", async () => {
+    navigation.pathname = "/books/book-1";
+    const { rerender } = renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    let rejectBook!: (error: Error) => void;
+    authorityApi.fetchBook.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectBook = reject; }));
+    fireEvent.focus(window);
+    await waitFor(() => expect(authorityApi.fetchBook).toHaveBeenCalledTimes(2));
+    navigation.pathname = "/library";
+    rerender(<QueryProvider><ClientProbe onClient={() => undefined} /><App /></QueryProvider>);
+    await act(async () => { rejectBook(new Error("revoked")); });
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await screen.findByText("Livro do Autor A");
+    expect(authorityApi.fetchBook).toHaveBeenCalledTimes(2);
+  });
+
+  test("an unbound 401 is rechecked and redirects only when the server confirms logout", async () => {
+    renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    authApi.fetchSession.mockResolvedValueOnce(sessionA).mockResolvedValueOnce(null);
+    authorityApi.fetchBook.mockRejectedValueOnce(new UnboundSessionResponseError(401, sessionA.draftScope));
+    fireEvent.focus(window);
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/login?reason=expired"));
+    expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
+  });
+
   test("book activated by history during validation is checked before the shield lifts", async () => {
     let switchBook!: (bookId: string) => void;
     function HistorySurface() {
@@ -293,6 +334,27 @@ describe("sincronização de sessão entre abas", () => {
     await act(async () => { finishSession(sessionA); });
     await screen.findByRole("button", { name: "Tentar novamente" });
     expect(screen.queryByText("Livro revogado")).not.toBeInTheDocument();
+  });
+
+  test("account change during book validation discards the old tree before revealing data", async () => {
+    let unmounts = 0;
+    function LocalState() {
+      useEffect(() => () => { unmounts += 1; }, []);
+      return <p>Estado sintético da conta A</p>;
+    }
+    renderTab(<LocalState />);
+    const local = await screen.findByText("Estado sintético da conta A");
+    let finishBooks!: (books: string[]) => void;
+    booksApi.fetchBooks.mockImplementationOnce(() => new Promise(resolve => { finishBooks = resolve; }))
+      .mockResolvedValue(["Livro do Autor B"]);
+    authApi.fetchSession.mockResolvedValueOnce(sessionA).mockResolvedValue(sessionB);
+    fireEvent.focus(window);
+    await waitFor(() => expect(booksApi.fetchBooks).toHaveBeenCalledTimes(2));
+    expect(local).not.toBeVisible();
+    await act(async () => { finishBooks(["Livro do Autor B"]); });
+    await screen.findByText("Livro do Autor B");
+    expect(unmounts).toBe(1);
+    expect(local.isConnected).toBe(false);
   });
 
   test("backend unreachable on focus preserves ciphertext and deadline while blocking online UI and late preparation", async () => {
@@ -319,6 +381,27 @@ describe("sincronização de sessão entre abas", () => {
     expect(getClient().getQueryData(["books"])).toBeUndefined();
     expect(booksApi.fetchBooks).toHaveBeenCalledTimes(booksCalls);
     expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  test("a failed authority check preserves the offline lease while blocking the online view", async () => {
+    offlineRuntime();
+    vi.stubGlobal("crypto", webcrypto);
+    renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    adoptOfflineScope(sessionA.draftScope);
+    const now = Date.now();
+    const grant = { scope: sessionA.draftScope, bookId: "book", sceneId: "scene", title: "SYNTHETIC TITLE",
+      contentText: "SYNTHETIC OFFLINE CANARY", contentRevision: 1, capabilities: ["READ_MANUSCRIPT"],
+      validatedAt: new Date(now).toISOString(), expiresAt: new Date(now + 259200000).toISOString() };
+    expect(await saveOfflineScene(grant, beginOfflineValidation(grant.scope), "synthetic local password")).toBe(true);
+    const ciphertext = localStorage.getItem("iwrite.offline.v2");
+    authorityApi.fetchBook.mockRejectedValueOnce(new TypeError("synthetic network failure"));
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+    expect((await openOfflineScene("synthetic local password")).scene?.expiresAt).toBe(grant.expiresAt);
+    expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -548,11 +631,11 @@ describe("sincronização de sessão entre abas", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
 
-    await waitFor(() => expect(authApi.fetchSession.mock.calls.length).toBe(callsBefore + 1));
+    await waitFor(() => expect(authApi.fetchSession.mock.calls.length).toBe(callsBefore + 2));
     // Gives an accidental second trigger time to have fired (past the dedupe window), then confirms
     // it never did.
     await new Promise((resolve) => setTimeout(resolve, 350));
-    expect(authApi.fetchSession.mock.calls.length).toBe(callsBefore + 1);
+    expect(authApi.fetchSession.mock.calls.length).toBe(callsBefore + 2);
   });
 
   test("foco: 401 durante a reconciliação mantém o cache vazio, redireciona, e não refaz nenhuma query de domínio", async () => {

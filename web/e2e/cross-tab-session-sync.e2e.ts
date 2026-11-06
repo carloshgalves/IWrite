@@ -54,6 +54,8 @@ test("logging out and back in as a different author in tab 2 reconciles tab 1 wi
 
   // The inactive tab stays shielded until it regains focus and confirms the current session.
   await page.bringToFront();
+  // Headless Chromium does not consistently deliver focus events when switching pages.
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByText("O Jardim Submerso")).toBeVisible({ timeout: 20_000 });
   // The old tree is shielded before verification and discarded when the account changes.
   await expect(page.getByText("A Cidade de Vidro")).not.toBeVisible();
