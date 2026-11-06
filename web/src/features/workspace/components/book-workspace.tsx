@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { confirmLeavingUnstored } from "@/features/catalog/unstored-drafts";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
@@ -81,6 +82,12 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   const lastClearedInvalidSceneRef = useRef<string | null>(null);
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(initialSceneId ?? null);
   const [mode, setMode] = useState<WorkspaceMode>(() => parseWorkspaceMode(searchParams.get("tab")));
+  const [visitedCatalogs, setVisitedCatalogs] = useState<Set<WorkspaceMode>>(() => new Set());
+  useEffect(() => {
+    if (mode === "characters" || mode === "items" || mode === "locations") {
+      setVisitedCatalogs(previous => previous.has(mode) ? previous : new Set([...previous, mode]));
+    }
+  }, [mode]);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [isFullscreenAvailable, setIsFullscreenAvailable] = useState(false);
   const [isFullscreenActive, setIsFullscreenActive] = useState(false);
@@ -332,6 +339,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
         <div className="flex min-w-0 items-center gap-4">
           <Link
             href="/library"
+            onClick={event => { if (!confirmLeavingUnstored()) event.preventDefault(); }}
             className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-950"
           >
             Voltar
@@ -476,15 +484,12 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
               onSceneDeleted={handleSceneDeleted}
               planningPanelOpenIntent={planningPanelOpenIntent}
             />
-          ) : mode === "characters" ? (
-            <CharactersPanel bookId={bookId} />
-          ) : mode === "locations" ? (
-            <LocationsPanel bookId={bookId} />
-          ) : mode === "items" ? (
-            <ItemsPanel bookId={bookId} />
-          ) : (
+          ) : mode === "notebook" ? (
             <NotebookPanel bookId={bookId} canExport={canExportNotebook} />
-          )}
+          ) : null}
+          {(mode === "characters" || visitedCatalogs.has("characters")) && <div hidden={mode !== "characters"} className="h-full"><CharactersPanel bookId={bookId} /></div>}
+          {(mode === "locations" || visitedCatalogs.has("locations")) && <div hidden={mode !== "locations"} className="h-full"><LocationsPanel bookId={bookId} /></div>}
+          {(mode === "items" || visitedCatalogs.has("items")) && <div hidden={mode !== "items"} className="h-full"><ItemsPanel bookId={bookId} /></div>}
         </div>
       </div>
     </main>

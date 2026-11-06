@@ -1,6 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { confirmLeavingUnstored, findUnstoredEntity } from "@/features/catalog/unstored-drafts";
+import { listCatalogDrafts } from "@/features/catalog/catalog-drafts";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
@@ -23,6 +28,7 @@ type LocationsPanelProps = {
 type DetailMode = "empty" | "create" | "edit";
 
 export function LocationsPanel({ bookId }: LocationsPanelProps) {
+  const draftScope = useQueryClient().getQueryData<AuthenticatedSession>(SESSION_QUERY_KEY)?.draftScope;
   const locationsQuery = useLocations(bookId);
   const createMutation = useCreateLocation(bookId);
   const updateMutation = useUpdateLocation(bookId);
@@ -30,12 +36,34 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   const [selectedLocation, setSelectedLocation] = useState<LocationResponse | null>(null);
   const [detailMode, setDetailMode] = useState<DetailMode>("empty");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [confirmedProjection, setConfirmedProjection] = useState(false);
+  useEffect(() => {
+    if (locationsQuery.data && !locationsQuery.isError && !locationsQuery.isFetching) setConfirmedProjection(true);
+  }, [locationsQuery.data, locationsQuery.isError, locationsQuery.isFetching]);
+  const generation = useRef(0);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !draftScope || !locationsQuery.data || locationsQuery.isError || locationsQuery.isFetching) return;
+    restored.current = true;
+    const memoryId = findUnstoredEntity(draftScope, bookId, "location");
+    if (memoryId === "new") { setDetailMode("create"); return; }
+    const memoryEntity = locationsQuery.data.find(item => item.id === memoryId);
+    if (memoryEntity) { setSelectedLocation(memoryEntity); setDetailMode("edit"); return; }
+    const drafts = listCatalogDrafts(draftScope, bookId, "location");
+    for (const draft of drafts) {
+      if (draft.entityId === "new") { setDetailMode("create"); return; }
+      const entity = locationsQuery.data.find(item => item.id === draft.entityId);
+      if (entity) { setSelectedLocation(entity); setDetailMode("edit"); return; }
+    }
+  }, [draftScope, bookId, locationsQuery.data, locationsQuery.isError, locationsQuery.isFetching]);
 
   const activeMutation = detailMode === "edit" ? updateMutation : createMutation;
   const errorMessage = useMemo(() => getLocationErrorMessage(activeMutation.error), [activeMutation.error]);
   const deleteErrorMessage = useMemo(() => getLocationErrorMessage(deleteMutation.error), [deleteMutation.error]);
 
   function startCreate() {
+    if (!confirmLeavingUnstored("location")) return;
+    generation.current += 1;
     setSelectedLocation(null);
     setDetailMode("create");
     setSuccessMessage(null);
@@ -45,6 +73,8 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   }
 
   function startEdit(location: LocationResponse) {
+    if (!confirmLeavingUnstored("location")) return;
+    generation.current += 1;
     setSelectedLocation(location);
     setDetailMode("edit");
     setSuccessMessage(null);
@@ -54,6 +84,8 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   }
 
   function clearDetail() {
+    if (!confirmLeavingUnstored("location")) return;
+    generation.current += 1;
     setSelectedLocation(null);
     setDetailMode("empty");
     setSuccessMessage(null);
@@ -62,7 +94,8 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     deleteMutation.reset();
   }
 
-  function handleSubmit(payload: LocationRequest) {
+  function handleSubmit(payload: LocationRequest, onSaved: () => void) {
+    const requestGeneration = generation.current;
     setSuccessMessage(null);
 
     if (detailMode === "edit" && selectedLocation) {
@@ -70,6 +103,8 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
         { locationId: selectedLocation.id, payload },
         {
           onSuccess: (location) => {
+            onSaved();
+            if (requestGeneration !== generation.current) return;
             setSelectedLocation(location);
             setSuccessMessage("Localização atualizada com sucesso.");
           },
@@ -80,6 +115,8 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
 
     createMutation.mutate(payload, {
       onSuccess: (location) => {
+        onSaved();
+        if (requestGeneration !== generation.current) return;
         setSelectedLocation(location);
         setDetailMode("edit");
         setSuccessMessage("Localização criada com sucesso.");
@@ -88,6 +125,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   }
 
   function handleDeleteLocation(location: LocationResponse) {
+    if (!confirmLeavingUnstored("location")) return;
     const confirmed = window.confirm(`Excluir a localização "${location.name}"? Esta ação não pode ser desfeita.`);
     if (!confirmed) {
       return;
@@ -101,6 +139,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     deleteMutation.mutate(location.id, {
       onSuccess: () => {
         if (selectedLocation?.id === location.id) {
+          generation.current += 1;
           setSelectedLocation(null);
           setDetailMode("empty");
         }
@@ -132,7 +171,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
         {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
         {deleteErrorMessage ? <ErrorState message={deleteErrorMessage} /> : null}
 
-        {locationsQuery.data ? (
+        {locationsQuery.data && (confirmedProjection || (!locationsQuery.isError && !locationsQuery.isFetching)) && !(locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status)) ? (
           <div className="grid min-h-[calc(100vh-180px)] gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
             <aside className="min-h-0 min-w-0 lg:max-w-[340px]">
               <LocationsList
@@ -149,10 +188,13 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
                 <EmptyState title="Selecione uma localização para visualizar ou editar." className="h-full" />
               ) : (
                 <LocationForm
-                  location={detailMode === "edit" ? selectedLocation : null}
+                  key={`${draftScope}:${bookId}:${detailMode === "edit" ? selectedLocation?.id : "new"}`}
+                  bookId={bookId}
+                  draftScope={draftScope}
+                  location={detailMode === "edit" ? selectNewer(selectedLocation, locationsQuery.data) : null}
                   isPending={activeMutation.isPending}
                   errorMessage={errorMessage}
-                  successMessage={null}
+                  successMessage={successMessage}
                   onCancelEdit={clearDetail}
                   onSubmit={handleSubmit}
                 />
@@ -175,4 +217,9 @@ function getLocationErrorMessage(error: unknown) {
   }
 
   return "Não foi possível salvar a localização. Verifique a API e tente novamente.";
+}
+
+function selectNewer<T extends { id: string; updatedAt: string }>(selected: T | null, items: T[]): T | null {
+  const latest = items.find(item => item.id === selected?.id);
+  return latest && selected && Date.parse(latest.updatedAt) > Date.parse(selected.updatedAt) ? latest : selected;
 }
