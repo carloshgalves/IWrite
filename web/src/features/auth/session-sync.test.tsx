@@ -1,7 +1,7 @@
 import { offlineRuntime } from "@/test/offline-runtime";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { CharactersPanel } from "@/features/characters/components/characters-panel";
@@ -10,6 +10,7 @@ import { adoptDraftScope, listDrafts, writeDraft, type LocalDraft } from "@/feat
 import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflineScene } from "@/features/offline/working-set";
 import { webcrypto } from "node:crypto";
 import { announceSessionChanged } from "@/features/auth/session-sync";
+import { ApiError } from "@/lib/api/client";
 
 const SYNC_KEY = "iwrite-session-sync";
 
@@ -208,6 +209,42 @@ describe("sincronização de sessão entre abas", () => {
     expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor A"]);
   });
 
+  test("blur shields the protected tree synchronously before the tab can return", async () => {
+    renderTab();
+    const book = await screen.findByText("Livro do Autor A");
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+      expect(document.documentElement).toHaveClass("session-shield");
+      expect(book.closest("[data-session-protected]")).toHaveAttribute("inert");
+      expect(book.closest("[data-session-protected]")).toHaveAttribute("aria-hidden", "true");
+    });
+    fireEvent.focus(window);
+    await waitFor(() => expect(book).toBeVisible());
+    expect(document.documentElement).not.toHaveClass("session-shield");
+  });
+
+  test("an old 401 during the mutation barrier cannot erase the new account's drafts", async () => {
+    const { getClient } = renderTab();
+    await screen.findByText("Livro do Autor A");
+    let rejectOld!: (error: Error) => void;
+    const old = getClient().getMutationCache().build(getClient(), {
+      mutationFn: () => new Promise<void>((_resolve, reject) => { rejectOld = reject; }),
+    });
+    const pending = old.execute(undefined).catch(() => undefined);
+    await waitFor(() => expect(rejectOld).toBeDefined());
+    authApi.fetchSession.mockResolvedValue(sessionB);
+    booksApi.fetchBooks.mockResolvedValue(["Livro do Autor B"]);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(screen.getByText("Livro do Autor A")).not.toBeVisible());
+    adoptDraftScope(sessionB.draftScope);
+    const draft: LocalDraft = { id: "synthetic-b", scope: sessionB.draftScope, bookId: "b", sceneId: "s",
+      contentJson: "{}", contentText: "synthetic", baseRevision: 1, updatedAt: Date.now(), pending: null };
+    writeDraft(draft);
+    await act(async () => { rejectOld(new ApiError("expired", 401)); await pending; });
+    await screen.findByText("Livro do Autor B");
+    expect(listDrafts(sessionB.draftScope, "b", "s")).toEqual([draft]);
+  });
+
   test("permission changes discard the old mounted state even when the session is unchanged", async () => {
     const onUnmount = vi.fn();
     renderTab(<BookAuthority onUnmount={onUnmount} />);
@@ -222,11 +259,40 @@ describe("sincronização de sessão entre abas", () => {
   test("failed authorization stays blocked through retry until the book is confirmed", async () => {
     renderTab(<BookAuthority onUnmount={() => undefined} />);
     await screen.findByText("Conteúdo sintético autorizado");
-    authorityApi.fetchBook.mockRejectedValue(new Error("synthetic authorization failure"));
+    let rejectRetry!: (error: Error) => void;
+    authorityApi.fetchBook.mockRejectedValueOnce(new Error("synthetic authorization failure"))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRetry = reject; }));
     fireEvent.focus(window);
     fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(authorityApi.fetchBook).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
+    await act(async () => { rejectRetry(new Error("synthetic authorization failure")); });
     await screen.findByRole("button", { name: "Tentar novamente" });
     expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
+  });
+
+  test("book activated by history during validation is checked before the shield lifts", async () => {
+    let switchBook!: (bookId: string) => void;
+    function HistorySurface() {
+      const [id, setId] = useState("book-1");
+      switchBook = setId;
+      const query = useQuery({ queryKey: ["books", id], retry: false,
+        queryFn: () => id === "book-1" ? authorityApi.fetchBook() : Promise.reject(new ApiError("denied", 403)) });
+      return <p>{query.data?.title ?? "Sem livro"}</p>;
+    }
+    authorityApi.fetchBook.mockResolvedValue({ id: "book-1", title: "Livro autorizado", capabilities: ["READ_MANUSCRIPT"] });
+    const { getClient } = renderTab(<HistorySurface />);
+    await screen.findByText("Livro autorizado");
+    getClient().setQueryData(["books", "book-2"], { id: "book-2", title: "Livro revogado", capabilities: ["READ_MANUSCRIPT"] });
+    let finishSession!: (session: typeof sessionA) => void;
+    authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { finishSession = resolve; }));
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.getByText("Livro autorizado")).not.toBeVisible());
+    act(() => switchBook("book-2"));
+    expect(screen.queryByText("Livro revogado")).not.toBeInTheDocument();
+    await act(async () => { finishSession(sessionA); });
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(screen.queryByText("Livro revogado")).not.toBeInTheDocument();
   });
 
   test("backend unreachable on focus preserves ciphertext and deadline while blocking online UI and late preparation", async () => {
@@ -453,6 +519,20 @@ describe("sincronização de sessão entre abas", () => {
     await screen.findByText("Livro do Autor B");
     await waitFor(() => expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor B"]));
     expect(screen.queryByText("Rascunho não salvo do Autor A")).not.toBeInTheDocument();
+  });
+
+  test("a pending successful mutation does not remount a still-authorized workspace", async () => {
+    const resolveRef: { current: (() => void) | null } = { current: null };
+    const onUnmount = vi.fn();
+    renderTab(<><DelayedMutation resolveRef={resolveRef} /><BookAuthority onUnmount={onUnmount} /></>);
+    const content = await screen.findByText("Conteúdo sintético autorizado");
+    await waitFor(() => expect(resolveRef.current).not.toBeNull());
+    fireEvent.focus(window);
+    await waitFor(() => expect(content).not.toBeVisible());
+    await act(async () => { resolveRef.current!(); });
+    await waitFor(() => expect(content).toBeVisible());
+    expect(onUnmount).not.toHaveBeenCalled();
+    expect(content.isConnected).toBe(true);
   });
 
   test("foco: focus e visibilitychange disparados juntos produzem uma única reconciliação efetiva", async () => {

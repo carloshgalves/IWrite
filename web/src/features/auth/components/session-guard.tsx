@@ -13,6 +13,7 @@ import { useSessionReconciliation } from "@/features/auth/session-sync";
 import { adoptOfflineScope } from "@/features/offline/working-set";
 import { OfflineStatus, useOnline } from "@/features/offline/offline-status";
 import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
+import { isSessionValidationPending } from "@/features/auth/session-validation";
 
 const LOGIN_ROUTE = "/login";
 const REGISTER_ROUTE = "/register";
@@ -32,7 +33,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   const { data: session, isPending, isError, isFetching, errorUpdateCount, refetch } = useSession();
   // Mounted unconditionally (not just on protected routes) so a login in another tab is still
   // picked up while this tab happens to be sitting on /login.
-  const { isReconciling, validationFailed, epoch, retry } = useSessionReconciliation();
+  const { isReconciling, validationFailed, epoch, shieldRevision, retry } = useSessionReconciliation();
   const online = useOnline();
   const isPublicAuthRoute = PUBLIC_AUTH_ROUTES.includes(pathname);
   const hadSession = useRef(false);
@@ -51,10 +52,17 @@ export function SessionGuard({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("focusin", rememberFocus);
   }, []);
   useLayoutEffect(() => {
-    if (!isReconciling && !validationFailed && lastFocusedElement.current?.isConnected && document.hasFocus()) {
-      lastFocusedElement.current.focus({ preventScroll: true });
+    if (!isReconciling && !validationFailed && !isSessionValidationPending()) {
+      document.documentElement.classList.remove("session-shield");
+      if (protectedRoot.current) {
+        protectedRoot.current.removeAttribute("inert");
+        protectedRoot.current.removeAttribute("aria-hidden");
+      }
+      if (lastFocusedElement.current?.isConnected && document.hasFocus()) {
+        lastFocusedElement.current.focus({ preventScroll: true });
+      }
     }
-  }, [isReconciling, validationFailed]);
+  }, [isReconciling, validationFailed, shieldRevision]);
 
   useEffect(() => {
     if (!online || isPending || isError || isReconciling || validationFailed) return;
@@ -135,7 +143,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   if (!isReconciling) lastAcceptedSession.current = displayedSession;
 
   return (
-    <div ref={protectedRoot} key={epoch} inert={isReconciling} aria-hidden={isReconciling || undefined}
+    <div ref={protectedRoot} key={epoch} data-session-protected className="flex h-screen flex-col" inert={isReconciling} aria-hidden={isReconciling || undefined}
       style={isReconciling ? { opacity: 0 } : undefined}>
       <SessionBar session={displayedSession} />
       {children}

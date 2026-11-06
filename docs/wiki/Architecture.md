@@ -213,7 +213,9 @@ O Docker healthcheck usa `/api/ping`, atravessando a cadeia frontend/proxy → b
 
 O frontend usa App Router, TanStack Query e TipTap. As rotas protegidas restauram a sessão por `/api/auth/me`.
 
-A sincronização entre abas combina BroadcastChannel/fallback de storage e invalidação conservadora de cache para não renderizar dados de identidade/tenant antigo após login/logout/reconciliação.
+A sincronização entre abas combina BroadcastChannel/fallback de storage com reconciliação ao retornar o foco. A árvore protegida é ocultada e fica inerte ao perder foco; antes de revelá-la, o cliente confirma a sessão, a membership e as projeções de autorização relevantes de livro e cena. `draftScope` identifica a partição usuário/workspace, mas não é uma permissão. Consultas não observadas são descartadas; uma alteração de identidade ou autoridade descarta também a instância anterior. Mutações iniciadas antes da transição são drenadas e respostas tardias são cercadas por geração; novas mutations protegidas aguardam uma tentativa posterior após a validação. Falhas de rede mantêm a interface bloqueada até nova verificação completa.
+
+Esse bloqueio preserva a instância React quando a autoridade permanece válida, mas pode produzir uma área vazia enquanto a rede responde: não é possível provar revogação remota e apresentar imediatamente dados antigos ao mesmo tempo. O conteúdo oculto permanece no DOM/memória enquanto a instância é preservada; a proteção cobre renderização, ponteiro, teclado e árvore de acessibilidade, não scripts ou ferramentas de desenvolvedor já executando na mesma origem. Descarte ou reload de aba pelo navegador continua sendo um novo carregamento.
 
 O workspace atual possui modos de visão separados para overview, storyboard, kanban, cenas, personagens, locais, itens e notebook. Evoluções de UX podem reorganizar essa taxonomia sem exigir reescrita do domínio.
 

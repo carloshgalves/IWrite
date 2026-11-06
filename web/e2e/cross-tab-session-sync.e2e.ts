@@ -52,14 +52,10 @@ test("logging out and back in as a different author in tab 2 reconciles tab 1 wi
   await expect(page2).toHaveURL(/\/library/);
   await expect(page2.getByText("O Jardim Submerso")).toBeVisible();
 
-  // Tab 1 was never reloaded and never touched since Autor A's own login above - only the
-  // BroadcastChannel events from tab 2's logout and tab 2's login should have reached it.
-  await expect(page.getByText("Verificando sessão…").or(page.getByText("O Jardim Submerso"))).toBeVisible({
-    timeout: 20_000,
-  });
+  // The inactive tab stays shielded until it regains focus and confirms the current session.
+  await page.bringToFront();
   await expect(page.getByText("O Jardim Submerso")).toBeVisible({ timeout: 20_000 });
-  // Not even transiently: session-sync.ts purges every authenticated cache entry before asking
-  // /api/auth/me again, so there is no window in which A's book could have painted.
+  // The old tree is shielded before verification and discarded when the account changes.
   await expect(page.getByText("A Cidade de Vidro")).not.toBeVisible();
   await expect(page.getByText("Autor B", { exact: true })).toBeVisible();
 

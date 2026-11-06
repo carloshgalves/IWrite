@@ -131,6 +131,7 @@ export function SceneEditor({
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [status, setStatus] = useState<SceneStatus>("IDEA");
+  const acceptedMetadataRef = useRef<{ title: string; summary: string; status: SceneStatus } | null>(null);
   const [contentJson, setContentJson] = useState("");
   const [contentText, setContentText] = useState("");
   const [lastSavedContentJson, setLastSavedContentJson] = useState("");
@@ -439,6 +440,7 @@ export function SceneEditor({
     setTitle("");
     setSummary("");
     setStatus("IDEA");
+    acceptedMetadataRef.current = null;
     setContentJson("");
     setContentText("");
     setLastSavedContentJson("");
@@ -456,9 +458,14 @@ export function SceneEditor({
       return;
     }
 
-    setTitle(queriedScene.title);
-    setSummary(queriedScene.summary ?? "");
-    setStatus(queriedScene.status);
+    const previousMetadata = acceptedMetadataRef.current;
+    const nextMetadata = { title: queriedScene.title, summary: queriedScene.summary ?? "", status: queriedScene.status };
+    // A refetch of content or authority must not overwrite unsaved metadata fields. Clean fields
+    // still follow the server, and each field is reconciled independently.
+    setTitle(previous => !previousMetadata || previous === previousMetadata.title ? nextMetadata.title : previous);
+    setSummary(previous => !previousMetadata || previous === previousMetadata.summary ? nextMetadata.summary : previous);
+    setStatus(previous => !previousMetadata || previous === previousMetadata.status ? nextMetadata.status : previous);
+    acceptedMetadataRef.current = nextMetadata;
 
     const incomingSnapshot: PersistedContentSnapshot = {
       sceneId: queriedScene.id,

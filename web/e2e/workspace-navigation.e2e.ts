@@ -54,20 +54,25 @@ test("restores tabs and the selected scene through reload and back/forward", asy
   await expect(page).toHaveURL(/tab=notebook/);
   await expect(page.getByRole("heading", { name: "Caderno", exact: true })).toBeVisible();
 
-  // Regaining browser focus runs SessionGuard reconciliation, temporarily unmounting
-  // the entire protected workspace. The selected tab must survive that real remount.
+  // Regaining focus shields the mounted workspace until session and Book access are confirmed.
+  const notebookHeading = page.getByRole("heading", { name: "Caderno", exact: true });
+  await notebookHeading.evaluate(element => { (window as unknown as { oldNotebook: Element }).oldNotebook = element; });
   let releaseSessionRequest: () => void = () => undefined;
+  let sessionRequested = false;
   const sessionGate = new Promise<void>((resolve) => {
     releaseSessionRequest = resolve;
   });
   await page.route("**/api/auth/me", async (route) => {
+    sessionRequested = true;
     await sessionGate;
     await route.continue();
   });
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByText("Verificando sessão…")).toBeVisible();
+  await expect.poll(() => sessionRequested).toBe(true);
+  await expect(notebookHeading).toBeHidden();
   releaseSessionRequest();
   await expect(page.getByRole("heading", { name: "Caderno", exact: true })).toBeVisible();
+  expect(await notebookHeading.evaluate(element => element === (window as unknown as { oldNotebook: Element }).oldNotebook)).toBe(true);
   await expect(page).toHaveURL(/tab=notebook/);
   await page.unroute("**/api/auth/me");
 
