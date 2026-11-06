@@ -10,6 +10,7 @@ import {
   SceneAiAnalysisPanel,
   type SceneContentSyncState,
 } from "@/features/scenes/components/scene-ai-analysis-panel";
+import { AiAvailability } from "@/features/scenes/components/ai-availability";
 import { SceneContentEditor } from "@/features/scenes/components/scene-content-editor";
 import { SceneEditorHeader, type ContentSaveStatus } from "@/features/scenes/components/scene-editor-header";
 import { SceneEmptyState } from "@/features/scenes/components/scene-empty-state";
@@ -1009,11 +1010,13 @@ export function SceneEditor({
         </section>
 
         <div className={isFocusMode ? "hidden" : ""}>
-          {canRequestAnalysis ? <SceneAiAnalysisPanel
+          {canRequestAnalysis ? <AiAvailability>{(confirmed, canSubmit) => <SceneAiAnalysisPanel
             sceneId={scene.id}
             contentRevision={acceptedContentRevision}
             contentSyncState={contentSyncState}
-          /> : null}
+            capabilityConfirmed={confirmed}
+            canSubmitAnalysis={canSubmit}
+          />}</AiAvailability> : null}
         </div>
 
         <div className="min-w-0 bg-white">

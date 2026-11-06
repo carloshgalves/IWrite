@@ -201,7 +201,7 @@ describe("SceneAiAnalysisPanel", () => {
     submitAnalysis();
     expect(await screen.findByText(analysisResult.summary)).toBeInTheDocument();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-1" contentRevision={2} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-1" contentRevision={2} contentSyncState="saved" />);
 
     await waitFor(() => expect(screen.queryByText(analysisResult.summary)).not.toBeInTheDocument());
     expect(screen.getByLabelText(/Foco/)).toHaveValue("ritmo");
@@ -212,7 +212,7 @@ describe("SceneAiAnalysisPanel", () => {
     const { rerender } = renderPanel("saved", 1);
     fireEvent.change(screen.getByLabelText(/Foco/), { target: { value: "ritmo" } });
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
 
     await waitFor(() => expect(screen.getByLabelText(/Foco/)).toHaveValue(""));
     submitAnalysis();
@@ -229,7 +229,7 @@ describe("SceneAiAnalysisPanel", () => {
     submitAnalysis();
     const signal = mocks.analyzeScene.mock.calls[0][2] as AbortSignal;
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-1" contentRevision={2} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-1" contentRevision={2} contentSyncState="saved" />);
 
     await waitFor(() => expect(signal.aborted).toBe(true));
     expect(screen.getByLabelText(/Foco/)).toHaveValue("diálogo");
@@ -248,7 +248,7 @@ describe("SceneAiAnalysisPanel", () => {
       submitAnalysis();
       const signal = mocks.analyzeScene.mock.calls[0][2] as AbortSignal;
 
-      rerender(<SceneAiAnalysisPanel sceneId="scene-1" contentRevision={1} contentSyncState={contentSyncState} />);
+      rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-1" contentRevision={1} contentSyncState={contentSyncState} />);
 
       await waitFor(() => expect(signal.aborted).toBe(true));
       expect(screen.getByLabelText("Foco da análise")).toHaveValue("ritmo");
@@ -263,7 +263,7 @@ describe("SceneAiAnalysisPanel", () => {
     submitAnalysis();
     expect(await screen.findByText(analysisResult.summary)).toBeInTheDocument();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-1" contentRevision={1} contentSyncState="dirty" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-1" contentRevision={1} contentSyncState="dirty" />);
 
     await waitFor(() => expect(screen.queryByText(analysisResult.summary)).not.toBeInTheDocument());
   });
@@ -274,7 +274,7 @@ describe("SceneAiAnalysisPanel", () => {
     submitAnalysis();
     expect(await screen.findByRole("alert")).toBeInTheDocument();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-1" contentRevision={1} contentSyncState="dirty" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-1" contentRevision={1} contentSyncState="dirty" />);
 
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
@@ -283,7 +283,7 @@ describe("SceneAiAnalysisPanel", () => {
     const { rerender } = renderPanel("dirty");
     expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeDisabled();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-1" contentRevision={1} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-1" contentRevision={1} contentSyncState="saved" />);
 
     expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeEnabled();
   });
@@ -293,7 +293,7 @@ describe("SceneAiAnalysisPanel", () => {
     submitAnalysis();
     expect(await screen.findByText(analysisResult.summary)).toBeInTheDocument();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
 
     await waitFor(() => {
       expect(screen.queryByText(analysisResult.summary)).not.toBeInTheDocument();
@@ -306,7 +306,7 @@ describe("SceneAiAnalysisPanel", () => {
     const { rerender } = renderPanel();
     submitAnalysis();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
     await act(async () => pending.resolve(analysisResult));
 
     expect(screen.queryByText(analysisResult.summary)).not.toBeInTheDocument();
@@ -322,7 +322,7 @@ describe("SceneAiAnalysisPanel", () => {
     const { rerender } = renderPanel();
     submitAnalysis();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
     await act(async () => pending.reject(failure));
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -356,7 +356,7 @@ describe("SceneAiAnalysisPanel", () => {
     submitAnalysis();
     const signal = mocks.analyzeScene.mock.calls[0][2] as AbortSignal;
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
 
     await waitFor(() => expect(signal.aborted).toBe(true));
     expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeEnabled();
@@ -429,7 +429,7 @@ describe("SceneAiAnalysisPanel — eventos de analytics", () => {
     const { rerender } = renderPanel();
     submitAnalysis();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
     await act(async () => pending.resolve(analysisResult));
 
     expect(trackedNames()).toContain("scene_analysis_requested");
@@ -444,7 +444,7 @@ describe("SceneAiAnalysisPanel — eventos de analytics", () => {
     const { rerender } = renderPanel("saved", 1);
     submitAnalysis();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-1" contentRevision={2} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-1" contentRevision={2} contentSyncState="saved" />);
     await act(async () => pending.resolve(analysisResult));
 
     expect(trackedNames()).not.toContain("scene_analysis_succeeded");
@@ -458,7 +458,7 @@ describe("SceneAiAnalysisPanel — eventos de analytics", () => {
     const { rerender } = renderPanel();
     submitAnalysis();
 
-    rerender(<SceneAiAnalysisPanel sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
+    rerender(<SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true} sceneId="scene-2" contentRevision={1} contentSyncState="saved" />);
     await act(async () => pending.reject(new ApiError("Service unavailable", 503)));
 
     expect(trackedNames()).not.toContain("scene_analysis_failed");
@@ -482,7 +482,7 @@ describe("SceneAiAnalysisPanel — eventos de analytics", () => {
 
 function renderPanel(contentSyncState: SceneContentSyncState = "saved", contentRevision = 1) {
   const renderResult = renderWithClient(
-    <SceneAiAnalysisPanel
+    <SceneAiAnalysisPanel capabilityConfirmed canSubmitAnalysis={() => true}
       sceneId="scene-1"
       contentRevision={contentRevision}
       contentSyncState={contentSyncState}
