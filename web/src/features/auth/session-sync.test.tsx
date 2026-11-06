@@ -1,9 +1,10 @@
 import { offlineRuntime } from "@/test/offline-runtime";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
+import { CharactersPanel } from "@/features/characters/components/characters-panel";
 import { SessionGuard } from "@/features/auth/components/session-guard";
 import { adoptDraftScope, listDrafts, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
 import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflineScene } from "@/features/offline/working-set";
@@ -60,6 +61,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: navigation.replace }),
   usePathname: () => navigation.pathname,
 }));
+
+const catalogHooks = vi.hoisted(() => ({
+  useCharacters: vi.fn(() => ({ data: [], isLoading: false, isError: false, isFetching: false })),
+  useCreateCharacter: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), error: null, isPending: false })),
+  useUpdateCharacter: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), error: null, isPending: false })),
+  useDeleteCharacter: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), error: null, isPending: false })),
+}));
+vi.mock("@/features/characters/api/characters-hooks", () => catalogHooks);
 
 const sessionA = {
   draftScope: "synthetic-scope-a",
@@ -271,6 +280,23 @@ describe("sincronização de sessão entre abas", () => {
 
     await screen.findByText("Livro do outro tenant");
     expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
+  });
+
+  test("focus e visibility revalidam a sessão e restauram formulário e posição de rolagem", async () => {
+    sessionStorage.clear();
+    renderTab(<CharactersPanel bookId="book-scroll" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Novo personagem" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Nome sintético" } });
+    const port = screen.getByRole("heading", { name: "Personagens" }).closest("section")!;
+    port.scrollTop = 360;
+    fireEvent.scroll(port);
+    let resolveSession!: (value: typeof sessionA) => void;
+    authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { resolveSession = resolve; }));
+    act(() => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
+    await screen.findByText("Verificando sessão…");
+    await act(async () => { resolveSession({ ...sessionA }); });
+    await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveValue("Nome sintético"));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Personagens" }).closest("section")!.scrollTop).toBe(360));
   });
 
   test("4. sessão e tenant inalterados: o foco ainda purga conservadoramente e recarrega as queries ativas", async () => {

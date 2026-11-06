@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { SessionBar } from "@/features/auth/components/session-bar";
 import { BACKEND_UNAVAILABLE_MESSAGE } from "@/features/auth/components/login-form";
+import { adoptCatalogScrollScope } from "@/features/workspace/scene-scroll";
 import { adoptDraftScope } from "@/features/scenes/drafts/draft-store";
 import { useSession } from "@/features/auth/session";
 import { useSessionReconciliation } from "@/features/auth/session-sync";
@@ -41,6 +42,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
     // Only an accepted query result may affect local drafts. Putting this in fetchSession would
     // let a cancelled, late /me response clear another account's drafts as a side effect.
     adoptDraftScope(session?.draftScope ?? null);
+    adoptCatalogScrollScope(session?.draftScope ?? null);
     adoptOfflineScope(session?.draftScope ?? null);
     setAdoptedDraftScope(session?.draftScope);
   }, [online, isPending, isError, isReconciling, session]);

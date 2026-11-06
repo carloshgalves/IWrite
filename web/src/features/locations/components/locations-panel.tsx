@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { catalogScrollKey, clearCatalogScrollPositions, readActiveCatalogForm, setActiveCatalogForm, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { confirmLeavingUnstored, findUnstoredEntity } from "@/features/catalog/unstored-drafts";
 import { listCatalogDrafts } from "@/features/catalog/catalog-drafts";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
@@ -38,13 +39,26 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
   useEffect(() => {
+    if (draftScope && locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status)) {
+      clearCatalogScrollPositions(draftScope, bookId, "location");
+    }
+  }, [draftScope, bookId, locationsQuery.error]);
+  useEffect(() => {
     if (locationsQuery.data && !locationsQuery.isError && !locationsQuery.isFetching) setConfirmedProjection(true);
   }, [locationsQuery.data, locationsQuery.isError, locationsQuery.isFetching]);
+  const formId = detailMode === "edit" ? selectedLocation?.id ?? null : detailMode === "create" ? "new" : null;
+  const scrollKey = draftScope && formId ? catalogScrollKey(draftScope, bookId, "location", formId) : null;
+  const [readyKey, setReadyKey] = useState<string | null>(null);
+  const scroll = useScrollRestoration<HTMLElement>(scrollKey, Boolean(scrollKey && readyKey === scrollKey && locationsQuery.data && !(locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status))));
   const generation = useRef(0);
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !draftScope || !locationsQuery.data || locationsQuery.isError || locationsQuery.isFetching) return;
     restored.current = true;
+    const active = readActiveCatalogForm(draftScope, bookId, "location");
+    if (active === "new") { setDetailMode("create"); return; }
+    const activeEntity = locationsQuery.data.find(item => item.id === active);
+    if (activeEntity) { setSelectedLocation(activeEntity); setDetailMode("edit"); return; }
     const memoryId = findUnstoredEntity(draftScope, bookId, "location");
     if (memoryId === "new") { setDetailMode("create"); return; }
     const memoryEntity = locationsQuery.data.find(item => item.id === memoryId);
@@ -64,6 +78,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   function startCreate() {
     if (!confirmLeavingUnstored("location")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", "new");
     setSelectedLocation(null);
     setDetailMode("create");
     setSuccessMessage(null);
@@ -75,6 +90,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   function startEdit(location: LocationResponse) {
     if (!confirmLeavingUnstored("location")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", location.id);
     setSelectedLocation(location);
     setDetailMode("edit");
     setSuccessMessage(null);
@@ -86,6 +102,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   function clearDetail() {
     if (!confirmLeavingUnstored("location")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", null);
     setSelectedLocation(null);
     setDetailMode("empty");
     setSuccessMessage(null);
@@ -117,6 +134,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
       onSuccess: (location) => {
         onSaved();
         if (requestGeneration !== generation.current) return;
+        if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", location.id);
         setSelectedLocation(location);
         setDetailMode("edit");
         setSuccessMessage("Localização criada com sucesso.");
@@ -140,6 +158,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
       onSuccess: () => {
         if (selectedLocation?.id === location.id) {
           generation.current += 1;
+          if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", null);
           setSelectedLocation(null);
           setDetailMode("empty");
         }
@@ -149,7 +168,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   }
 
   return (
-    <section className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
+    <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -188,6 +207,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
                 <EmptyState title="Selecione uma localização para visualizar ou editar." className="h-full" />
               ) : (
                 <LocationForm
+                  onReady={() => setReadyKey(scrollKey)}
                   key={`${draftScope}:${bookId}:${detailMode === "edit" ? selectedLocation?.id : "new"}`}
                   bookId={bookId}
                   draftScope={draftScope}

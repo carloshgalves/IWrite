@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { catalogScrollKey, clearCatalogScrollPositions, readActiveCatalogForm, setActiveCatalogForm, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { confirmLeavingUnstored, findUnstoredEntity } from "@/features/catalog/unstored-drafts";
 import { listCatalogDrafts } from "@/features/catalog/catalog-drafts";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
@@ -35,13 +36,26 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
   useEffect(() => {
+    if (draftScope && itemsQuery.error instanceof ApiError && [401, 403, 404].includes(itemsQuery.error.status)) {
+      clearCatalogScrollPositions(draftScope, bookId, "item");
+    }
+  }, [draftScope, bookId, itemsQuery.error]);
+  useEffect(() => {
     if (itemsQuery.data && !itemsQuery.isError && !itemsQuery.isFetching) setConfirmedProjection(true);
   }, [itemsQuery.data, itemsQuery.isError, itemsQuery.isFetching]);
+  const formId = detailMode === "edit" ? selectedItem?.id ?? null : detailMode === "create" ? "new" : null;
+  const scrollKey = draftScope && formId ? catalogScrollKey(draftScope, bookId, "item", formId) : null;
+  const [readyKey, setReadyKey] = useState<string | null>(null);
+  const scroll = useScrollRestoration<HTMLElement>(scrollKey, Boolean(scrollKey && readyKey === scrollKey && itemsQuery.data && !(itemsQuery.error instanceof ApiError && [401, 403, 404].includes(itemsQuery.error.status))));
   const generation = useRef(0);
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !draftScope || !itemsQuery.data || itemsQuery.isError || itemsQuery.isFetching) return;
     restored.current = true;
+    const active = readActiveCatalogForm(draftScope, bookId, "item");
+    if (active === "new") { setDetailMode("create"); return; }
+    const activeEntity = itemsQuery.data.find(item => item.id === active);
+    if (activeEntity) { setSelectedItem(activeEntity); setDetailMode("edit"); return; }
     const memoryId = findUnstoredEntity(draftScope, bookId, "item");
     if (memoryId === "new") { setDetailMode("create"); return; }
     const memoryEntity = itemsQuery.data.find(item => item.id === memoryId);
@@ -64,6 +78,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   function startCreate() {
     if (!confirmLeavingUnstored("item")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", "new");
     setSelectedItem(null);
     setDetailMode("create");
     setSuccessMessage(null);
@@ -75,6 +90,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   function startEdit(item: ItemResponse) {
     if (!confirmLeavingUnstored("item")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", item.id);
     setSelectedItem(item);
     setDetailMode("edit");
     setSuccessMessage(null);
@@ -86,6 +102,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   function clearDetail() {
     if (!confirmLeavingUnstored("item")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", null);
     setSelectedItem(null);
     setDetailMode("empty");
     setSuccessMessage(null);
@@ -117,6 +134,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
       onSuccess: (item) => {
         onSaved();
         if (requestGeneration !== generation.current) return;
+        if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", item.id);
         setSelectedItem(item);
         setDetailMode("edit");
         setSuccessMessage("Item criado com sucesso.");
@@ -140,6 +158,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
       onSuccess: () => {
         if (selectedItem?.id === item.id) {
           generation.current += 1;
+          if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", null);
           setSelectedItem(null);
           setDetailMode("empty");
         }
@@ -149,7 +168,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   }
 
   return (
-    <section className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
+    <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -190,6 +209,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
                 <EmptyState title="Selecione um item para visualizar ou editar." className="h-full" />
               ) : (
                 <ItemForm
+                  onReady={() => setReadyKey(scrollKey)}
                   key={`${draftScope}:${bookId}:${detailMode === "edit" ? selectedItem?.id : "new"}`}
                   bookId={bookId}
                   draftScope={draftScope}

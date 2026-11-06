@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { catalogScrollKey, clearCatalogScrollPositions, readActiveCatalogForm, setActiveCatalogForm, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { confirmLeavingUnstored, findUnstoredEntity } from "@/features/catalog/unstored-drafts";
 import { listCatalogDrafts } from "@/features/catalog/catalog-drafts";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
@@ -38,13 +39,26 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
   useEffect(() => {
+    if (draftScope && charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status)) {
+      clearCatalogScrollPositions(draftScope, bookId, "character");
+    }
+  }, [draftScope, bookId, charactersQuery.error]);
+  useEffect(() => {
     if (charactersQuery.data && !charactersQuery.isError && !charactersQuery.isFetching) setConfirmedProjection(true);
   }, [charactersQuery.data, charactersQuery.isError, charactersQuery.isFetching]);
+  const formId = detailMode === "edit" ? selectedCharacter?.id ?? null : detailMode === "create" ? "new" : null;
+  const scrollKey = draftScope && formId ? catalogScrollKey(draftScope, bookId, "character", formId) : null;
+  const [readyKey, setReadyKey] = useState<string | null>(null);
+  const scroll = useScrollRestoration<HTMLElement>(scrollKey, Boolean(scrollKey && readyKey === scrollKey && charactersQuery.data && !(charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status))));
   const generation = useRef(0);
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !draftScope || !charactersQuery.data || charactersQuery.isError || charactersQuery.isFetching) return;
     restored.current = true;
+    const active = readActiveCatalogForm(draftScope, bookId, "character");
+    if (active === "new") { setDetailMode("create"); return; }
+    const activeEntity = charactersQuery.data.find(item => item.id === active);
+    if (activeEntity) { setSelectedCharacter(activeEntity); setDetailMode("edit"); return; }
     const memoryId = findUnstoredEntity(draftScope, bookId, "character");
     if (memoryId === "new") { setDetailMode("create"); return; }
     const memoryEntity = charactersQuery.data.find(item => item.id === memoryId);
@@ -64,6 +78,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   function startCreate() {
     if (!confirmLeavingUnstored("character")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", "new");
     setSelectedCharacter(null);
     setDetailMode("create");
     setSuccessMessage(null);
@@ -75,6 +90,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   function startEdit(character: CharacterResponse) {
     if (!confirmLeavingUnstored("character")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", character.id);
     setSelectedCharacter(character);
     setDetailMode("edit");
     setSuccessMessage(null);
@@ -86,6 +102,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   function clearDetail() {
     if (!confirmLeavingUnstored("character")) return;
     generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", null);
     setSelectedCharacter(null);
     setDetailMode("empty");
     setSuccessMessage(null);
@@ -117,6 +134,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
       onSuccess: (character) => {
         onSaved();
         if (requestGeneration !== generation.current) return;
+        if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", character.id);
         setSelectedCharacter(character);
         setDetailMode("edit");
         setSuccessMessage("Personagem criado com sucesso.");
@@ -140,6 +158,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
       onSuccess: () => {
         if (selectedCharacter?.id === character.id) {
           generation.current += 1;
+          if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", null);
           setSelectedCharacter(null);
           setDetailMode("empty");
         }
@@ -149,7 +168,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   }
 
   return (
-    <section className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
+    <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -188,6 +207,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
                 <EmptyState title="Selecione um personagem para visualizar ou editar." className="h-full" />
               ) : (
                 <CharacterForm
+                  onReady={() => setReadyKey(scrollKey)}
                   key={`${draftScope}:${bookId}:${detailMode === "edit" ? selectedCharacter?.id : "new"}`}
                   bookId={bookId}
                   draftScope={draftScope}

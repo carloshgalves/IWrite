@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { DraftChoices } from "@/features/catalog/draft-choices";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { LocationRequest, LocationResponse } from "@/features/locations/types";
 
 type LocationFormProps = {
+  onReady?: () => void;
   bookId?: string;
   draftScope?: string;
   location: LocationResponse | null;
@@ -39,6 +40,7 @@ const emptyForm: LocationFormState = {
 };
 
 export function LocationForm({
+  onReady,
   bookId,
   draftScope,
   location,
@@ -50,6 +52,7 @@ export function LocationForm({
 }: LocationFormProps) {
   const { form, setForm, conflict, dirty, storageFailed, discard, captureSave, drafts, recoverDraft, discardDraft } = useCatalogForm(location, emptyForm, toFormState, Boolean(successMessage), { scope: draftScope, bookId, kind: "location" });
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
+  useEffect(() => { onReady?.(); }, [onReady]);
   const isEditing = Boolean(location);
 
   const title = useMemo(() => (isEditing ? "Editar localização" : "Nova localização"), [isEditing]);

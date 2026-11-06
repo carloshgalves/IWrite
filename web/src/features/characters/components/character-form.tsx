@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type ReactNode, useMemo, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 import { DraftChoices } from "@/features/catalog/draft-choices";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { CharacterRequest, CharacterResponse } from "@/features/characters/types";
 
 type CharacterFormProps = {
+  onReady?: () => void;
   bookId?: string;
   draftScope?: string;
   character: CharacterResponse | null;
@@ -51,6 +52,7 @@ const emptyForm: CharacterFormState = {
 };
 
 export function CharacterForm({
+  onReady,
   bookId,
   draftScope,
   character,
@@ -62,6 +64,7 @@ export function CharacterForm({
 }: CharacterFormProps) {
   const { form, setForm, conflict, dirty, storageFailed, discard, captureSave, drafts, recoverDraft, discardDraft } = useCatalogForm(character, emptyForm, toFormState, Boolean(successMessage), { scope: draftScope, bookId, kind: "character" });
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
+  useEffect(() => { onReady?.(); }, [onReady]);
   const isEditing = Boolean(character);
 
   const title = useMemo(() => (isEditing ? "Editar personagem" : "Novo personagem"), [isEditing]);

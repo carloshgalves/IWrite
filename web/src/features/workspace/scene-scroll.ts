@@ -4,6 +4,8 @@ import { useLayoutEffect, useRef, type UIEvent } from "react";
 
 type ScrollSurface = "scene-shell" | "scene-content";
 const PREFIX = "iwrite.sceneScroll.v1:";
+const CATALOG_PREFIX = "iwrite.catalogScroll.v1:";
+const ACTIVE_PREFIX = "iwrite.catalogScrollActive.v1:";
 const MAX_SCROLL = 10_000_000;
 
 function key(bookId: string, sceneId: string, surface: ScrollSurface): string {
@@ -38,59 +40,141 @@ export function clearSceneScrollPositions(): void {
     const storage = window.sessionStorage;
     for (let i = storage.length - 1; i >= 0; i--) {
       const entry = storage.key(i);
-      if (entry?.startsWith(PREFIX)) storage.removeItem(entry);
+      if (entry && (entry.startsWith(PREFIX) || entry.startsWith(CATALOG_PREFIX) || entry.startsWith(ACTIVE_PREFIX))) storage.removeItem(entry);
     }
   } catch {
     // Session data can be unavailable in private contexts. There is no privileged data here.
   }
 }
 
-/**
- * Restores each scrollport only when the selected scene/content becomes ready. Content in Tiptap
- * may mount one frame after the containing element; ResizeObserver retries briefly until there
- * is room to scroll. No route changes, selection changes or scroll resets on editor keystrokes.
- */
-export function useSceneScrollRestoration<T extends HTMLElement>(
-  bookId: string,
-  sceneId: string | null,
-  surface: ScrollSurface,
-  readyToken: string | null
-) {
+/** Catalog keys contain only scope, book, kind and form identity; values are numeric offsets. */
+export function catalogScrollKey(scope: string, bookId: string, kind: string, formId: string): string {
+  return CATALOG_PREFIX + JSON.stringify([scope, bookId, kind, formId]);
+}
+
+function activePrefix(scope: string, bookId: string, kind: string): string {
+  return ACTIVE_PREFIX + JSON.stringify([scope, bookId, kind]).slice(0, -1) + ",";
+}
+
+export function setActiveCatalogForm(scope: string, bookId: string, kind: string, formId: string | null): void {
+  try {
+    const prefix = activePrefix(scope, bookId, kind);
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const entry = sessionStorage.key(i);
+      if (entry?.startsWith(prefix)) sessionStorage.removeItem(entry);
+    }
+    if (formId !== null) sessionStorage.setItem(prefix + JSON.stringify(formId) + "]", "1");
+  } catch { /* Storage is optional. */ }
+}
+
+export function readActiveCatalogForm(scope: string, bookId: string, kind: string): string | null {
+  try {
+    const prefix = activePrefix(scope, bookId, kind);
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const entry = sessionStorage.key(i);
+      if (!entry?.startsWith(prefix) || sessionStorage.getItem(entry) !== "1") continue;
+      const parts: unknown = JSON.parse(entry.slice(ACTIVE_PREFIX.length));
+      if (Array.isArray(parts) && parts.length === 4 && typeof parts[3] === "string") return parts[3];
+    }
+  } catch { /* Storage is optional or corrupt. */ }
+  return null;
+}
+
+/** Keep only the accepted session's catalog keys, including after a full page reload. */
+export function adoptCatalogScrollScope(scope: string | null): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const entry = sessionStorage.key(i);
+      if (!entry) continue;
+      const prefix = entry.startsWith(CATALOG_PREFIX) ? CATALOG_PREFIX : entry.startsWith(ACTIVE_PREFIX) ? ACTIVE_PREFIX : null;
+      if (!prefix) continue;
+      try {
+        const parts: unknown = JSON.parse(entry.slice(prefix.length));
+        if (!Array.isArray(parts) || parts[0] !== scope) sessionStorage.removeItem(entry);
+      } catch { sessionStorage.removeItem(entry); }
+    }
+  } catch { /* Storage is optional. */ }
+}
+
+export function clearCatalogScrollPositions(scope: string, bookId: string, kind: string): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const entry = sessionStorage.key(i);
+      if (!entry) continue;
+      const prefix = entry.startsWith(CATALOG_PREFIX) ? CATALOG_PREFIX : entry.startsWith(ACTIVE_PREFIX) ? ACTIVE_PREFIX : null;
+      if (!prefix) continue;
+      try {
+        const parts: unknown = JSON.parse(entry.slice(prefix.length));
+        if (Array.isArray(parts) && parts[0] === scope && parts[1] === bookId && parts[2] === kind) sessionStorage.removeItem(entry);
+      } catch { /* Ignore malformed keys. */ }
+    }
+  } catch { /* Storage is optional. */ }
+}
+
+function readPosition(storageKey: string): number {
+  try {
+    const raw = sessionStorage.getItem(storageKey);
+    if (raw === null) return 0;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 && value <= MAX_SCROLL ? value : 0;
+  } catch { return 0; }
+}
+function writePosition(storageKey: string, position: number): void {
+  if (!Number.isFinite(position) || position < 0) return;
+  try { sessionStorage.setItem(storageKey, String(Math.min(Math.round(position), MAX_SCROLL))); } catch { /* Storage is optional. */ }
+}
+
+/** Restore only after the relevant authorized surface has mounted, without moving focus. */
+export function useScrollRestoration<T extends HTMLElement>(storageKey: string | null, ready: boolean | string | null) {
   const ref = useRef<T | null>(null);
+  const pending = useRef<{ stop: () => void; lastApplied: number } | null>(null);
+
+  const interruptedKey = useRef<string | null>(null);
+  const observedKey = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (observedKey.current !== storageKey) {
+      observedKey.current = storageKey;
+      interruptedKey.current = null;
+    }
+    if (!storageKey || !ref.current) return;
+    const element = ref.current;
+    function interrupt() { interruptedKey.current = storageKey; pending.current?.stop(); }
+    function interruptKey(event: KeyboardEvent) {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) interrupt();
+    }
+    element.addEventListener("wheel", interrupt, { passive: true });
+    element.addEventListener("touchstart", interrupt, { passive: true });
+    element.addEventListener("pointerdown", interrupt, { passive: true });
+    element.addEventListener("keydown", interruptKey);
+    return () => {
+      element.removeEventListener("wheel", interrupt);
+      element.removeEventListener("touchstart", interrupt);
+      element.removeEventListener("pointerdown", interrupt);
+      element.removeEventListener("keydown", interruptKey);
+    };
+  }, [storageKey, ready]);
 
   useLayoutEffect(() => {
-    if (!sceneId || !readyToken) return;
+    if (!storageKey || !ready || interruptedKey.current === storageKey) return;
     const element = ref.current;
     if (!element) return;
-    const position = readSceneScroll(bookId, sceneId, surface);
-    if (!position) return;
-
+    const position = readPosition(storageKey);
     let stopped = false;
     let resizeObserver: ResizeObserver | null = null;
     let mutationObserver: MutationObserver | null = null;
-
     function stop() {
       stopped = true;
       resizeObserver?.disconnect();
       mutationObserver?.disconnect();
+      pending.current = null;
     }
-
     function restore() {
-      if (stopped) return;
-      element!.scrollTop = position;
-      // A partially hydrated editor can temporarily have a small positive scroll range
-      // (e.g. 74px) before Tiptap inserts the manuscript. Reaching that temporary limit
-      // does NOT prove that the saved reading position (e.g. 220px) was restored.
-      // Keep observing until the full position is reached or the bounded retry expires.
-      // For a genuinely shorter scene the browser naturally clamps to its final maximum.
-      if (element!.scrollTop >= position - 1) {
-        stop();
-      }
+      if (stopped || !element) return;
+      element.scrollTop = position;
+      if (pending.current) pending.current.lastApplied = element.scrollTop;
+      if (element.scrollTop >= position - 1) stop();
     }
-
-    // ResizeObserver alone misses Tiptap inserting the actual editable DOM into an already
-    // fixed-height scrollport. MutationObserver catches that delayed mount without touching
-    // editor selection or commands.
+    pending.current = { stop, lastApplied: element.scrollTop };
     restore();
     if (!stopped && typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(restore);
@@ -100,17 +184,29 @@ export function useSceneScrollRestoration<T extends HTMLElement>(
       mutationObserver = new MutationObserver(restore);
       mutationObserver.observe(element, { subtree: true, childList: true });
     }
-    // A bounded observation protects later manual scrolling from being overridden.
     const timeout = window.setTimeout(stop, 1_500);
     return () => {
       stop();
       window.clearTimeout(timeout);
     };
-  }, [bookId, sceneId, surface, readyToken]);
+  }, [storageKey, ready]);
 
   function onScroll(event: UIEvent<T>) {
-    if (sceneId) writeSceneScroll(bookId, sceneId, surface, event.currentTarget.scrollTop);
+    if (!storageKey) return;
+    const position = event.currentTarget.scrollTop;
+    if (!ready) {
+      if (interruptedKey.current === storageKey) writePosition(storageKey, position);
+      return;
+    }
+    if (pending.current) {
+      if (Math.abs(position - pending.current.lastApplied) < 1) return;
+      pending.current.stop();
+    }
+    writePosition(storageKey, position);
   }
-
   return { ref, onScroll };
+}
+
+export function useSceneScrollRestoration<T extends HTMLElement>(bookId: string, sceneId: string | null, surface: ScrollSurface, readyToken: string | null) {
+  return useScrollRestoration<T>(sceneId ? key(bookId, sceneId, surface) : null, sceneId ? readyToken : null);
 }
