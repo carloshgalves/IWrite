@@ -52,6 +52,21 @@ class RoutingTests(unittest.TestCase):
         self.assertEqual(mod.linked_pr(278, prs)["number"], 294)
         self.assertIsNone(mod.linked_pr(274, prs))
 
+    def test_documentation_pr_is_not_resumed_as_implementation(self):
+        prs = [
+            {"number": 364, "headRefName": "docs/issue-350-referencias-visuais",
+             "body": "Refs #350", "isDraft": False},
+            {"number": 366, "headRefName": "agent/orchestrate/issue-350",
+             "body": "Implements #350", "isDraft": True},
+        ]
+        self.assertEqual(mod.linked_pr(350, prs)["number"], 366)
+        self.assertIsNone(mod.linked_pr(350, prs[:1]))
+
+    def test_draft_documentation_pr_is_not_implementation(self):
+        prs = [{"number": 364, "headRefName": "docs/issue-350-references",
+                "body": "Issue #350", "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+
     def test_sensitive_paths_refused_before_stage(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

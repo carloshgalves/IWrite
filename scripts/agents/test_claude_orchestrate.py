@@ -45,7 +45,7 @@ class ClaudeRoutes(unittest.TestCase):
             self.assertIn(term, body)
     def test_ci_fallback_referenced_by_all_skills(self):
         skills = list((ROOT / ".agents/skills").glob("*/SKILL.md"))
-        self.assertEqual(len(skills), 25)
+        self.assertEqual(len(skills), 26)
         for path in skills:
             with self.subTest(skill=str(path)):
                 self.assertIn("docs/agents/ci-billing-fallback.md", path.read_text(encoding="utf-8"))

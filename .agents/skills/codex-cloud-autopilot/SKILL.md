@@ -20,3 +20,6 @@ Subagents/CLI sessions: use the cheapest **available** model for status/docs, a 
 Before any technical merge, verify the factual gate via `scripts/codex_autopilot_gate.py` and invoke the GitHub mutation with `expected_head_sha` equal to the tested and independently reviewed SHA, `merge_method=merge`, or no merge. Follow `scripts/codex_autopilot_merge.py` and POLICY.md. A SHA check without the mutation precondition is forbidden. Never bypass required checks/protections or treat CI_NOT_RUN as PASS.
 
 When no eligible tasks remain, report `IDLE`, and leave no generated fake issue. Never claim a release or production deployment was approved by code merge.
+
+Apply `docs/agents/ci-billing-fallback.md` whenever CI is unavailable; keep
+`CI_NOT_RUN` distinct from a failed code test and preserve the release gate.
