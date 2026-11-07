@@ -1,0 +1,30 @@
+# Tema Editorial — tokens e inicialização
+
+O tema padrão é `editorial`, aplicado no `<html data-theme="editorial">`. Os componentes continuam em uma árvore única; o tema altera CSS Custom Properties, não identidade, permissões, dados, validação, sessão ou comportamento do editor.
+
+## Contrato de tokens
+
+- Identidade: `surface-*`, `text-*`, `border-*`, `accent-*`, `focus-ring`, `selection` e estados `success`, `warning` e `error`.
+- Estrutura: fontes de identidade/interface, escala de espaços, alturas de controles, raios, sombras e durações de movimento.
+- O Tailwind 3 mapeia esses papéis para utilitários semânticos. Componentes compartilhados usam esses utilitários; páginas antigas podem migrar em fatias, sem trocar cores em massa.
+- A família serif é para títulos e identidade da interface. O tema não sobrescreve a tipografia escolhida para o texto do manuscrito.
+- As cores de texto e ação foram escolhidas para contraste em superfícies claras. Bordas sutis são separadores; limites de controles usam borda mais forte, e o foco tem indicador próprio. O CSS respeita `prefers-reduced-motion`.
+
+## Estado e opções futuras de persistência
+
+`ThemeProvider` e `useTheme` oferecem estado em memória e atualizam `data-theme` no elemento raiz sem remontar os filhos. O HTML já inicia com `editorial`, então a primeira renderização não depende de efeito cliente. Nesta fatia não há seletor, armazenamento ou sincronização.
+
+Uma futura escolha de persistência pode avaliar separadamente:
+
+- estado apenas em memória: simples e sem preferência durável;
+- `localStorage`: preferência cosmética durável neste navegador, mas lida após hidratação pode causar flash;
+- cookie não sensível: permite leitura no servidor/bootstrap e reduz flash, com custo de variar a renderização por preferência;
+- API autenticada: pode sincronizar dispositivos, mas requer contrato de conta e resolução de conflito próprios.
+
+A escolha de persistência, sincronização entre dispositivos e UX de mudança de tema permanece para uma issue futura; nada aqui grava preferência ou altera a sessão.
+
+## Prova visual desta fatia
+
+[Biblioteca em 1440 × 900](./issue-348-library-editorial.png) foi capturada no Chromium contra o build local de produção. A sessão e a lista vazia foram fornecidas por fixture sintético de navegador; chamadas de mutação foram bloqueadas. A tela demonstra tokens e primitivas compartilhadas em uma rota real, sem afirmar que os fluxos de API foram validados. A [referência aprovada de Personagens](./editorial-approved-2026-11-06.webp) orienta a linguagem visual; a composição e o modal pertencem à fatia de catálogo, e esta prova não codifica os dados demonstrativos do mockup.
+
+Resultados, comparação antes/depois e limites estão em [evidência da #348](./issue-348-evidence.md).
