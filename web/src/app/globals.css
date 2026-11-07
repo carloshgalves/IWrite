@@ -183,3 +183,12 @@ html.session-shield [data-session-protected] {
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* Native dialogs render in the top layer, outside ancestor opacity. */
+html.session-shield [data-session-protected] dialog {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+html.session-shield [data-session-protected] dialog::backdrop {
+  background: transparent !important;
+}

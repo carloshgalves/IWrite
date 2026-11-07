@@ -26,7 +26,7 @@ type CharactersPanelProps = {
   bookId: string;
 };
 
-type DetailMode = "empty" | "create" | "edit";
+type DetailMode = "empty" | "edit";
 
 export function CharactersPanel({ bookId }: CharactersPanelProps) {
   const draftScope = useQueryClient().getQueryData<AuthenticatedSession>(SESSION_QUERY_KEY)?.draftScope;
@@ -35,6 +35,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   const updateMutation = useUpdateCharacter(bookId);
   const deleteMutation = useDeleteCharacter(bookId);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterResponse | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [detailMode, setDetailMode] = useState<DetailMode>("empty");
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
@@ -46,7 +47,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   useEffect(() => {
     if (charactersQuery.data && !charactersQuery.isError && !charactersQuery.isFetching) setConfirmedProjection(true);
   }, [charactersQuery.data, charactersQuery.isError, charactersQuery.isFetching]);
-  const formId = detailMode === "edit" ? selectedCharacter?.id ?? null : detailMode === "create" ? "new" : null;
+  const formId = detailMode === "edit" ? selectedCharacter?.id ?? null : null;
   const scrollKey = draftScope && formId ? catalogScrollKey(draftScope, bookId, "character", formId) : null;
   const [readyKey, setReadyKey] = useState<string | null>(null);
   const scroll = useScrollRestoration<HTMLElement>(scrollKey, Boolean(scrollKey && readyKey === scrollKey && charactersQuery.data && !(charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status))));
@@ -56,31 +57,30 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
     if (restored.current || !draftScope || !charactersQuery.data || charactersQuery.isError || charactersQuery.isFetching) return;
     restored.current = true;
     const active = readActiveCatalogForm(draftScope, bookId, "character");
-    if (active === "new") { setDetailMode("create"); return; }
+    if (active === "new") { setCreateOpen(true); return; }
     const activeEntity = charactersQuery.data.find(item => item.id === active);
     if (activeEntity) { setSelectedCharacter(activeEntity); setDetailMode("edit"); return; }
     const memoryId = findUnstoredEntity(draftScope, bookId, "character");
-    if (memoryId === "new") { setDetailMode("create"); return; }
+    if (memoryId === "new") { setCreateOpen(true); return; }
     const memoryEntity = charactersQuery.data.find(item => item.id === memoryId);
     if (memoryEntity) { setSelectedCharacter(memoryEntity); setDetailMode("edit"); return; }
     const drafts = listCatalogDrafts(draftScope, bookId, "character");
     for (const draft of drafts) {
-      if (draft.entityId === "new") { setDetailMode("create"); return; }
+      if (draft.entityId === "new") { setCreateOpen(true); return; }
       const entity = charactersQuery.data.find(item => item.id === draft.entityId);
       if (entity) { setSelectedCharacter(entity); setDetailMode("edit"); return; }
     }
   }, [draftScope, bookId, charactersQuery.data, charactersQuery.isError, charactersQuery.isFetching]);
 
-  const activeMutation = detailMode === "edit" ? updateMutation : createMutation;
-  const errorMessage = useMemo(() => getCharacterErrorMessage(activeMutation.error), [activeMutation.error]);
+  const errorMessage = useMemo(() => getCharacterErrorMessage(updateMutation.error), [updateMutation.error]);
+  const createErrorMessage = useMemo(() => getCharacterErrorMessage(createMutation.error), [createMutation.error]);
   const deleteErrorMessage = useMemo(() => getCharacterErrorMessage(deleteMutation.error), [deleteMutation.error]);
 
   function startCreate() {
     if (!confirmLeavingUnstored("character")) return;
     generation.current += 1;
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", "new");
-    setSelectedCharacter(null);
-    setDetailMode("create");
+    setCreateOpen(true);
     setSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
@@ -112,6 +112,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   }
 
   function handleSubmit(payload: CharacterRequest, onSaved: () => void) {
+    if (updateMutation.isPending) return;
     const requestGeneration = generation.current;
     setSuccessMessage(null);
 
@@ -130,11 +131,17 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
       return;
     }
 
+  }
+
+  function handleCreate(payload: CharacterRequest, onSaved: () => void) {
+    if (createMutation.isPending) return;
+    const requestGeneration = generation.current;
     createMutation.mutate(payload, {
       onSuccess: (character) => {
         onSaved();
         if (requestGeneration !== generation.current) return;
         if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", character.id);
+        setCreateOpen(false);
         setSelectedCharacter(character);
         setDetailMode("edit");
         setSuccessMessage("Personagem criado com sucesso.");
@@ -142,7 +149,16 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
     });
   }
 
+  function closeCreate() {
+    if (createMutation.isPending || !confirmLeavingUnstored("character")) return;
+    generation.current += 1;
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", selectedCharacter?.id ?? null);
+    setCreateOpen(false);
+    createMutation.reset();
+  }
+
   function handleDeleteCharacter(character: CharacterResponse) {
+    if (deleteMutation.isPending || updateMutation.isPending) return;
     if (!confirmLeavingUnstored("character")) return;
     const confirmed = window.confirm(`Excluir o personagem "${character.name}"? Esta ação não pode ser desfeita.`);
     if (!confirmed) {
@@ -154,8 +170,10 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
     updateMutation.reset();
     deleteMutation.reset();
 
+    const requestGeneration = generation.current;
     deleteMutation.mutate(character.id, {
       onSuccess: () => {
+        if (requestGeneration !== generation.current) return;
         if (selectedCharacter?.id === character.id) {
           generation.current += 1;
           if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", null);
@@ -168,15 +186,15 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   }
 
   return (
-    <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
+    <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-surface-canvas p-4 text-ink-primary md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-zinc-950">Personagens</h1>
-            <p className="mt-1 text-sm text-zinc-500">Organize o elenco narrativo deste livro.</p>
+            <h1 className="flex items-center gap-2 font-editorial text-2xl font-semibold text-ink-primary"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6"><circle cx="9" cy="7" r="3" /><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 12a6 6 0 0 1 3 6v3" /></svg>Personagens</h1>
+            <p className="mt-1 text-sm text-ink-muted">Organize o elenco narrativo deste livro.</p>
           </div>
 
-          <Button type="button" variant="secondary" onClick={startCreate}>
+          <Button type="button" onClick={startCreate} disabled={!charactersQuery.data || (charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status)) || updateMutation.isPending || deleteMutation.isPending}>
             Novo personagem
           </Button>
         </header>
@@ -191,12 +209,13 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
         {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
 
         {charactersQuery.data && (confirmedProjection || (!charactersQuery.isError && !charactersQuery.isFetching)) && !(charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status)) ? (
-          <div className="grid min-h-[calc(100vh-180px)] gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-            <aside className="min-h-0 min-w-0 lg:max-w-[340px]">
+          <div className="grid min-h-[calc(100vh-180px)] gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]">
+            <aside className="min-h-0 min-w-0">
               <CharactersList
                 characters={charactersQuery.data}
                 selectedCharacterId={detailMode === "edit" ? selectedCharacter?.id ?? null : null}
-                deletePendingCharacterId={deleteMutation.variables ?? null}
+                deletePendingCharacterId={deleteMutation.isPending ? deleteMutation.variables ?? null : null}
+                scrollKey={draftScope ? catalogScrollKey(draftScope, bookId, "character", "list") : null}
                 onEditCharacter={startEdit}
                 onDeleteCharacter={handleDeleteCharacter}
               />
@@ -212,7 +231,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
                   bookId={bookId}
                   draftScope={draftScope}
                   character={detailMode === "edit" ? selectNewer(selectedCharacter, charactersQuery.data) : null}
-                  isPending={activeMutation.isPending}
+                  isPending={updateMutation.isPending}
                   errorMessage={errorMessage}
                   successMessage={successMessage}
                   onCancelEdit={clearDetail}
@@ -223,6 +242,18 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
           </div>
         ) : null}
       </div>
+      {createOpen && charactersQuery.data && !(charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status)) ? <CharacterForm
+        key={`${draftScope}:${bookId}:new`}
+        creationModal
+        bookId={bookId}
+        draftScope={draftScope}
+        character={null}
+        isPending={createMutation.isPending}
+        errorMessage={createErrorMessage}
+        successMessage={null}
+        onCancelEdit={closeCreate}
+        onSubmit={handleCreate}
+      /> : null}
     </section>
   );
 }
@@ -233,6 +264,7 @@ function getCharacterErrorMessage(error: unknown) {
   }
 
   if (error instanceof ApiError) {
+    if (error.status === 409) return "Conflito ao salvar. Seu rascunho foi preservado; revise a versão atual antes de tentar novamente.";
     return error.message || "Não foi possível salvar o personagem agora.";
   }
 
