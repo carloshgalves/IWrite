@@ -115,14 +115,18 @@ def linked_pr(issue_number: int, prs: list[dict]) -> dict | None:
     for pr in prs:
         branch = pr.get("headRefName", "")
         body = pr.get("body") or ""
-        # Only an implementation Draft PR is a resumable work checkpoint.
-        # Documentation references may mention the Issue and use its number
-        # in the branch name without implementing the Issue.
-        if not pr.get("isDraft") or branch.startswith("docs/"):
+        # Only an implementation Draft PR is a resumable checkpoint. A broad
+        # Issue mention also appears in design and orchestrator tooling PRs.
+        if not pr.get("isDraft"):
             continue
-        if re.search(rf"(?<!\d){issue_number}(?!\d)", branch) or re.search(
-            rf"(?:closes|fixes|resolves|issue|linked to)\s+#?{issue_number}(?!\d)", body, re.I
-        ):
+        branch_matches = re.search(
+            rf"^(?:agent/orchestrate/issue-|feat/(?:issue-)?|feature/(?:issue-)?|fix/(?:issue-)?){issue_number}(?:[-/]|$)",
+            branch,
+        )
+        body_matches = re.search(
+            rf"(?:closes|fixes|resolves|implements)\s+#?{issue_number}(?!\d)", body, re.I
+        )
+        if branch_matches or body_matches:
             return pr
     return None
 

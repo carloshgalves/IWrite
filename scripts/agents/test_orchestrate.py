@@ -67,6 +67,16 @@ class RoutingTests(unittest.TestCase):
                 "body": "Issue #350", "isDraft": True}]
         self.assertIsNone(mod.linked_pr(350, prs))
 
+    def test_tooling_pr_mentioning_issue_is_not_implementation(self):
+        prs = [{"number": 366, "headRefName": "fix/orchestrate-350-doc-pr",
+                "body": "Fix the router before running --issue 350", "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+
+    def test_explicit_implementation_reference_can_resume(self):
+        prs = [{"number": 367, "headRefName": "character-catalog",
+                "body": "Implements #350", "isDraft": True}]
+        self.assertEqual(mod.linked_pr(350, prs)["number"], 367)
+
     def test_sensitive_paths_refused_before_stage(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
