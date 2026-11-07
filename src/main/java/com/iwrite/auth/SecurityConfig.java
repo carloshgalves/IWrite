@@ -14,6 +14,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -46,6 +47,7 @@ public class SecurityConfig {
         if (secureCookies) csrfCookies.setSecure(true);
 
         return http
+                .addFilterAfter(new SessionScopeHeaderFilter(), AnonymousAuthenticationFilter.class)
                 // Reuses the CORS mapping already declared in WebConfig via the MVC introspector,
                 // so the cross-origin setup keeps working until the same-origin proxy is proven.
                 .cors(Customizer.withDefaults())

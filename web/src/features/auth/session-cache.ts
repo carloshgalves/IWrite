@@ -24,7 +24,13 @@ export function purgeAuthenticatedCaches(client: QueryClient, preserveOfflineWor
     .getQueryCache()
     .findAll({ predicate: (query) => isDomainQuery(query.queryKey) })
     .forEach((query) => query.reset());
-  client.getMutationCache().clear();
+  // Pending mutations remain tracked until their own onSettled callbacks finish. Reconciliation
+  // waits for that point before it can accept a new authority; removing them here would make an
+  // in-flight callback invisible to that barrier.
+  const mutations = client.getMutationCache();
+  mutations.getAll().forEach(mutation => {
+    if (mutation.state.status !== "pending") mutations.remove(mutation);
+  });
 }
 
 /** The other half of purgeAuthenticatedCaches: once reconciliation has landed on a session worth

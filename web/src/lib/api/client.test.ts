@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { ApiError, apiRequest } from "@/lib/api/client";
+import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
 
 const CSRF_TOKEN = "token-de-teste";
 
@@ -92,5 +93,50 @@ describe("api client", () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
 
     await expect(apiRequest("/api/auth/logout", { method: "POST" })).resolves.toBeUndefined();
+  });
+
+  test("bloqueia mutations até todas as validações terminarem", async () => {
+    const first = beginSessionValidation();
+    const second = beginSessionValidation();
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse({}));
+    try {
+      endSessionValidation(first);
+      await expect(apiRequest("/api/books", { method: "POST" })).rejects.toThrow(/sessão está sendo verificada/i);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      endSessionValidation(first);
+      endSessionValidation(second);
+    }
+  });
+
+  test("não envia mutation se validação começar durante busca do CSRF", async () => {
+    let finishCsrf!: (response: Response) => void;
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(resolve => { finishCsrf = resolve; }));
+    const pending = apiRequest("/api/books", { method: "POST" });
+    const token = beginSessionValidation();
+    try {
+      finishCsrf(new Response(null, { status: 204 }));
+      await expect(pending).rejects.toThrow(/sessão está sendo verificada/i);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally { endSessionValidation(token); }
+  });
+
+  test("rejeita resposta de domínio emitida para outra identidade durante validação", async () => {
+    const token = beginSessionValidation("synthetic-scope-a");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", {
+      status: 200, headers: { "Content-Type": "application/json", "X-IWrite-Session-Scope": "synthetic-scope-b" },
+    }));
+    try {
+      await expect(apiRequest("/api/books/book-1")).rejects.toThrow(/identidade da sessão mudou/i);
+    } finally { endSessionValidation(token); }
+  });
+
+  test("aceita resposta de domínio vinculada ao escopo confirmado", async () => {
+    const token = beginSessionValidation("synthetic-scope-a");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("{}", {
+      status: 200, headers: { "Content-Type": "application/json", "X-IWrite-Session-Scope": "synthetic-scope-a" },
+    }));
+    try { await expect(apiRequest("/api/books/book-1")).resolves.toEqual({}); }
+    finally { endSessionValidation(token); }
   });
 });

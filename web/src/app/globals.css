@@ -17,3 +17,8 @@ textarea,
 select {
   font: inherit;
 }
+/* Installed synchronously on blur; children cannot override ancestor opacity. */
+html.session-shield [data-session-protected] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

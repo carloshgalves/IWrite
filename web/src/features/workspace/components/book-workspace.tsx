@@ -1,5 +1,7 @@
 "use client";
 
+import { isSessionValidationPending } from "@/features/auth/session-validation";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { confirmLeavingUnstored } from "@/features/catalog/unstored-drafts";
@@ -311,6 +313,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (isSessionValidationPending()) return;
       const isFocusShortcut =
         event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === "f";
 
@@ -333,7 +336,11 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   }, [handleExitFocusMode, handleToggleFocusMode, isScenesFocusMode]);
 
   return (
-    <main className={`grid h-screen overflow-hidden bg-zinc-50 text-zinc-950 ${isScenesFocusMode ? "grid-rows-[1fr]" : "grid-rows-[64px_1fr]"}`}>
+    <main className={`grid min-h-0 flex-1 overflow-hidden bg-zinc-50 text-zinc-950 ${
+      isScenesFocusMode
+        ? capabilitiesUnavailable ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]"
+        : capabilitiesUnavailable ? "grid-rows-[64px_auto_minmax(0,1fr)]" : "grid-rows-[64px_minmax(0,1fr)]"
+    }`}>
       {isScenesFocusMode ? null : (
       <header className="flex min-w-0 items-center justify-between gap-4 border-b border-zinc-200 bg-white px-4 shadow-sm shadow-zinc-200/60 md:px-6">
         <div className="flex min-w-0 items-center gap-4">

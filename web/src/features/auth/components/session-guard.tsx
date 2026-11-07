@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { SessionBar } from "@/features/auth/components/session-bar";
@@ -12,6 +12,8 @@ import { useSession } from "@/features/auth/session";
 import { useSessionReconciliation } from "@/features/auth/session-sync";
 import { adoptOfflineScope } from "@/features/offline/working-set";
 import { OfflineStatus, useOnline } from "@/features/offline/offline-status";
+import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
+import { isSessionValidationPending } from "@/features/auth/session-validation";
 
 const LOGIN_ROUTE = "/login";
 const REGISTER_ROUTE = "/register";
@@ -31,24 +33,49 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   const { data: session, isPending, isError, isFetching, errorUpdateCount, refetch } = useSession();
   // Mounted unconditionally (not just on protected routes) so a login in another tab is still
   // picked up while this tab happens to be sitting on /login.
-  const isReconciling = useSessionReconciliation();
+  const { isReconciling, validationFailed, epoch, shieldRevision, retry } = useSessionReconciliation(pathname);
   const online = useOnline();
   const isPublicAuthRoute = PUBLIC_AUTH_ROUTES.includes(pathname);
   const hadSession = useRef(false);
   const [adoptedDraftScope, setAdoptedDraftScope] = useState<string | null | undefined>(null);
+  const lastAcceptedSession = useRef<AuthenticatedSession | null>(null);
+  const protectedRoot = useRef<HTMLDivElement>(null);
+  const lastFocusedElement = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!online || isPending || isError || isReconciling) return;
+    const rememberFocus = (event: FocusEvent) => {
+      if (event.target instanceof HTMLElement && protectedRoot.current?.contains(event.target)) {
+        lastFocusedElement.current = event.target;
+      }
+    };
+    document.addEventListener("focusin", rememberFocus);
+    return () => document.removeEventListener("focusin", rememberFocus);
+  }, []);
+  useLayoutEffect(() => {
+    if (!isReconciling && !validationFailed && !isSessionValidationPending()) {
+      document.documentElement.classList.remove("session-shield");
+      if (protectedRoot.current) {
+        protectedRoot.current.removeAttribute("inert");
+        protectedRoot.current.removeAttribute("aria-hidden");
+      }
+      if (lastFocusedElement.current?.isConnected && document.hasFocus()) {
+        lastFocusedElement.current.focus({ preventScroll: true });
+      }
+    }
+  }, [isReconciling, validationFailed, shieldRevision]);
+
+  useEffect(() => {
+    if (!online || isPending || isError || isReconciling || validationFailed) return;
     // Only an accepted query result may affect local drafts. Putting this in fetchSession would
     // let a cancelled, late /me response clear another account's drafts as a side effect.
     adoptDraftScope(session?.draftScope ?? null);
     adoptCatalogScrollScope(session?.draftScope ?? null);
     adoptOfflineScope(session?.draftScope ?? null);
     setAdoptedDraftScope(session?.draftScope);
-  }, [online, isPending, isError, isReconciling, session]);
+  }, [online, isPending, isError, isReconciling, validationFailed, session]);
 
   useEffect(() => {
-    if (!online || isPending || isError) {
+    if (!online || isPending || isError || isReconciling || validationFailed) {
       return;
     }
 
@@ -65,7 +92,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
       // which is the difference between "your session expired" and a plain login screen.
       replace(hadSession.current ? `${LOGIN_ROUTE}?reason=expired` : LOGIN_ROUTE);
     }
-  }, [online, isPending, isError, session, isPublicAuthRoute, replace]);
+  }, [online, isPending, isError, isReconciling, validationFailed, session, isPublicAuthRoute, replace]);
 
   // Login and register render whatever the session says: they are the destination of every
   // redirect, and gating them on a resolved session would leave a logged-out reader looking at a
@@ -79,7 +106,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   // Another tab's login/logout, or this tab regaining focus, means the cookie underneath this app
   // may no longer name the identity the cache was built for. Nothing protected renders — not even
   // stale data already in the cache — until /api/auth/me has answered again.
-  if (isReconciling) {
+  if (isReconciling && !lastAcceptedSession.current) {
     return <GuardStatus variant="info">Verificando sessão…</GuardStatus>;
   }
 
@@ -92,12 +119,12 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   // with a spinner the moment the retry starts.
   const isRetryingAfterFailure = isPending && isFetching && errorUpdateCount > 0;
 
-  if (isError || isRetryingAfterFailure) {
+  if (!isReconciling && (isError || isRetryingAfterFailure || validationFailed)) {
     return (
       <GuardStatus
         variant="error"
         action={
-          <Button type="button" variant="secondary" disabled={isFetching} onClick={() => refetch()}>
+          <Button type="button" variant="secondary" disabled={isFetching} onClick={() => validationFailed ? retry() : refetch()}>
             {isFetching ? "Tentando…" : "Tentar novamente"}
           </Button>
         }
@@ -107,14 +134,22 @@ export function SessionGuard({ children }: { children: ReactNode }) {
     );
   }
 
-  if (isPending || !session || adoptedDraftScope !== session.draftScope) {
+  if (!isReconciling && (isPending || !session || adoptedDraftScope !== session.draftScope)) {
     return <GuardStatus variant="info">Carregando…</GuardStatus>;
   }
 
+  const displayedSession = isReconciling ? lastAcceptedSession.current : session;
+  if (!displayedSession) return <GuardStatus variant="info">Carregando…</GuardStatus>;
+  if (!isReconciling) lastAcceptedSession.current = displayedSession;
+
   return (
     <>
-      <SessionBar session={session} />
-      {children}
+      <div aria-live="polite" className="sr-only">{isReconciling ? "Verificando sessão…" : ""}</div>
+      <div ref={protectedRoot} key={epoch} data-session-protected className="flex h-screen flex-col" inert={isReconciling} aria-hidden={isReconciling || undefined}
+        style={isReconciling ? { opacity: 0 } : undefined}>
+        <SessionBar session={displayedSession} />
+        {children}
+      </div>
     </>
   );
 }
