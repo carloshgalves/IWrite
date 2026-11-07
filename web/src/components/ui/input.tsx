@@ -5,7 +5,7 @@ export type InputProps = InputHTMLAttributes<HTMLInputElement>;
 export function Input({ className = "", ...props }: InputProps) {
   return (
     <input
-      className={`min-h-10 rounded-md border border-zinc-300 bg-white px-3 py-2 outline-none transition focus:border-zinc-700 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500 ${className}`}
+      className={`min-h-control rounded-editorial-control border border-line-strong bg-surface-panel px-3 py-2 text-ink-primary outline-none transition duration-editorial-fast placeholder:text-ink-muted focus:border-accent-primary focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas motion-reduce:transition-none disabled:cursor-not-allowed disabled:bg-surface-disabled disabled:text-ink-disabled ${className}`}
       {...props}
     />
   );

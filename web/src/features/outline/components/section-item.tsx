@@ -13,6 +13,7 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ChapterItem } from "@/features/outline/components/chapter-item";
 import { CollapseChevronButton } from "@/features/outline/components/collapse-chevron-button";
@@ -176,17 +177,17 @@ export function SectionItem({
               />
             </Field>
             <Field label="Tipo">
-              <select
+              <Select
                 value={sectionType}
                 onChange={(event) => onSectionTypeChange(event.target.value as SectionType)}
-                className="min-h-8 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm outline-none focus:border-zinc-800"
+                className="min-h-control-compact px-2 py-1 text-sm"
               >
                 {sectionTypes.map((type) => (
                   <option key={type} value={type}>
                     {type}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
             <div className="flex gap-2">
               <Button type="submit" size="sm" disabled={updateSectionPending || !sectionTitle.trim()}>

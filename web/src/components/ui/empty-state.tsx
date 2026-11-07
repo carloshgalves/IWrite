@@ -18,10 +18,10 @@ export function EmptyState({ title, description, size = "md", className = "" }: 
   };
 
   return (
-    <div className={`rounded-lg border border-dashed border-zinc-300 bg-white/75 shadow-sm ${sizes[size]} ${className}`}>
-      <h2 className={`font-semibold text-zinc-950 ${titleSizes[size]}`}>{title}</h2>
+    <div className={`rounded-editorial-panel border border-dashed border-line-strong bg-surface-panel shadow-editorial-panel ${sizes[size]} ${className}`}>
+      <h2 className={`font-semibold text-ink-primary ${titleSizes[size]}`}>{title}</h2>
       {description ? (
-        <p className={`${size === "md" ? "mx-auto max-w-md" : ""} mt-2 text-sm leading-6 text-zinc-600`}>
+        <p className={`${size === "md" ? "mx-auto max-w-md" : ""} mt-2 text-sm leading-6 text-ink-muted`}>
           {description}
         </p>
       ) : null}

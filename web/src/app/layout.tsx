@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { QueryProvider } from "@/components/providers/query-provider";
+import { ThemeProvider } from "@/components/providers/theme-provider";
 import { SessionGuard } from "@/features/auth/components/session-guard";
 import { UmamiAnalytics } from "@/lib/analytics/umami-analytics";
 
@@ -15,12 +16,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" data-theme="editorial">
       <body>
         <UmamiAnalytics />
-        <QueryProvider>
-          <SessionGuard>{children}</SessionGuard>
-        </QueryProvider>
+        <ThemeProvider>
+          <QueryProvider>
+            <SessionGuard>{children}</SessionGuard>
+          </QueryProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

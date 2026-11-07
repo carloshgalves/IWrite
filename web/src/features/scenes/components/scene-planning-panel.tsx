@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Textarea } from "@/components/ui/textarea";
+import { Select } from "@/components/ui/select";
 import { useCharacters } from "@/features/characters/api/characters-hooks";
 import { useItems } from "@/features/items/api/items-hooks";
 import { useLocations } from "@/features/locations/api/locations-hooks";
@@ -158,13 +159,13 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
           <div className="grid gap-3">
             <label className="grid gap-1 text-xs">
               <span className="font-medium text-zinc-600">Ponto de vista</span>
-              <select
+              <Select
                 value={povCharacterId}
                 onChange={(event) => {
                   planningMutation.reset();
                   setPovCharacterId(event.target.value);
                 }}
-                className="min-h-9 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-800 focus:ring-2 focus:ring-zinc-200"
+                className="text-sm"
               >
                 <option value="">Nenhum</option>
                 {charactersQuery.data?.map((character) => (
@@ -172,7 +173,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
                     {character.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <PlanningListState
               isLoading={charactersQuery.isLoading}
@@ -183,13 +184,13 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
 
             <label className="grid gap-1 text-xs">
               <span className="font-medium text-zinc-600">Localizacao principal</span>
-              <select
+              <Select
                 value={mainLocationId}
                 onChange={(event) => {
                   planningMutation.reset();
                   setMainLocationId(event.target.value);
                 }}
-                className="min-h-9 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-800 focus:ring-2 focus:ring-zinc-200"
+                className="text-sm"
               >
                 <option value="">Nenhuma</option>
                 {locationsQuery.data?.map((location) => (
@@ -197,7 +198,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
                     {location.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <PlanningListState
               isLoading={locationsQuery.isLoading}
