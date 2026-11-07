@@ -6,7 +6,7 @@ Ela é revisada junto com o código e deve refletir o `master`, sem depender de 
 
 ## Estado desta sincronização
 
-Atualizada em **22 de agosto de 2026** para refletir o produto após as PRs até #159 e a limpeza administrativa pós-disciplina.
+A sincronização ampla original foi feita em **22 de agosto de 2026**, até as PRs #159. **Em 06/11/2026 houve reconciliação administrativa do README, desta Wiki/Roadmap e do plano beta**, sem revalidar automaticamente todas as páginas arquiteturais. Ver [Roadmap.md](Roadmap.md), [#274](https://github.com/carloshgalves/IWrite/issues/274) e [#343](https://github.com/carloshgalves/IWrite/issues/343) para os estados e planos atuais. Páginas históricas remanescentes precisam de revisão incremental nas PRs que alterarem seus domínios.
 
 A versão anterior desta wiki havia sido criada na PR #53 e permanecido congelada no estado da PR #52. Essa defasagem foi corrigida nesta sincronização.
 
