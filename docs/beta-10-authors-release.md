@@ -1,6 +1,17 @@
 # Release gate — beta fechado do IWrite para 10 autores
 
-**Atualizado em 20/10/2026.** Fonte de verdade: [issue #274](https://github.com/carloshgalves/IWrite/issues/274). Este documento descreve o **estado do produto e a sequência para um piloto**, não declara um beta já implantado.
+**Baseline original de 20/10/2026; reconciliado administrativamente em 06/11/2026.** Fonte de verdade: [issue #274](https://github.com/carloshgalves/IWrite/issues/274). Este documento descreve o **estado do produto e a sequência para um piloto**, não declara um beta já implantado.
+
+## Atualização de estado — 06/11/2026
+
+**A release continua NÃO AUTORIZADA para participantes externos.** A fonte canônica de progresso e go/no-go é a [Issue #274](https://github.com/carloshgalves/IWrite/issues/274); esta documentação preserva o contexto do plano original, não seu status antigo como se fosse atual.
+
+- **Entregue no código:** admissão até dez autores (#275), recuperação mínima de cenas (#278); preparo de Compose isolado (PR #333), proteção de visibilidade da IA (PR #332), exercícios sintéticos de backup/restauração e schema real (PRs #335/#336), rascunhos catalográficos e scroll (PR #340/#337), estabilidade do workspace no retorno à aba (PR #342/#341). As duas últimas foram homologadas manualmente no ambiente local e mescladas. Nenhuma entrega de infraestrutura parcial substitui backup **externo** ou HTTPS real.
+- **Próxima etapa de produto definida:** [#343](https://github.com/carloshgalves/IWrite/issues/343), identidade Editorial aprovada para **todas as telas**, executada em tickets pequenos derivados pelo Codex da skill `to-tickets`. [#338](https://github.com/carloshgalves/IWrite/issues/338) coordena auditoria/QA; temas alternativos [#344](https://github.com/carloshgalves/IWrite/issues/344) são futuros e não bloqueiam este beta.
+- **Risco de dados ainda aberto:** #339, gravações concorrentes de Personagens/Itens/Localizações, não corrigido pelas PRs de rascunho/visual.
+- **Gates reais ainda pendentes:** segurança Spring/CVEs #254 (PR #330 Draft); Dependency Review alternativo #334 suspenso e **não equivalente a check aprovado**; hospedagem/TLS/secrets/proxy #279; backup off-host com restauração #85; operação/release/monitoramento #260/#92/#93/#94; privacidade #114; QA humano pós-deploy #276.
+- **AI e colaboração:** a análise de cenas com LLM continua opcional e não é oferecida no piloto inicial; provedor/credenciais serão rediscutidos na #331. Papéis completos, múltiplos workspaces e fluxos editoriais #142/#145–#148 não devem ser confundidos com o requisito de dez autores individuais.
+- **Offline:** lease 72h para escopos suportados, não os antigos 24h de #300/#301; #304/#305/#308 e #314/#315 preservam trabalho e limitações. Retenção local de rascunho (7 dias) não renova autorização offline.
 
 ## Recorte adotado
 
