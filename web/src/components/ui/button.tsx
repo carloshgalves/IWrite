@@ -7,18 +7,18 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 export function Button({ className = "", variant = "primary", size = "md", ...props }: ButtonProps) {
   const variants = {
-    primary: "bg-zinc-900 text-white hover:bg-zinc-700 disabled:bg-zinc-400",
-    secondary: "border border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100",
-    ghost: "text-zinc-700 hover:bg-zinc-100",
+    primary: "bg-accent-primary text-accent-on-primary hover:bg-accent-hover active:bg-accent-hover disabled:bg-surface-disabled disabled:text-ink-disabled disabled:hover:bg-surface-disabled disabled:active:bg-surface-disabled",
+    secondary: "border border-line-strong bg-surface-panel text-ink-primary hover:bg-surface-subtle active:bg-surface-subtle disabled:bg-surface-disabled disabled:text-ink-disabled disabled:hover:bg-surface-disabled disabled:active:bg-surface-disabled",
+    ghost: "text-ink-primary hover:bg-surface-subtle active:bg-surface-subtle disabled:text-ink-disabled disabled:hover:bg-transparent disabled:active:bg-transparent",
   };
   const sizes = {
-    sm: "min-h-8 px-2 py-1",
-    md: "min-h-9 px-3 py-2",
+    sm: "min-h-control-compact px-2 py-1",
+    md: "min-h-control px-3 py-2",
   };
 
   return (
     <button
-      className={`inline-flex items-center justify-center rounded-md text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-70 ${sizes[size]} ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center rounded-editorial-control text-sm font-medium transition duration-editorial-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas motion-reduce:transition-none disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${className}`}
       {...props}
     />
   );

@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Textarea } from "@/components/ui/textarea";
+import { Select } from "@/components/ui/select";
 import type { SceneStatus } from "@/features/scenes/types";
 
 type SceneMetadataFormProps = {
@@ -53,18 +54,18 @@ export function SceneMetadataForm({
 
       <label className="grid gap-1 text-xs">
         <span className="font-medium text-zinc-600">Status</span>
-        <select
+        <Select
           value={status}
           disabled={readOnly}
           onChange={(event) => onStatusChange(event.target.value as SceneStatus)}
-          className="min-h-9 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm outline-none transition focus:border-zinc-800 focus:ring-2 focus:ring-zinc-200"
+          className="text-sm"
         >
           {statuses.map((sceneStatus) => (
             <option key={sceneStatus} value={sceneStatus}>
               {sceneStatus}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
 
       <label className="grid gap-1 text-xs md:col-span-2">

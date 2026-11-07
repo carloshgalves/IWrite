@@ -20,6 +20,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { CSSProperties, Ref } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
@@ -491,8 +492,8 @@ function KanbanSceneCard({
 
       <label className="grid gap-1 text-xs font-medium text-zinc-600">
         Status
-        <select
-          className="min-h-8 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm text-zinc-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+        <Select
+          className="min-h-control-compact px-2 py-1 text-sm"
           value={scene.status}
           disabled={pending || !canMutateStructure}
           aria-label={`Status de ${scene.scene.title}`}
@@ -503,7 +504,7 @@ function KanbanSceneCard({
               {column.label}
             </option>
           ))}
-        </select>
+        </Select>
       </label>
     </article>
   );

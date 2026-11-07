@@ -9,7 +9,7 @@ type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
 export function TextField({ label, className = "", ...props }: TextFieldProps) {
   return (
     <label className="grid gap-1 text-sm">
-      <span className="font-medium text-zinc-700">{label}</span>
+      <span className="font-medium text-ink-muted">{label}</span>
       <Input className={className} {...props} />
     </label>
   );
@@ -22,7 +22,7 @@ type TextAreaFieldProps = TextareaHTMLAttributes<HTMLTextAreaElement> & {
 export function TextAreaField({ label, className = "", ...props }: TextAreaFieldProps) {
   return (
     <label className="grid gap-1 text-sm">
-      <span className="font-medium text-zinc-700">{label}</span>
+      <span className="font-medium text-ink-muted">{label}</span>
       <Textarea className={className} {...props} />
     </label>
   );

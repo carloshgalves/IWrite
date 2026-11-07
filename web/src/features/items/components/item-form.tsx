@@ -6,6 +6,7 @@ import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { CharacterResponse } from "@/features/characters/types";
 import type { ItemRequest, ItemResponse } from "@/features/items/types";
@@ -123,11 +124,11 @@ export function ItemForm({
           </Field>
 
           <Field label="Dono atual">
-            <select
+            <Select
               value={form.currentOwnerCharacterId}
               onChange={(event) => updateField("currentOwnerCharacterId", event.target.value)}
               disabled={isPending || charactersPending}
-              className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 shadow-sm outline-none transition focus:border-zinc-950 focus:ring-2 focus:ring-zinc-200 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500"
+              className="text-sm"
             >
               <option value="">Nenhum dono</option>
               {characters.map((character) => (
@@ -135,7 +136,7 @@ export function ItemForm({
                   {character.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </div>
       </FormSection>

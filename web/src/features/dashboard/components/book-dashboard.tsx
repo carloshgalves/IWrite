@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { updateBook } from "@/features/books/api/books-api";
 import type { DayOfWeek } from "@/features/books/types";
 import { updateWritingGoal } from "@/features/writing-goal/api/writing-goal-api";
@@ -757,10 +758,9 @@ function BookContributionCard({
         ) : contributions && availableContributors.length ? (
           <label className="grid gap-1 text-xs font-medium text-zinc-600">
             Contribuidor
-            <select
+            <Select
               value={contributorId}
               onChange={(event) => setContributorId(event.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900"
             >
               <option value="">Todos os contribuidores</option>
               {availableContributors.map((contributor) => (
@@ -768,7 +768,7 @@ function BookContributionCard({
                   {contributor.displayName}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         ) : null}
       </div>

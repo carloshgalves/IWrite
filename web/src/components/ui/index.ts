@@ -5,5 +5,6 @@ export { EmptyState } from "./empty-state";
 export { ErrorState, LoadingState } from "./feedback";
 export { FeedbackMessage } from "./feedback-message";
 export { Input } from "./input";
+export { Select } from "./select";
 export { TextAreaField, TextField } from "./text-field";
 export { Textarea } from "./textarea";
