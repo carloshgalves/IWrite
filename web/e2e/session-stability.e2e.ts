@@ -181,7 +181,7 @@ for (const scenario of [
   });
 }
 
-for (const mode of ["editor", "planning"] as const) {
+for (const mode of ["editor", "planning", "focus"] as const) {
   test(`${mode} keeps the mounted scene through session validation`, async ({ page }) => {
     let calls = 0;
     let release!: () => void;
@@ -213,6 +213,14 @@ for (const mode of ["editor", "planning"] as const) {
     await page.goto("/books/book-1?sceneId=scene-1");
     await expect(page.getByRole("heading", { name: "Cena sintética" })).toBeVisible();
     if (mode === "planning") await page.getByRole("button", { name: "Expandir planejamento da cena" }).click();
+    if (mode === "focus") {
+      await page.getByRole("button", { name: "Modo foco", exact: true }).click();
+      await expect(page.getByRole("button", { name: "Sair do foco", exact: true })).toBeVisible();
+      const account = page.getByLabel("Conta de Synthetic no workspace Synthetic");
+      await account.click();
+      await expect(page.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Fechar conta" }).click();
+    }
     const field = mode === "planning" ? page.getByRole("textbox", { name: "Objetivo", exact: true }) : page.getByTestId("scene-content-editor");
     await field.fill(mode === "planning" ? "Objetivo sintético" : "Texto editado sintético");
     await expect(field).toBeFocused();

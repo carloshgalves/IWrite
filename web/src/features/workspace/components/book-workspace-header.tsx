@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BookSessionMenu } from "@/features/auth/components/book-session-menu";
 import { Button } from "@/components/ui/button";
 import { ExportManuscriptButton } from "@/features/export/components/export-manuscript-button";
 import { confirmLeavingUnstored } from "@/features/catalog/unstored-drafts";
@@ -52,11 +53,12 @@ export function BookWorkspaceHeader({ bookId, title, wordCount, isOutlineError, 
           <span>IWrite</span>
         </span>
         <span className="book-shell-divider" aria-hidden="true" />
-        <div className="flex min-w-0 items-baseline text-sm">
-          <Link href="/library" onClick={event => { if (!confirmLeavingUnstored()) event.preventDefault(); }} className="shrink-0 text-ink-muted hover:text-ink-primary hover:underline">Workspace</Link>
-          <span className="mx-1 shrink-0 text-ink-muted" aria-hidden="true">›</span>
-          {title ? <h1 className="min-w-0 truncate font-editorial font-semibold text-ink-primary" title={title}>{title}</h1> : <span className="truncate text-ink-muted">{isOutlineError ? "Livro indisponível" : "Carregando livro..."}</span>}
-        </div>
+        <nav aria-label="Localização no workspace" className="flex min-w-0 flex-col text-sm">
+          <span className="text-xs text-ink-muted"><Link href="/library" onClick={event => { if (!confirmLeavingUnstored()) event.preventDefault(); }} className="hover:text-ink-primary hover:underline">Workspace</Link><span className="ml-1" aria-hidden="true">›</span></span>
+          <h1 className={`min-w-0 truncate font-editorial font-semibold ${title ? "text-ink-primary" : "text-ink-muted"}`} title={title}>
+            {title ?? (isOutlineError ? "Livro indisponível" : "Carregando livro...")}
+          </h1>
+        </nav>
       </div>
 
       <nav className="book-shell-navigation min-w-0" aria-label="Navegação do livro">
@@ -69,6 +71,7 @@ export function BookWorkspaceHeader({ bookId, title, wordCount, isOutlineError, 
               variant={mode === destination ? "primary" : "ghost"}
               aria-current={mode === destination ? "page" : undefined}
               className="shrink-0 gap-1.5 whitespace-nowrap rounded-editorial-pill"
+              onFocus={event => event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "nearest" })}
               onClick={() => onModeChange(destination)}
             >
               <NavigationIcon mode={destination} />{label}
@@ -77,11 +80,14 @@ export function BookWorkspaceHeader({ bookId, title, wordCount, isOutlineError, 
         </div>
       </nav>
 
-      <div className="book-shell-actions flex min-w-0 items-center justify-end gap-2">
+      <div className="book-shell-actions flex min-w-0 flex-wrap items-center justify-end gap-2">
         <span data-testid="book-word-count" className="book-shell-count inline-flex shrink-0 justify-center rounded-editorial-pill bg-surface-subtle px-3 py-1.5 text-xs font-semibold tabular-nums text-ink-primary" aria-label={`${count} palavras`}>
           {count} palavras
         </span>
-        {canExportManuscript ? <ExportManuscriptButton bookId={bookId} /> : null}
+        <div className="book-shell-export">
+          {canExportManuscript ? <ExportManuscriptButton bookId={bookId} /> : null}
+        </div>
+        <BookSessionMenu />
       </div>
     </header>
   );

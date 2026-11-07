@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { SessionBar } from "@/features/auth/components/session-bar";
+import { SessionPresentation } from "@/features/auth/components/session-presentation";
 import { BACKEND_UNAVAILABLE_MESSAGE } from "@/features/auth/components/login-form";
 import { adoptCatalogScrollScope } from "@/features/workspace/scene-scroll";
 import { adoptDraftScope } from "@/features/scenes/drafts/draft-store";
@@ -147,8 +148,10 @@ export function SessionGuard({ children }: { children: ReactNode }) {
       <div aria-live="polite" className="sr-only">{isReconciling ? "Verificando sessão…" : ""}</div>
       <div ref={protectedRoot} key={epoch} data-session-protected className="flex h-screen flex-col" inert={isReconciling} aria-hidden={isReconciling || undefined}
         style={isReconciling ? { opacity: 0 } : undefined}>
-        <SessionBar session={displayedSession} />
-        {children}
+        <SessionPresentation.Provider value={displayedSession}>
+          {/^\/books\/[^/]+\/?$/.test(pathname) ? null : <SessionBar session={displayedSession} />}
+          {children}
+        </SessionPresentation.Provider>
       </div>
     </>
   );
