@@ -35,7 +35,23 @@ O `master` já possui:
 - rolagem vertical unificada e toolbar de formatação/salvar acessível em cenas longas;
 - placeholders locais de carregamento e erro sem alterar os guardas de sessão.
 
-## Situação do beta (20/10/2026)
+## Estado administrativo e próximas entregas (06/11/2026)
+
+**Rastreadores canônicos, sem duplicar cronogramas:**
+- **[#274](https://github.com/carloshgalves/IWrite/issues/274)** — release gate do **beta privado de até 10 autores individuais**: prioridade de publicação, dados, segurança e QA, ainda **não liberado**.
+- **[#343](https://github.com/carloshgalves/IWrite/issues/343)** — **redesign Editorial aprovado**, a aplicar ao produto inteiro; o Codex deverá usar a skill versionada `.agents/skills/to-tickets/SKILL.md` para decompor a especificação em tickets antes de codificar. A #338 permanece auditoria/QA visual e a #344 registra tematização futura (não implementação imediata).
+- **[#142](https://github.com/carloshgalves/IWrite/issues/142)** — roadmap **estratégica** de identidade/colaboração avançada, não necessária integralmente aos 10 autores individuais.
+- **[#118](https://github.com/carloshgalves/IWrite/issues/118)** — epic histórica/ampla de Secure Beta, com escopo maior do que o piloto privado #274; não usar como checklist alternativo de go/no-go.
+
+**Entregas de código recentes:** cadastro fechado #275, recuperação de cenas #278, rascunhos dos catálogos **#337 / PR #340**, estabilidade do workspace **#341 / PR #342**, configuração beta #333 e testes de backup/restauração #335/#336. PRs #340 e #342 foram mescladas e houve QA humano do comportamento de retorno de aba/formulário. **Nenhum desses merges prova implantação externa segura ou restore off-host.**
+
+**Abertos e independentes:** concorrência atômica nos catálogos #339; reavaliação Spring CVE #254 (PR #330 Draft); Dependency Review alternativo #334 Draft/suspenso sem gate confiável; infraestrutura/HTTPS #279, backups off-host #85, privacidade #114 e QA #276. A análise de cenas com IA é **opcional e fora do beta fechado**; a arquitetura de provedores/credenciais será revista em #331. Não assumir provedor configurado apenas porque existe código.
+
+**Decisão offline:** o lease antigo de **24h** foi substituído por **72h**; as issues históricas #300/#301/#302 foram consolidadas sob #304 (consulta Owner e limites) e #305 (escrita/sincronização pendente). A expansão multiusuário depende da #308 e das autoridades de domínio. Não confundir retenção de rascunhos de sete dias com autorização de consulta offline.
+
+> Esta atualização não reclassifica o README inteiro como verificação de produção: detalhes datados de 20/10 e entregas acadêmicas permanecem identificados como evidência histórica. Código, issues atuais e CI real devem ser conferidos em cada nova release.
+
+## Situação do beta (20/10/2026 — baseline histórico)
 
 O código de escrita e navegação passou CI de frontend/backend e **14/14 testes Playwright** na versão entregue ao `master@646449b`, com infraestrutura efêmera de teste. Isso **não significa que exista uma hospedagem pública, que dados externos tenham backup/restore testado ou que o beta esteja liberado**.
 
@@ -47,7 +63,7 @@ O código de escrita e navegação passou CI de frontend/backend e **14/14 teste
 
 ## O que está em desenvolvimento
 
-As frentes abertas são rastreadas pelas Issues. A principal sequência atual de identidade e colaboração está em [#142](https://github.com/carloshgalves/IWrite/issues/142):
+As frentes abertas são rastreadas pelas Issues. A **execução imediata do beta** está na #274 e o redesign aprovado na #343. A sequência de identidade e colaboração **de longo prazo** está em [#142](https://github.com/carloshgalves/IWrite/issues/142):
 
 1. [#144](https://github.com/carloshgalves/IWrite/issues/144) — completar perfil e personas;
 2. [#145](https://github.com/carloshgalves/IWrite/issues/145) — papéis e capabilities granulares por livro;
