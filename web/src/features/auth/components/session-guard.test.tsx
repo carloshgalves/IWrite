@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { SessionGuard } from "@/features/auth/components/session-guard";
+import { BookWorkspaceHeader } from "@/features/workspace/components/book-workspace-header";
 import { renderWithClient } from "@/test/test-utils";
 import { adoptDraftScope, listDrafts, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
 import { ApiError } from "@/lib/api/client";
@@ -112,6 +113,31 @@ describe("SessionGuard", () => {
     expect(screen.getByText("Autor A")).toBeInTheDocument();
     expect(screen.getByText("Espaço do Autor A")).toBeInTheDocument();
     expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  test("livro compoe identidade e logout no shell sem barra redundante nem nova consulta de sessao", async () => {
+    navigation.pathname = "/books/book-1";
+    authApi.fetchSession.mockResolvedValue(session);
+    const { queryClient } = renderWithClient(
+      <SessionGuard>
+        <BookWorkspaceHeader bookId="book-1" title="Livro sintético" wordCount={0} isOutlineError={false}
+          canExportManuscript={false} mode="scenes" onModeChange={vi.fn()} />
+      </SessionGuard>
+    );
+    const account = await screen.findByLabelText("Conta de Autor A no workspace Espaço do Autor A");
+    expect(screen.queryByText("Autor A")).not.toBeVisible();
+    expect(screen.getByRole("button", { name: "Sair" })).not.toBeVisible();
+    fireEvent.click(account);
+    expect(screen.getByText("Autor A")).toBeVisible();
+    expect(screen.getByText("Espaço do Autor A")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Sair" })).toHaveLength(1);
+    expect(authApi.fetchSession).toHaveBeenCalledTimes(1);
+
+    queryClient.setQueryData(["books"], [{ id: "book-1", title: "Livro sintético" }]);
+    fireEvent.click(screen.getByRole("button", { name: "Sair" }));
+    await waitFor(() => expect(authApi.logout).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/login"));
+    expect(queryClient.getQueryData(["books"])).toBeUndefined();
   });
 
   test("não revela o workspace durante a validação inicial de sessão, mesmo com filhos prontos", async () => {

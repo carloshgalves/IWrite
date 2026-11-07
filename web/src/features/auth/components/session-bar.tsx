@@ -9,8 +9,6 @@ import { useLogout } from "@/features/auth/session";
  * what is on screen is the same identity the backend uses to scope every query.
  */
 export function SessionBar({ session }: { session: AuthenticatedSession }) {
-  const logout = useLogout();
-
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle bg-surface-panel px-5 py-2 md:px-8">
       <p className="text-sm text-ink-muted">
@@ -18,14 +16,22 @@ export function SessionBar({ session }: { session: AuthenticatedSession }) {
         <span className="px-2 text-line-strong">/</span>
         <span>{session.activeWorkspace.name}</span>
       </p>
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={() => logout.mutate()}
-        disabled={logout.isPending}
-      >
-        {logout.isPending ? "Saindo…" : "Sair"}
-      </Button>
+      <LogoutButton />
     </div>
+  );
+}
+
+export function LogoutButton() {
+  const logout = useLogout();
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="sm"
+      onClick={() => logout.mutate()}
+      disabled={logout.isPending}
+    >
+      {logout.isPending ? "Saindo…" : "Sair"}
+    </Button>
   );
 }
