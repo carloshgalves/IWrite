@@ -45,9 +45,9 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     await page.setViewportSize(viewport);
     const state = await fixture(page);
     await page.getByRole("button", { name: "Selecionar Ana sintética" }).click();
-    await page.getByLabel("Notas", { exact: true }).fill("Edição sintética preservada");
-    const sheet = await page.getByLabel("Notas", { exact: true }).elementHandle();
     await page.screenshot({ path: `/tmp/iwrite-350-page-${viewport.width}.png` });
+    await page.getByRole("textbox", { name: "Notas", exact: true }).fill("Edição sintética preservada");
+    const sheet = await page.getByRole("textbox", { name: "Notas", exact: true }).elementHandle();
     const trigger = page.getByRole("button", { name: "Novo personagem", exact: true });
     await trigger.click();
     const dialog = page.getByRole("dialog", { name: "Novo personagem" });
@@ -59,10 +59,12 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     expect(state.creates).toBe(0);
     for (let i = 0; i < 10; i += 1) {
       await page.keyboard.press("Tab");
+      await expect(dialog, `Tab ${i + 1} keeps the dialog available`).toBeVisible();
       expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
     }
     for (let i = 0; i < 10; i += 1) {
       await page.keyboard.press("Shift+Tab");
+      await expect(dialog, `Shift+Tab ${i + 1} keeps the dialog available`).toBeVisible();
       expect(await dialog.evaluate(element => element.contains(document.activeElement))).toBe(true);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -76,11 +78,11 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
     expect(await sheet!.evaluate(element => element.isConnected)).toBe(true);
-    await expect(page.getByLabel("Notas", { exact: true })).toHaveValue("Edição sintética preservada");
+    await expect(page.getByRole("textbox", { name: "Notas", exact: true })).toHaveValue("Edição sintética preservada");
     await trigger.click();
     await expect(name).toHaveValue("Clara sintética");
     await dialog.getByRole("button", { name: "Criar personagem" }).click();
-    await expect(dialog.getByRole("alert")).toContainText("Falha sintética");
+    await expect(dialog.getByRole("alert")).toContainText("HTTP 500");
     await expect(name).toHaveValue("Clara sintética");
     await dialog.getByRole("button", { name: "Criar personagem" }).click();
     await expect(dialog).toHaveCount(0);
@@ -118,6 +120,7 @@ test("session revalidation and catalog navigation preserve a suspended modal dra
   await expect(name).toHaveValue("Rascunho sintético");
   expect(await name.evaluate((element, saved) => element === saved, original)).toBe(true);
   await page.reload();
+  await page.getByRole("navigation", { name: "Navegação do livro" }).getByRole("button", { name: "Personagens", exact: true }).click();
   await expect(name).toHaveValue("Rascunho sintético");
   expect(state.creates).toBe(0);
 });

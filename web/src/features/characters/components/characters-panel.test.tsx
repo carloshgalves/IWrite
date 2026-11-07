@@ -85,7 +85,7 @@ it("cancel and Escape protect the creation draft, restore focus and leave the se
   expect(within(screen.getByRole("dialog")).getByLabelText("Nome")).toHaveValue("Rascunho de criação");
   view.unmount();
   mount();
-  expect(within(await screen.findByRole("dialog")).getByLabelText("Nome")).toHaveValue("Rascunho de criação");
+  await waitFor(() => expect(within(screen.getByRole("dialog")).getByLabelText("Nome")).toHaveValue("Rascunho de criação"));
   expect(api.createCharacter).not.toHaveBeenCalled();
 });
 
