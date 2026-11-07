@@ -47,10 +47,20 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   useEffect(() => {
     if (charactersQuery.data && !charactersQuery.isError && !charactersQuery.isFetching) setConfirmedProjection(true);
   }, [charactersQuery.data, charactersQuery.isError, charactersQuery.isFetching]);
-  const formId = detailMode === "edit" ? selectedCharacter?.id ?? null : null;
+  const formId = detailMode === "edit" ? selectedCharacter?.id ?? null : createOpen ? "new" : null;
   const scrollKey = draftScope && formId ? catalogScrollKey(draftScope, bookId, "character", formId) : null;
   const [readyKey, setReadyKey] = useState<string | null>(null);
-  const scroll = useScrollRestoration<HTMLElement>(scrollKey, Boolean(scrollKey && readyKey === scrollKey && charactersQuery.data && !(charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status))));
+  const [sessionReady, setSessionReady] = useState(true);
+  const scroll = useScrollRestoration<HTMLElement>(scrollKey, Boolean(scrollKey && readyKey === scrollKey && sessionReady && charactersQuery.data && !(charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status))));
+  useEffect(() => {
+    const protectedRoot = scroll.ref.current?.closest<HTMLElement>("[data-session-protected]");
+    if (!protectedRoot) return;
+    const sync = () => setSessionReady(!protectedRoot.hasAttribute("inert") && !protectedRoot.hidden);
+    const observer = new MutationObserver(sync);
+    observer.observe(protectedRoot, { attributes: true, attributeFilter: ["inert", "hidden"] });
+    sync();
+    return () => observer.disconnect();
+  }, [bookId, scroll.ref]);
   const generation = useRef(0);
   const restored = useRef(false);
   useEffect(() => {
@@ -243,6 +253,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
         ) : null}
       </div>
       {createOpen && charactersQuery.data && !(charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status)) ? <CharacterForm
+        onReady={() => setReadyKey(scrollKey)}
         key={`${draftScope}:${bookId}:new`}
         creationModal
         bookId={bookId}

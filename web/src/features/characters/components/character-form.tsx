@@ -258,7 +258,7 @@ export function CharacterForm({
       </div>
     </form>
   );
-  return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} scrollKey={draftScope && bookId ? catalogScrollKey(draftScope, bookId, "character", "new") : null}>
+  return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} scrollKey={draftScope && bookId ? catalogScrollKey(draftScope, bookId, "character", "new-dialog") : null}>
     <div className="grid min-w-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
       <aside className="border-b border-line-subtle bg-surface-subtle p-5 sm:border-b-0 sm:border-r">
         <p className="font-editorial text-xl text-accent-primary">O elenco da sua história</p>

@@ -94,12 +94,18 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
 
 test("session revalidation and catalog navigation preserve a suspended modal draft and selection", async ({ page }) => {
   const state = await fixture(page);
+  const selected = page.getByRole("button", { name: "Selecionar Ana sintética" });
+  await selected.click();
   await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Novo personagem" });
   const name = dialog.getByLabel("Nome", { exact: true });
   await name.fill("Rascunho sintético");
   const original = await name.elementHandle();
   await name.evaluate(element => (element as HTMLInputElement).setSelectionRange(2, 6));
+  const port = page.getByRole("heading", { name: "Personagens" }).locator("xpath=ancestor::section[1]");
+  await port.evaluate(element => { element.scrollTop = 240; });
+  const position = await port.evaluate(element => element.scrollTop);
+  expect(position).toBeGreaterThan(0);
   let release!: () => void;
   state.sessionGate = new Promise<void>(resolve => { release = resolve; });
   try {
@@ -111,6 +117,8 @@ test("session revalidation and catalog navigation preserve a suspended modal dra
   } finally { release(); }
   await expect(name).toBeVisible();
   await expect(name).toBeFocused();
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => port.evaluate(element => element.scrollTop)).toBe(position);
   expect(await name.evaluate(element => [(element as HTMLInputElement).selectionStart, (element as HTMLInputElement).selectionEnd])).toEqual([2, 6]);
   // Browser history can change the active catalog while a native modal is open.
   await page.evaluate(() => { history.pushState({}, "", "?tab=notebook"); window.dispatchEvent(new PopStateEvent("popstate")); });
