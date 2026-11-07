@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BookWorkspace } from "@/features/workspace/components/book-workspace";
@@ -431,6 +431,47 @@ describe("BookWorkspace initial scene selection", () => {
     mocks.updateScene.mockResolvedValue(sceneForPlanning);
     mocks.updateSceneContent.mockResolvedValue(sceneForPlanning);
     mocks.deleteScene.mockResolvedValue(undefined);
+  });
+
+  test("mostra oito destinos no shell com item ativo acessivel e preserva parametros", async () => {
+    mocks.searchParams = new URLSearchParams("sceneId=scene-1&source=library");
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+
+    const navigation = screen.getByRole("navigation", { name: "Navegação do livro" });
+    const labels = ["Visão geral", "Storyboard", "Kanban", "Cenas", "Personagens", "Localizações", "Itens", "Caderno"];
+    expect(Array.from(navigation.querySelectorAll("button")).map((button) => button.textContent?.trim())).toEqual(labels);
+    expect(screen.getByRole("button", { name: "Cenas" })).toHaveAttribute("aria-current", "page");
+
+    fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
+    expect(screen.getByRole("button", { name: "Personagens" })).toHaveAttribute("aria-current", "page");
+    expect(mocks.routerPush).toHaveBeenCalledWith("/books/book-1?sceneId=scene-1&source=library&tab=characters", { scroll: false });
+  });
+
+  test("reserva o contador e so mostra titulo e total depois do outline autorizado", async () => {
+    let resolveOutline!: (value: BookOutline) => void;
+    mocks.getOutline.mockReturnValue(new Promise<BookOutline>((resolve) => { resolveOutline = resolve; }));
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+
+    const count = screen.getByTestId("book-word-count");
+    expect(count).toHaveTextContent("— palavras");
+    expect(count).toHaveClass("tabular-nums");
+    expect(screen.queryByText("Livro de teste")).not.toBeInTheDocument();
+
+    await act(async () => { resolveOutline({ ...outline, wordCount: 1000000 }); });
+    await waitFor(() => expect(count).toHaveTextContent("1.000.000 palavras"));
+    expect(within(screen.getByRole("banner")).getByRole("heading", { name: "Livro de teste" })).toBeInTheDocument();
+  });
+
+  test("na falha de revalidacao oculta contexto antigo e nao afirma zero palavras", async () => {
+    const { queryClient } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    expect(await within(screen.getByRole("banner")).findByRole("heading", { name: "Livro de teste" })).toBeInTheDocument();
+    expect(screen.getByTestId("book-word-count")).toHaveTextContent("1.200 palavras");
+
+    mocks.getOutline.mockRejectedValue(new Error("network down"));
+    await act(async () => { await queryClient.refetchQueries({ queryKey: queryKeys.outline("book-1") }); });
+
+    await waitFor(() => expect(within(screen.getByRole("banner")).queryByRole("heading", { name: "Livro de teste" })).not.toBeInTheDocument());
+    expect(screen.getByTestId("book-word-count")).toHaveTextContent("— palavras");
   });
 
   test("carrega a cena inicial sem clicar no outline", async () => {
