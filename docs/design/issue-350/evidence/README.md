@@ -23,3 +23,16 @@ Capturas sintéticas do Chromium em 1440×900 após o redesign:
 - [Notas](create-notas.png)
 
 A homologação visual e a verificação humana com leitor de tela permanecem pendentes.
+
+## Checkpoint de refinamento — 08/11/2026
+
+As quatro imagens acima foram atualizadas em Chromium, 1440×900, com dados
+sintéticos sobre a implementação `991f7a6`. A composição mantém duas colunas,
+abas e rodapé da referência, adaptados aos tokens Editorial. As imagens não
+constituem homologação humana.
+
+A execução Playwright teve cinco cenários aprovados e um cenário novo reprovado:
+com textos longos e zoom CSS de 200% em 720×450, o rodapé extrapolou a área
+visível. Essa evidência é um bloqueio em aberto; o teste de regressão permanece
+no repositório para orientar a correção. A preservação da rolagem por aba também
+requer investigação. Não remover o estado Draft.

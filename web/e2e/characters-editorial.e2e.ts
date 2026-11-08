@@ -210,3 +210,28 @@ test("an incomplete numeric age cannot silently clear the saved age", async ({ p
   expect(state.updates).toBe(0);
   await expect(page.getByText("Alterações salvas", { exact: true })).toHaveCount(0);
 });
+
+
+test("long summary stays contained and actions remain reachable at responsive sizes and zoom", async ({ page }) => {
+  await fixture(page);
+  await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Novo personagem" });
+  const longText = "PersonagemSintetico".repeat(20);
+  await dialog.getByLabel("Nome", { exact: true }).fill(longText);
+  await dialog.getByLabel("Apelido (opcional)").fill(longText);
+  await dialog.getByLabel("Função narrativa").fill(longText);
+  for (const size of [{ width: 1440, height: 900 }, { width: 820, height: 540 }, { width: 375, height: 667 }, { width: 720, height: 450 }]) {
+    await page.setViewportSize(size);
+    await page.evaluate(zoom => { document.documentElement.style.zoom = zoom; }, size.width === 720 ? "200%" : "");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    for (const name of ["Cancelar", "Criar personagem"]) {
+      const box = await dialog.getByRole("button", { name, exact: true }).boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(size.width);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+    }
+  }
+});
