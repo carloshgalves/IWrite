@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
 import { catalogScrollKey, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
@@ -74,7 +74,9 @@ export function CharacterForm({
   const errorId = useId();
   // Keep the existing complete draft schema, including drafts created before the modal.
   const recoveredDetails = [form.age, form.sex, form.goal, form.conflict, form.arc, form.physicalDescription, form.personality, form.biography, form.notes].some(Boolean);
-  const minimal = creationModal && !recoveredDetails;
+  const [expanded, setExpanded] = useState(false);
+  useLayoutEffect(() => { if (recoveredDetails) setExpanded(true); }, [recoveredDetails]);
+  const minimal = creationModal && !expanded && !recoveredDetails;
   function handleCancel() {
     if (isPending) return;
     if (creationModal && dirty && !window.confirm("Fechar a criação? O rascunho será mantido neste dispositivo quando disponível.")) return;

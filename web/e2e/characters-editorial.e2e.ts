@@ -131,6 +131,11 @@ test("session revalidation and catalog navigation preserve a suspended modal dra
   await page.getByRole("navigation", { name: "Navegação do livro" }).getByRole("button", { name: "Personagens", exact: true }).click();
   await expect(name).toHaveValue("Rascunho sintético");
   expect(state.creates).toBe(0);
+  page.on("dialog", prompt => prompt.accept());
+  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(selected).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("textbox", { name: "Notas", exact: true })).toHaveValue("Notas sintéticas");
+  await expect.poll(() => port.evaluate(element => element.scrollTop)).toBe(position);
 });
 
 

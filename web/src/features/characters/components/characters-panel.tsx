@@ -27,6 +27,7 @@ type CharactersPanelProps = {
 };
 
 type DetailMode = "empty" | "edit";
+const CHARACTER_SELECTION_KIND = "character-selection";
 
 export function CharactersPanel({ bookId }: CharactersPanelProps) {
   const draftScope = useQueryClient().getQueryData<AuthenticatedSession>(SESSION_QUERY_KEY)?.draftScope;
@@ -42,6 +43,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   useEffect(() => {
     if (draftScope && charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status)) {
       clearCatalogScrollPositions(draftScope, bookId, "character");
+      clearCatalogScrollPositions(draftScope, bookId, CHARACTER_SELECTION_KIND);
     }
   }, [draftScope, bookId, charactersQuery.error]);
   useEffect(() => {
@@ -66,19 +68,27 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   useEffect(() => {
     if (restored.current || !draftScope || !charactersQuery.data || charactersQuery.isError || charactersQuery.isFetching) return;
     restored.current = true;
+    const selectedId = readActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND);
+    const restoredSelection = charactersQuery.data.find(item => item.id === selectedId);
+    if (restoredSelection) {
+      setSelectedCharacter(restoredSelection);
+      setDetailMode("edit");
+    } else if (selectedId) {
+      setActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND, null);
+    }
     const active = readActiveCatalogForm(draftScope, bookId, "character");
     if (active === "new") { setCreateOpen(true); return; }
     const activeEntity = charactersQuery.data.find(item => item.id === active);
-    if (activeEntity) { setSelectedCharacter(activeEntity); setDetailMode("edit"); return; }
+    if (activeEntity) { setSelectedCharacter(activeEntity); setDetailMode("edit"); setActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND, activeEntity.id); return; }
     const memoryId = findUnstoredEntity(draftScope, bookId, "character");
     if (memoryId === "new") { setCreateOpen(true); return; }
     const memoryEntity = charactersQuery.data.find(item => item.id === memoryId);
-    if (memoryEntity) { setSelectedCharacter(memoryEntity); setDetailMode("edit"); return; }
+    if (memoryEntity) { setSelectedCharacter(memoryEntity); setDetailMode("edit"); setActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND, memoryEntity.id); return; }
     const drafts = listCatalogDrafts(draftScope, bookId, "character");
     for (const draft of drafts) {
       if (draft.entityId === "new") { setCreateOpen(true); return; }
       const entity = charactersQuery.data.find(item => item.id === draft.entityId);
-      if (entity) { setSelectedCharacter(entity); setDetailMode("edit"); return; }
+      if (entity) { setSelectedCharacter(entity); setDetailMode("edit"); setActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND, entity.id); return; }
     }
   }, [draftScope, bookId, charactersQuery.data, charactersQuery.isError, charactersQuery.isFetching]);
 
@@ -101,6 +111,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
     if (!confirmLeavingUnstored("character")) return;
     generation.current += 1;
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", character.id);
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND, character.id);
     setSelectedCharacter(character);
     setDetailMode("edit");
     setSuccessMessage(null);
@@ -113,6 +124,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
     if (!confirmLeavingUnstored("character")) return;
     generation.current += 1;
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", null);
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND, null);
     setSelectedCharacter(null);
     setDetailMode("empty");
     setSuccessMessage(null);
@@ -151,6 +163,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
         onSaved();
         if (requestGeneration !== generation.current) return;
         if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", character.id);
+        if (draftScope) setActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND, character.id);
         setCreateOpen(false);
         setSelectedCharacter(character);
         setDetailMode("edit");
@@ -187,6 +200,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
         if (selectedCharacter?.id === character.id) {
           generation.current += 1;
           if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", null);
+          if (draftScope) setActiveCatalogForm(draftScope, bookId, CHARACTER_SELECTION_KIND, null);
           setSelectedCharacter(null);
           setDetailMode("empty");
         }

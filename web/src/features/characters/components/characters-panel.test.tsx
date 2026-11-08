@@ -125,6 +125,24 @@ it("recovers every field of a legacy creation draft without dropping hidden data
   await waitFor(() => expect(api.createCharacter).toHaveBeenCalledWith("book", { ...fields, age: 42 }));
 });
 
+it("keeps recovered detailed fields mounted when their last value is cleared", async () => {
+  const { saveCatalogDraft } = await import("@/features/catalog/catalog-drafts");
+  saveCatalogDraft({
+    id: "legacy-notes", scope: "scope", bookId: "book", kind: "character", entityId: "new", revision: null,
+    updatedAt: Date.now(),
+    fields: { name: "Legado sintético", nickname: "", age: "", sex: "", narrativeFunction: "", goal: "", conflict: "", arc: "", physicalDescription: "", personality: "", biography: "", notes: "Última nota" },
+  });
+  mount();
+  const dialog = await screen.findByRole("dialog");
+  const notes = await within(dialog).findByLabelText("Notas");
+  notes.focus();
+  fireEvent.change(notes, { target: { value: "" } });
+  expect(notes).toBeInTheDocument();
+  expect(notes).toHaveFocus();
+  fireEvent.change(notes, { target: { value: "Nova nota" } });
+  expect(notes).toHaveValue("Nova nota");
+});
+
 it("preserves the full edit and shows conflict feedback on an actual HTTP 409", async () => {
   mount();
   fireEvent.click(await screen.findByRole("button", { name: /Selecionar Ana/ }));
