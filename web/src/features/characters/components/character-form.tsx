@@ -111,7 +111,7 @@ export function CharacterForm({
     if (!form.name.trim()) {
       setValidationField("name");
       setValidationMessage("Informe o nome do personagem.");
-      if (creationModal) setActiveTab(0);
+      if (creationModal) selectTab(0);
       event.currentTarget.querySelector("input")?.focus();
       return;
     }
@@ -119,7 +119,7 @@ export function CharacterForm({
     const age = form.age.trim() ? Number(form.age) : null;
     if (age !== null && (!Number.isInteger(age) || age < 0)) {
       setValidationField("age");
-      if (creationModal) setActiveTab(0);
+      if (creationModal) selectTab(0);
       event.currentTarget.querySelector<HTMLInputElement>('input[type="number"]')?.focus();
       setValidationMessage("A idade deve ser zero ou maior.");
       return;
@@ -150,7 +150,7 @@ export function CharacterForm({
   const tabs = ["Identidade", "Motivação", "Descrição", "Notas"];
   const tabHasContent = [[form.name, form.nickname, form.age, form.sex, form.narrativeFunction], [form.goal, form.conflict, form.arc], [form.physicalDescription, form.personality, form.biography], [form.notes]].map(values => values.some(value => Boolean(value.trim())));
   const fields = (
-    <form onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
+    <form onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { selectTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
       <div className={creationModal ? "shrink-0 border-b border-line-subtle px-5 py-4" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>

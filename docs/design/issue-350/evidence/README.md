@@ -36,3 +36,9 @@ com textos longos e zoom CSS de 200% em 720×450, o rodapé extrapolou a área
 visível. Essa evidência é um bloqueio em aberto; o teste de regressão permanece
 no repositório para orientar a correção. A preservação da rolagem por aba também
 requer investigação. Não remover o estado Draft.
+
+Revisão independente de `f7ebcdf`: alternância em memória passou no teste
+Chromium, mas as posições ainda não sobrevivem ao F5. A validação passou a usar
+o mesmo caminho de troca de abas; essa sequência específica ainda exige teste.
+O corte em zoom segue aberto. A suíte completa, lint e build passaram em
+`2a0cadd`; não são resultados do HEAD posterior.
