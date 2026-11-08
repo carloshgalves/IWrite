@@ -235,3 +235,18 @@ test("long summary stays contained and actions remain reachable at responsive si
     }
   }
 });
+
+test("restores each tab's scroll position when switching", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 540 });
+  await fixture(page);
+  await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Novo personagem" });
+  await dialog.getByRole("tab", { name: "Motivação" }).click();
+  const scroll = dialog.locator("[data-character-form-scroll]");
+  await scroll.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  const position = await scroll.evaluate(element => element.scrollTop);
+  expect(position).toBeGreaterThan(0);
+  await dialog.getByRole("tab", { name: "Notas" }).click();
+  await dialog.getByRole("tab", { name: "Motivação" }).click();
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+});

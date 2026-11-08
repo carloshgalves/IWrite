@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { catalogScrollKey, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
@@ -70,6 +70,20 @@ export function CharacterForm({
   const tabId = useId();
   const [dialogReady, setDialogReady] = useState(false);
   const contentScroll = useScrollRestoration<HTMLDivElement>(creationModal && draftScope && bookId ? catalogScrollKey(draftScope, bookId, "character", "new-dialog") : null, dialogReady);
+  const tabPositions = useRef<number[]>([0, 0, 0, 0]);
+  const switchedTab = useRef(false);
+  function selectTab(next: number) {
+    if (next === activeTab) return;
+    tabPositions.current[activeTab] = contentScroll.ref.current?.scrollTop ?? 0;
+    switchedTab.current = true;
+    setActiveTab(next);
+  }
+  useLayoutEffect(() => {
+    if (switchedTab.current && contentScroll.ref.current) {
+      contentScroll.ref.current.scrollTop = tabPositions.current[activeTab];
+      switchedTab.current = false;
+    }
+  }, [activeTab, contentScroll.ref]);
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
   const [validationField, setValidationField] = useState<"name" | "age" | null>(null);
   useEffect(() => { onReady?.(); }, [onReady]);
@@ -147,14 +161,14 @@ export function CharacterForm({
       </div>
 
       {creationModal && <div role="tablist" aria-label="Seções do personagem" className="flex shrink-0 overflow-x-auto border-b border-line-subtle px-4">
-        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} tabIndex={activeTab === index ? 0 : -1} onClick={() => setActiveTab(index)} onKeyDown={event => {
+        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} tabIndex={activeTab === index ? 0 : -1} onClick={() => selectTab(index)} onKeyDown={event => {
           let next = index;
           if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
           else if (event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
           else if (event.key === "Home") next = 0;
           else if (event.key === "End") next = tabs.length - 1;
           else return;
-          event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
+          event.preventDefault(); selectTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
         }} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-primary hover:border-line-strong"}`}>{tab}{tabHasContent[index] && <span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent-primary align-middle" />}</button>)}
       </div>}
       <div data-character-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5" : "grid gap-4"}>
