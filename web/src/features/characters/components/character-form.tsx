@@ -134,6 +134,7 @@ export function CharacterForm({
   }, [creationModal, validationField, activeTab, tabId]);
 
   const tabs = ["Identidade", "Motivação", "Descrição", "Notas"];
+  const tabHasContent = [[form.name, form.nickname, form.age, form.sex, form.narrativeFunction], [form.goal, form.conflict, form.arc], [form.physicalDescription, form.personality, form.biography], [form.notes]].map(values => values.some(value => Boolean(value.trim())));
   const fields = (
     <form onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
       <div className={creationModal ? "shrink-0 border-b border-line-subtle px-5 py-4" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
@@ -154,7 +155,7 @@ export function CharacterForm({
           else if (event.key === "End") next = tabs.length - 1;
           else return;
           event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
-        }} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-muted"}`}>{tab}</button>)}
+        }} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-muted"}`}>{tab}{tabHasContent[index] && <span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent-primary align-middle" />}</button>)}
       </div>}
       <div data-character-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5" : "grid gap-4"}>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
@@ -290,7 +291,7 @@ export function CharacterForm({
     <div className="grid h-[min(650px,calc(100dvh-2rem))] min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:grid-rows-1">
       <aside className="flex items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-3 sm:flex-col sm:justify-center sm:border-b-0 sm:border-r sm:p-6 sm:text-center">
         <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:h-24 sm:w-24 sm:text-3xl">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
-        <div><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">O elenco da sua história</p><p className="mt-1 font-editorial text-xl text-ink-primary">{form.name.trim() || "Novo personagem"}</p><p className="text-sm text-ink-muted">{form.narrativeFunction.trim() || "Sua história começa aqui"}</p></div>
+        <div><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">O elenco da sua história</p><p className="mt-1 font-editorial text-xl text-ink-primary">{form.name.trim() || "Novo personagem"}</p><p className="text-sm text-ink-muted">{form.nickname.trim() ? `“${form.nickname.trim()}”` : "Apelido não informado"}</p><p className="mt-2 text-sm font-medium text-ink-primary">{form.narrativeFunction.trim() || "Função narrativa não informada"}</p><div className="mt-4 hidden border-t border-line-subtle pt-4 sm:block"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">Objetivo</p><p className="mt-2 line-clamp-4 break-words text-sm text-ink-muted">{form.goal.trim() || "O objetivo aparecerá aqui quando informado."}</p></div></div>
       </aside>
       {fields}
     </div>
@@ -329,7 +330,7 @@ function CreationDialog({ titleId, onCancel, onVisibility, children }: { titleId
     syncVisibility();
     return () => { observer.disconnect(); dialog.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
   }, [ref, onVisibility]);
-  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={keepFocusInside} onCancel={event => { event.preventDefault(); onCancel(); }} className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
+  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={keepFocusInside} onCancel={event => { event.preventDefault(); onCancel(); }} className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
     {children}
   </dialog>;
 }
@@ -390,7 +391,7 @@ function TextAreaField({
         rows={rows}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled}
-        className="resize-y"
+        className="max-h-48 min-h-20 resize-y"
       />
     </Field>
   );

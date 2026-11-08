@@ -203,10 +203,15 @@ it("navigates creation tabs with the keyboard and preserves fields in one payloa
   const tabs = within(dialog).getAllByRole("tab");
   expect(tabs.map(tab => tab.textContent)).toEqual(["Identidade", "Motivação", "Descrição", "Notas"]);
   fireEvent.change(within(dialog).getByLabelText("Nome"), { target: { value: "Lia" } });
+  fireEvent.change(within(dialog).getByLabelText("Apelido (opcional)"), { target: { value: "Li" } });
+  fireEvent.change(within(dialog).getByLabelText("Função narrativa"), { target: { value: "Exploradora" } });
+  expect(within(dialog).getByText("“Li”")).toBeVisible();
+  expect(within(dialog).getByText("Exploradora")).toBeVisible();
   tabs[0].focus(); fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
   expect(tabs[1]).toHaveFocus();
   expect(tabs[1]).toHaveAttribute("aria-selected", "true");
   fireEvent.change(within(dialog).getByLabelText("Objetivo"), { target: { value: "Encontrar" } });
+  expect(within(dialog.querySelector("aside")!).getByText("Encontrar")).toBeVisible();
   fireEvent.click(tabs[2]);
   fireEvent.change(within(dialog).getByLabelText("Biografia"), { target: { value: "Viajante" } });
   fireEvent.click(tabs[3]);
