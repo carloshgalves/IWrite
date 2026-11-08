@@ -202,7 +202,9 @@ it("navigates creation tabs with the keyboard and preserves fields in one payloa
   const dialog = screen.getByRole("dialog");
   const tabs = within(dialog).getAllByRole("tab");
   expect(tabs.map(tab => tab.textContent)).toEqual(["Identidade", "Motivação", "Descrição", "Notas"]);
+  expect(within(dialog).getByRole("status")).toHaveTextContent("Novo rascunho");
   fireEvent.change(within(dialog).getByLabelText("Nome"), { target: { value: "Lia" } });
+  expect(within(dialog).getByRole("status")).toHaveTextContent("Rascunho local");
   fireEvent.change(within(dialog).getByLabelText("Apelido (opcional)"), { target: { value: "Li" } });
   fireEvent.change(within(dialog).getByLabelText("Função narrativa"), { target: { value: "Exploradora" } });
   expect(within(dialog).getByText("“Li”")).toBeVisible();
