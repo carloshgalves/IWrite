@@ -1,34 +1,44 @@
 # Referências visuais — Issue #350 (Personagens)
 
-Estas imagens foram **anexadas e aprovadas pelo proprietário em 07/11/2026** e são registros fiéis dos prints fornecidos, convertidos para WebP **sem perda de pixels** para versionamento. Não foram geradas ou reinterpretadas nesta entrega.
+Estas referências documentam a apresentação de **Personagens** no Design System Editorial. A especificação funcional é a [Issue #350](https://github.com/carloshgalves/IWrite/issues/350), subordinada à [#343](https://github.com/carloshgalves/IWrite/issues/343). A identidade visual global é definida pelo [mockup Editorial aprovado](../editorial-approved-2026-11-06.webp), os tokens da #348 e o shell da #349.
 
-## 1. Modal de criação — referência complementar (imagem 1)
+## Referências aprovadas pelo proprietário em 07/11/2026
 
-![Modal de criação de personagem — referência externa](./modal-criacao-personagem-referencia.webp)
+### Imagem 1 — inspiração do modal de criação
 
-Arquivo: `modal-criacao-personagem-referencia.webp`.
+![Referência externa para o modal de criação de personagem](./modal-criacao-personagem-referencia.webp)
 
-- Referência **do componente de criação**: layout amplo, dividido em painel de resumo à esquerda e formulário em seções/abas à direita.
-- A captura reproduz uma interface externa (LocalProse) **em francês**. Traduzir TODOS os rótulos e mensagens para **português brasileiro**. **Não copiar** marcas, retrato, textos demonstrativos ou recursos externos.
-- Adequar os campos estritamente ao domínio e à API existentes do IWrite. **Não introduzir** geração por IA nem upload de avatar só porque aparecem na inspiração; IA não estará disponível no beta inicial.
-- Manter semântica, teclado, foco, rascunho e confirmação conforme #350 e #343.
+Arquivo: `modal-criacao-personagem-referencia.webp` (captura original enviada pelo proprietário, convertida a WebP sem perda).
 
-## 2. Página de Personagens — referência complementar aprovada (imagem 2)
+- **Usar a organização visual em dois painéis**: contextualização à esquerda e entrada de dados à direita.
+- A captura mostra um aplicativo externo em **francês**. Todos os textos da aplicação devem estar em **português brasileiro**; não copiar marca, retrato, textos ilustrativos ou identidade da ferramenta externa.
+- O modal real abre apenas mediante a ação **Novo personagem**, mantém foco acessível e rascunho, e só persiste ao confirmar.
+- O domínio e a API existentes determinam os campos. **Não criar avatar, geração por IA, tags, novas abas, novos campos, endpoints ou funcionalidades** apenas porque aparecem na imagem. A IA de análise de cenas não integra o beta inicial.
 
-![Página de Personagens sem modal aberto](./pagina-personagens-sem-modal.webp)
+### Imagem 2 — página de Personagens sem modal aberto
 
-Arquivo: `pagina-personagens-sem-modal.webp`.
+![Referência aprovada da página com catálogo e ficha sem modal aberto](./pagina-personagens-sem-modal.webp)
 
-- Esta é a **composição da página**, **sem** modal de criação aberto: catálogo/busca à esquerda e ficha selecionada à direita, com **vão estreito, consistente e sem coluna vazia** entre os painéis.
-- O botão «Novo personagem» nessa tela **abre o modal da referência 1**; não exibir um terceiro card interposto entre catálogo e ficha.
-- Nome, personagens e números mostrados na captura são **dados ilustrativos**, não dados a fixar no código.
-- Paleta, fontes, tokens semânticos e estados dos controles devem utilizar o **tema Editorial já mesclado** na #348, bem como o cabeçalho da #349.
-- Preservar todo o conteúdo, campos, autorizações, rascunhos, seleção e rolagem existentes.
+Arquivo: `pagina-personagens-sem-modal.webp` (captura original enviada pelo proprietário, convertida a WebP sem perda).
 
-## Prioridade entre referências
+- Catálogo, pesquisa e ações à **esquerda**; ficha selecionada à **direita**.
+- **Vão estreito, consistente e sem terceira coluna/card** entre lista e ficha.
+- O botão **Novo personagem** abre o modal inspirado na imagem 1. Não exibir criação permanentemente entre os painéis.
+- Personagens, nomes, funções e números são dados ilustrativos. Respeitar conteúdo real, autorizações, rascunhos, seleção, rolagem e contratos existentes.
+- Paleta, tipografia, tokens e estados dos controles **continuam os do tema Editorial já mesclado**, não necessariamente as cores exatas das imagens.
 
-1. **Contrato funcional**: Issue [#350](https://github.com/carloshgalves/IWrite/issues/350), subordinada à especificação [#343](https://github.com/carloshgalves/IWrite/issues/343).
-2. **Identidade visual global**: mockup [Editorial aprovado](../editorial-approved-2026-11-06.webp), tokens da #348 e shell da #349.
-3. **Estas duas referências de #350**: modal da imagem 1 e distribuição dos painéis da imagem 2.
+## Referência complementar em português da PR #365
 
-São imagens de referência **para revisão e implementação futura**, não implementação da interface por esta PR. Nenhum código de produto é alterado.
+![Conceito complementar de modal em português](./modal-novo-personagem-pt.svg)
+
+O mockup `modal-novo-personagem-pt.svg` já estava incorporado à `master` pela PR #365. Ilustra uma alternativa literária contemporânea com papel/noz, iniciais no lugar de fotos e textos em português. **Permanece disponível** e não substitui as duas imagens originais aprovadas acima nem a referência canônica global.
+
+## Precedência e escopo de implementação
+
+1. **Regras e critérios**: #350 e #343; contratos de backend, campos, autorização e acessibilidade existentes prevalecem sobre qualquer mockup.
+2. **Identidade global**: Editorial aprovado, #348 e #349.
+3. **Composição específica**: imagem 2 define a distribuição da página; imagem 1 inspira exclusivamente o modal; o SVG em português é referência complementar, sem obrigação de replicar recursos não suportados.
+
+A ficha por trás do modal não deve permanecer interativa enquanto ele estiver aberto. As imagens não são dados de produção nem código da aplicação.
+
+**Escopo desta PR documental (#364):** incorporar as duas imagens do usuário e reconciliar este índice com o SVG já mesclado pela #365. **Não modifica o frontend/backend, não implementa nem encerra a #350 e não altera a PR de implementação #367.** A fidelidade visual e o aceite funcional permanecem sujeitos à homologação humana.
