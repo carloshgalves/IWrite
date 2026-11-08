@@ -386,7 +386,7 @@ describe("narrative entity panels", () => {
     const view = render(panel());
     fireEvent.click(screen.getByRole("button", { name: button }));
     fireEvent.change(activeForm().getByLabelText("Nome"), { target: { value: "Rascunho sintético" } });
-    const port = (screen.queryByRole("dialog") ?? screen.getByRole("heading", { name: heading }).closest("section")!);
+    const port = (screen.queryByRole("dialog")?.querySelector<HTMLElement>("[data-character-form-scroll]") ?? screen.getByRole("heading", { name: heading }).closest("section")!);
     port.scrollTop = 420;
     fireEvent.scroll(port);
     fireEvent.focus(window);
@@ -394,7 +394,7 @@ describe("narrative entity panels", () => {
     view.unmount();
     render(panel());
     expect(activeForm().getByLabelText("Nome")).toHaveValue("Rascunho sintético");
-    expect((screen.queryByRole("dialog") ?? screen.getByRole("heading", { name: heading }).closest("section")!).scrollTop).toBe(420);
+    expect((screen.queryByRole("dialog")?.querySelector<HTMLElement>("[data-character-form-scroll]") ?? screen.getByRole("heading", { name: heading }).closest("section")!).scrollTop).toBe(420);
   });
 
   test.each([
@@ -408,19 +408,19 @@ describe("narrative entity panels", () => {
     const view = render(panel());
     fireEvent.click(screen.getByRole("button", { name: button }));
     const initialName = (activeForm().getByLabelText("Nome") as HTMLInputElement).value;
-    const port = (screen.queryByRole("dialog") ?? screen.getByRole("heading", { name: heading }).closest("section")!);
+    const port = (screen.queryByRole("dialog")?.querySelector<HTMLElement>("[data-character-form-scroll]") ?? screen.getByRole("heading", { name: heading }).closest("section")!);
     port.scrollTop = 270;
     fireEvent.scroll(port);
     view.unmount();
     render(panel());
     expect(activeForm().getByLabelText("Nome")).toHaveValue(initialName);
-    expect((screen.queryByRole("dialog") ?? screen.getByRole("heading", { name: heading }).closest("section")!).scrollTop).toBe(270);
+    expect((screen.queryByRole("dialog")?.querySelector<HTMLElement>("[data-character-form-scroll]") ?? screen.getByRole("heading", { name: heading }).closest("section")!).scrollTop).toBe(270);
   });
 
   test("posições são separadas entre criar e editar a mesma categoria", () => {
     render(<CharactersPanel bookId="book-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
-    const port = (screen.queryByRole("dialog") ?? screen.getByRole("heading", { name: "Personagens" }).closest("section")!);
+    const port = (screen.queryByRole("dialog")?.querySelector<HTMLElement>("[data-character-form-scroll]") ?? screen.getByRole("heading", { name: "Personagens" }).closest("section")!);
     port.scrollTop = 420;
     fireEvent.scroll(port);
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancelar" }));
@@ -430,7 +430,7 @@ describe("narrative entity panels", () => {
     sheetPort.scrollTop = 180;
     fireEvent.scroll(sheetPort);
     fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
-    expect(screen.getByRole("dialog").scrollTop).toBe(420);
+    expect(screen.getByRole("dialog").querySelector<HTMLElement>("[data-character-form-scroll]")!.scrollTop).toBe(420);
     expect(sheetPort.scrollTop).toBe(180);
   });
 
@@ -438,18 +438,18 @@ describe("narrative entity panels", () => {
     const view = render(<CharactersPanel bookId="book-1" />);
     fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
     fireEvent.change(activeForm().getByLabelText("Nome"), { target: { value: "Nome sintético" } });
-    const port = (screen.queryByRole("dialog") ?? screen.getByRole("heading", { name: "Personagens" }).closest("section")!);
+    const port = (screen.queryByRole("dialog")?.querySelector<HTMLElement>("[data-character-form-scroll]") ?? screen.getByRole("heading", { name: "Personagens" }).closest("section")!);
     port.scrollTop = 310;
     fireEvent.scroll(port);
     view.unmount();
     hooks.useCharacters.mockReturnValue({ ...query([character]), isFetching: true });
     const pending = render(<CharactersPanel bookId="book-1" />);
     expect(screen.queryByLabelText("Nome")).not.toBeInTheDocument();
-    expect((screen.queryByRole("dialog") ?? screen.getByRole("heading", { name: "Personagens" }).closest("section")!).scrollTop).toBe(0);
+    expect((screen.queryByRole("dialog")?.querySelector<HTMLElement>("[data-character-form-scroll]") ?? screen.getByRole("heading", { name: "Personagens" }).closest("section")!).scrollTop).toBe(0);
     hooks.useCharacters.mockReturnValue(query([character]));
     pending.rerender(<CharactersPanel bookId="book-1" />);
     expect(activeForm().getByLabelText("Nome")).toHaveValue("Nome sintético");
-    expect((screen.queryByRole("dialog") ?? screen.getByRole("heading", { name: "Personagens" }).closest("section")!).scrollTop).toBe(310);
+    expect((screen.queryByRole("dialog")?.querySelector<HTMLElement>("[data-character-form-scroll]") ?? screen.getByRole("heading", { name: "Personagens" }).closest("section")!).scrollTop).toBe(310);
     hooks.useCharacters.mockReturnValue({ ...query([character]), isError: true, error: new ApiError("Negado", 403) });
     pending.rerender(<CharactersPanel bookId="book-1" />);
     expect(screen.queryByLabelText("Nome")).not.toBeInTheDocument();

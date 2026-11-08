@@ -59,14 +59,23 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     await dialog.getByLabel("Idade", { exact: true }).fill("27");
     await dialog.getByLabel("Sexo", { exact: true }).fill("Feminino");
     await dialog.getByLabel("Função narrativa").fill("Mentora");
+    await dialog.getByRole("tab", { name: "Motivação" }).click();
     await dialog.getByLabel("Objetivo", { exact: true }).fill("Ensinar cartografia");
     await dialog.getByLabel("Conflito", { exact: true }).fill("Teme confiar");
     await dialog.getByLabel("Arco", { exact: true }).fill("Aprende a delegar");
+    await dialog.getByRole("tab", { name: "Descrição" }).click();
     await dialog.getByLabel("Descrição física", { exact: true }).fill("Cabelos grisalhos");
     await dialog.getByLabel("Personalidade", { exact: true }).fill("Paciente");
     await dialog.getByLabel("Biografia", { exact: true }).fill("Viajante experiente");
-    await dialog.getByLabel("Notas", { exact: true }).fill("Conhece a região");
+    await dialog.getByRole("tab", { name: "Notas" }).click();
+    await dialog.getByRole("textbox", { name: "Notas", exact: true }).fill("Conhece a região");
     expect(state.creates).toBe(0);
+    if (viewport.width === 1440) {
+      for (const [tab, file] of [["Identidade", "identidade"], ["Motivação", "motivacao"], ["Descrição", "descricao"], ["Notas", "notas"]]) {
+        await dialog.getByRole("tab", { name: tab }).click();
+        await page.screenshot({ path: `../docs/design/issue-350/evidence/create-${file}.png` });
+      }
+    }
     for (let i = 0; i < 10; i += 1) {
       await page.keyboard.press("Tab");
       await expect(dialog, `Tab ${i + 1} keeps the dialog available`).toBeVisible();
@@ -106,12 +115,15 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     await expect(dialog.getByLabel("Idade", { exact: true })).toHaveValue("27");
     await expect(dialog.getByLabel("Sexo", { exact: true })).toHaveValue("Feminino");
     await expect(dialog.getByLabel("Função narrativa")).toHaveValue("Mentora");
+    await dialog.getByRole("tab", { name: "Motivação" }).click();
     await expect(dialog.getByRole("textbox", { name: "Objetivo" })).toHaveValue("Ensinar cartografia");
     await expect(dialog.getByRole("textbox", { name: "Conflito" })).toHaveValue("Teme confiar");
     await expect(dialog.getByRole("textbox", { name: "Arco" })).toHaveValue("Aprende a delegar");
+    await dialog.getByRole("tab", { name: "Descrição" }).click();
     await expect(dialog.getByRole("textbox", { name: "Descrição física" })).toHaveValue("Cabelos grisalhos");
     await expect(dialog.getByRole("textbox", { name: "Personalidade" })).toHaveValue("Paciente");
     await expect(dialog.getByRole("textbox", { name: "Biografia" })).toHaveValue("Viajante experiente");
+    await dialog.getByRole("tab", { name: "Notas" }).click();
     await expect(dialog.getByRole("textbox", { name: "Notas" })).toHaveValue("Conhece a região");
     await dialog.getByRole("button", { name: "Criar personagem" }).click();
     await expect(dialog).toHaveCount(0);

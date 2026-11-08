@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { catalogScrollKey, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
@@ -66,6 +66,10 @@ export function CharacterForm({
   onSubmit,
 }: CharacterFormProps) {
   const { form, setForm, conflict, dirty, storageFailed, discard, captureSave, drafts, recoverDraft, discardDraft } = useCatalogForm(character, emptyForm, toFormState, Boolean(successMessage), { scope: draftScope, bookId, kind: "character" });
+  const [activeTab, setActiveTab] = useState(0);
+  const tabId = useId();
+  const [dialogReady, setDialogReady] = useState(false);
+  const contentScroll = useScrollRestoration<HTMLDivElement>(creationModal && draftScope && bookId ? catalogScrollKey(draftScope, bookId, "character", "new-dialog") : null, dialogReady);
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
   const [validationField, setValidationField] = useState<"name" | "age" | null>(null);
   useEffect(() => { onReady?.(); }, [onReady]);
@@ -93,6 +97,7 @@ export function CharacterForm({
     if (!form.name.trim()) {
       setValidationField("name");
       setValidationMessage("Informe o nome do personagem.");
+      if (creationModal) setActiveTab(0);
       event.currentTarget.querySelector("input")?.focus();
       return;
     }
@@ -100,6 +105,7 @@ export function CharacterForm({
     const age = form.age.trim() ? Number(form.age) : null;
     if (age !== null && (!Number.isInteger(age) || age < 0)) {
       setValidationField("age");
+      if (creationModal) setActiveTab(0);
       event.currentTarget.querySelector<HTMLInputElement>('input[type="number"]')?.focus();
       setValidationMessage("A idade deve ser zero ou maior.");
       return;
@@ -121,23 +127,42 @@ export function CharacterForm({
     }, captureSave());
   }
 
+  useEffect(() => {
+    if (creationModal && validationField && activeTab === 0) {
+      document.getElementById(`${tabId}-${validationField}`)?.focus();
+    }
+  }, [creationModal, validationField, activeTab, tabId]);
+
+  const tabs = ["Identidade", "Motivação", "Descrição", "Notas"];
   const fields = (
-    <form onSubmit={handleSubmit} className="grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4">
+    <form onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
+      <div className={creationModal ? "shrink-0 border-b border-line-subtle px-5 py-4" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
           <p className="text-sm text-ink-muted">{creationModal ? "Preencha a ficha narrativa antes de criar." : "Edite a ficha narrativa completa do personagem."}</p>
         </div>
 
-        <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>
-          Cancelar
-        </Button>
+        {!creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
       </div>
 
+      {creationModal && <div role="tablist" aria-label="Seções do personagem" className="flex shrink-0 overflow-x-auto border-b border-line-subtle px-4">
+        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} tabIndex={activeTab === index ? 0 : -1} onClick={() => setActiveTab(index)} onKeyDown={event => {
+          let next = index;
+          if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
+          else if (event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = tabs.length - 1;
+          else return;
+          event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
+        }} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-muted"}`}>{tab}</button>)}
+      </div>}
+      <div data-character-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5" : "grid gap-4"}>
+      <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
       <FormSection title="Dados básicos">
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Nome" className="md:col-span-2">
             <Input
+              id={creationModal ? `${tabId}-name` : undefined}
               aria-invalid={validationField === "name"}
               aria-describedby={validationField === "name" ? errorId : undefined}
               value={form.name}
@@ -164,6 +189,7 @@ export function CharacterForm({
           </Field>
           <Field label="Idade">
             <Input
+              id={creationModal ? `${tabId}-age` : undefined}
               aria-invalid={validationField === "age"}
               aria-describedby={validationField === "age" ? errorId : undefined}
               type="number"
@@ -182,6 +208,8 @@ export function CharacterForm({
         </div>
       </FormSection>
 
+      </div>
+      <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-1` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-1` : undefined} hidden={creationModal && activeTab !== 1}>
       <FormSection title="Motivação narrativa">
         <TextAreaField
           label="Objetivo"
@@ -203,6 +231,8 @@ export function CharacterForm({
         />
       </FormSection>
 
+      </div>
+      <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-2` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-2` : undefined} hidden={creationModal && activeTab !== 2}>
       <FormSection title="Descrição">
         <TextAreaField
           label="Descrição física"
@@ -224,6 +254,8 @@ export function CharacterForm({
         />
       </FormSection>
 
+      </div>
+      <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-3` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-3` : undefined} hidden={creationModal && activeTab !== 3}>
       <FormSection title="Notas">
         <TextAreaField
           label="Notas"
@@ -235,6 +267,7 @@ export function CharacterForm({
       </FormSection>
 
 
+      </div>
       <DraftChoices disabled={isPending} drafts={drafts} onRecover={recoverDraft} onDiscard={discardDraft} />
       {dirty ? <p role="status">Rascunho não salvo</p> : null}
       {storageFailed ? <FeedbackMessage variant="error">Não foi possível guardar o rascunho neste dispositivo. Copie o conteúdo antes de sair.</FeedbackMessage> : null}
@@ -244,28 +277,28 @@ export function CharacterForm({
       {errorMessage ? <FeedbackMessage variant="error">{errorMessage}</FeedbackMessage> : null}
 
       {isPending ? <p role="status">Salvando personagem…</p> : successMessage && !dirty ? <FeedbackMessage variant="success">Alterações salvas</FeedbackMessage> : null}
-      <div className="border-t border-line-subtle pt-4">
+      </div>
+      <div className={creationModal ? "flex shrink-0 justify-end gap-3 border-t border-line-subtle bg-surface-panel px-5 py-4" : "border-t border-line-subtle pt-4"}>
+        {creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
         <Button type="submit" disabled={isPending || conflict}>
           {isPending ? "Salvando..." : isEditing ? "Salvar alterações" : "Criar personagem"}
         </Button>
       </div>
     </form>
   );
-  return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} scrollKey={draftScope && bookId ? catalogScrollKey(draftScope, bookId, "character", "new-dialog") : null}>
-    <div className="grid min-w-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <aside className="border-b border-line-subtle bg-surface-subtle p-5 sm:border-b-0 sm:border-r">
-        <p className="font-editorial text-xl text-accent-primary">O elenco da sua história</p>
-        <p className="mt-3 text-sm leading-6 text-ink-muted">Dê nome a quem move sua narrativa. Depois, desenvolva motivações, conflitos e a trajetória do personagem na ficha completa.</p>
+  return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} onVisibility={setDialogReady}>
+    <div className="grid h-[min(650px,calc(100dvh-2rem))] min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:grid-rows-1">
+      <aside className="flex items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-3 sm:flex-col sm:justify-center sm:border-b-0 sm:border-r sm:p-6 sm:text-center">
+        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:h-24 sm:w-24 sm:text-3xl">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
+        <div><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">O elenco da sua história</p><p className="mt-1 font-editorial text-xl text-ink-primary">{form.name.trim() || "Novo personagem"}</p><p className="text-sm text-ink-muted">{form.narrativeFunction.trim() || "Sua história começa aqui"}</p></div>
       </aside>
       {fields}
     </div>
   </CreationDialog> : fields;
 }
 
-function CreationDialog({ titleId, onCancel, scrollKey, children }: { titleId: string; onCancel: () => void; scrollKey: string | null; children: ReactNode }) {
-  const [ready, setReady] = useState(false);
-  const scroll = useScrollRestoration<HTMLDialogElement>(scrollKey, ready);
-  const ref = scroll.ref;
+function CreationDialog({ titleId, onCancel, onVisibility, children }: { titleId: string; onCancel: () => void; onVisibility: (ready: boolean) => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = ref.current;
@@ -283,19 +316,20 @@ function CreationDialog({ titleId, onCancel, scrollKey, children }: { titleId: s
         if (dialog.contains(document.activeElement)) focused = document.activeElement as HTMLElement;
         position = dialog.scrollTop;
         dialog.close();
+        onVisibility(false);
       } else if (!suspended && !dialog.open) {
         dialog.showModal();
+        onVisibility(true);
         focused?.focus({ preventScroll: true });
         dialog.scrollTop = position;
-        setReady(true);
       }
     }
     const observer = new MutationObserver(syncVisibility);
     ancestors.forEach(element => observer.observe(element, { attributes: true, attributeFilter: ["hidden", "inert"] }));
     syncVisibility();
     return () => { observer.disconnect(); dialog.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
-  }, [ref]);
-  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onScroll={scroll.onScroll} onKeyDown={keepFocusInside} onCancel={event => { event.preventDefault(); onCancel(); }} className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
+  }, [ref, onVisibility]);
+  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={keepFocusInside} onCancel={event => { event.preventDefault(); onCancel(); }} className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-3xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
     {children}
   </dialog>;
 }
@@ -304,7 +338,7 @@ function keepFocusInside(event: KeyboardEvent<HTMLDialogElement>) {
   if (event.key !== "Tab") return;
   const controls = [...event.currentTarget.querySelectorAll<HTMLElement>(
     'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-  )].filter(element => element.getClientRects().length > 0 && !element.closest("[hidden], [inert]"));
+  )].filter(element => element.tabIndex >= 0 && element.getClientRects().length > 0 && !element.closest("[hidden], [inert]"));
   if (!controls.length) return;
   const first = controls[0];
   const last = controls[controls.length - 1];

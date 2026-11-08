@@ -12,3 +12,14 @@ manuscrito real foi usado. O indicador circular de desenvolvimento nas capturas
 
 Estas imagens apoiam a revisão visual humana exigida pela #350 e pela #343.
 O aceite visual, a aprovação da PR e o merge permanecem decisões humanas.
+
+## Redesign do modal — quatro abas
+
+Capturas sintéticas do Chromium em 1440×900 após o redesign:
+
+- [Identidade](create-identidade.png)
+- [Motivação](create-motivacao.png)
+- [Descrição](create-descricao.png)
+- [Notas](create-notas.png)
+
+A homologação visual e a verificação humana com leitor de tela permanecem pendentes.
