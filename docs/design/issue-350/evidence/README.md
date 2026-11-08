@@ -42,3 +42,12 @@ Chromium, mas as posições ainda não sobrevivem ao F5. A validação passou a 
 o mesmo caminho de troca de abas; essa sequência específica ainda exige teste.
 O corte em zoom segue aberto. A suíte completa, lint e build passaram em
 `2a0cadd`; não são resultados do HEAD posterior.
+
+## Correção das pendências
+
+O teste Chromium passou após o ajuste de altura e distribuição do modal: verifica
+os limites da aba, do campo de nome e das ações com texto longo em 1440×900,
+820×540, 375×667 e zoom CSS 200% em 720×450. A rolagem agora tem chave por aba,
+conta e obra; o teste cobre troca causada por validação e F5. Foram atualizadas
+as quatro capturas sintéticas acima. Zoom CSS é uma simulação; a homologação
+humana, inclusive com zoom real do navegador, permanece necessária.

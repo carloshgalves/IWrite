@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { catalogScrollKey, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
@@ -69,21 +69,7 @@ export function CharacterForm({
   const [activeTab, setActiveTab] = useState(0);
   const tabId = useId();
   const [dialogReady, setDialogReady] = useState(false);
-  const contentScroll = useScrollRestoration<HTMLDivElement>(creationModal && draftScope && bookId ? catalogScrollKey(draftScope, bookId, "character", "new-dialog") : null, dialogReady);
-  const tabPositions = useRef<number[]>([0, 0, 0, 0]);
-  const switchedTab = useRef(false);
-  function selectTab(next: number) {
-    if (next === activeTab) return;
-    tabPositions.current[activeTab] = contentScroll.ref.current?.scrollTop ?? 0;
-    switchedTab.current = true;
-    setActiveTab(next);
-  }
-  useLayoutEffect(() => {
-    if (switchedTab.current && contentScroll.ref.current) {
-      contentScroll.ref.current.scrollTop = tabPositions.current[activeTab];
-      switchedTab.current = false;
-    }
-  }, [activeTab, contentScroll.ref]);
+  const contentScroll = useScrollRestoration<HTMLDivElement>(creationModal && draftScope && bookId ? catalogScrollKey(draftScope, bookId, "character", `new-dialog-tab-${activeTab}`) : null, dialogReady);
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
   const [validationField, setValidationField] = useState<"name" | "age" | null>(null);
   useEffect(() => { onReady?.(); }, [onReady]);
@@ -111,7 +97,7 @@ export function CharacterForm({
     if (!form.name.trim()) {
       setValidationField("name");
       setValidationMessage("Informe o nome do personagem.");
-      if (creationModal) selectTab(0);
+      if (creationModal) setActiveTab(0);
       event.currentTarget.querySelector("input")?.focus();
       return;
     }
@@ -119,7 +105,7 @@ export function CharacterForm({
     const age = form.age.trim() ? Number(form.age) : null;
     if (age !== null && (!Number.isInteger(age) || age < 0)) {
       setValidationField("age");
-      if (creationModal) selectTab(0);
+      if (creationModal) setActiveTab(0);
       event.currentTarget.querySelector<HTMLInputElement>('input[type="number"]')?.focus();
       setValidationMessage("A idade deve ser zero ou maior.");
       return;
@@ -150,26 +136,26 @@ export function CharacterForm({
   const tabs = ["Identidade", "Motivação", "Descrição", "Notas"];
   const tabHasContent = [[form.name, form.nickname, form.age, form.sex, form.narrativeFunction], [form.goal, form.conflict, form.arc], [form.physicalDescription, form.personality, form.biography], [form.notes]].map(values => values.some(value => Boolean(value.trim())));
   const fields = (
-    <form onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { selectTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
-      <div className={creationModal ? "shrink-0 border-b border-line-subtle px-5 py-4" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
+    <form onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
+      <div className={creationModal ? "shrink-0 border-b border-line-subtle px-5 py-4 [@media(max-height:550px)_and_(max-width:720px)]:py-1" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
-          <p className="text-sm text-ink-muted">{creationModal ? "Preencha a ficha narrativa antes de criar." : "Edite a ficha narrativa completa do personagem."}</p>
+          <p className="text-sm text-ink-muted [@media(max-height:550px)_and_(max-width:720px)]:hidden">{creationModal ? "Preencha a ficha narrativa antes de criar." : "Edite a ficha narrativa completa do personagem."}</p>
         </div>
 
         {!creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
       </div>
 
       {creationModal && <div role="tablist" aria-label="Seções do personagem" className="flex shrink-0 overflow-x-auto border-b border-line-subtle px-4">
-        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} tabIndex={activeTab === index ? 0 : -1} onClick={() => selectTab(index)} onKeyDown={event => {
+        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} tabIndex={activeTab === index ? 0 : -1} onClick={() => setActiveTab(index)} onKeyDown={event => {
           let next = index;
           if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
           else if (event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
           else if (event.key === "Home") next = 0;
           else if (event.key === "End") next = tabs.length - 1;
           else return;
-          event.preventDefault(); selectTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
-        }} className={`shrink-0 border-b-2 px-3 py-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-primary hover:border-line-strong"}`}>{tab}{tabHasContent[index] && <span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent-primary align-middle" />}</button>)}
+          event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
+        }} className={`shrink-0 border-b-2 px-3 py-3 text-sm [@media(max-height:550px)_and_(max-width:720px)]:py-1 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-primary hover:border-line-strong"}`}>{tab}{tabHasContent[index] && <span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent-primary align-middle" />}</button>)}
       </div>}
       <div data-character-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5" : "grid gap-4"}>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
@@ -293,8 +279,8 @@ export function CharacterForm({
 
       {!creationModal && isPending ? <p role="status">Salvando personagem…</p> : !creationModal && successMessage && !dirty ? <FeedbackMessage variant="success">Alterações salvas</FeedbackMessage> : null}
       </div>
-      <div className={creationModal ? "flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle bg-surface-panel px-5 py-3" : "border-t border-line-subtle pt-4"}>
-        {creationModal && <p role="status" className={`mr-auto text-xs ${errorMessage || storageFailed || conflict ? "text-red-700" : "text-ink-muted"}`}>{isPending ? "Salvando…" : errorMessage || conflict ? "Erro ao salvar" : storageFailed ? "Alterações não salvas" : dirty ? "Rascunho local" : "Novo rascunho"}</p>}
+      <div className={creationModal ? "flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle bg-surface-panel px-5 py-3 [@media(max-height:550px)_and_(max-width:720px)]:py-1 [@media(max-height:550px)_and_(max-width:720px)]:gap-1 [@media(max-height:550px)_and_(max-width:720px)]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:text-xs" : "border-t border-line-subtle pt-4"}>
+        {creationModal && <p role="status" className={`mr-auto text-xs [@media(max-height:550px)_and_(max-width:720px)]:absolute [@media(max-height:550px)_and_(max-width:720px)]:right-2 [@media(max-height:550px)_and_(max-width:720px)]:top-2 ${errorMessage || storageFailed || conflict ? "text-red-700" : "text-ink-muted"}`}><span className="[@media(max-height:550px)_and_(max-width:720px)]:hidden">{isPending ? "Salvando…" : errorMessage || conflict ? "Erro ao salvar" : storageFailed ? "Alterações não salvas" : dirty ? "Rascunho local" : "Novo rascunho"}</span><span className="hidden [@media(max-height:550px)_and_(max-width:720px)]:inline">{isPending ? "Salvando" : errorMessage || conflict || storageFailed ? "Erro" : dirty ? "Local" : "Novo"}</span></p>}
         {creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
         <Button type="submit" disabled={isPending || conflict}>
           {isPending ? "Salvando..." : isEditing ? "Salvar alterações" : "Criar personagem"}
@@ -303,9 +289,9 @@ export function CharacterForm({
     </form>
   );
   return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} onVisibility={setDialogReady}>
-    <div className="grid h-[min(650px,calc(100dvh-2rem))] min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:grid-rows-1">
-      <aside className="flex items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-3 sm:flex-col sm:justify-center sm:border-b-0 sm:border-r sm:p-6 sm:text-center">
-        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:h-24 sm:w-24 sm:text-3xl">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
+    <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:grid-rows-1">
+      <aside className="flex items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-3 sm:flex-col sm:justify-center sm:border-b-0 sm:border-r sm:p-6 sm:text-center [@media(max-height:550px)_and_(max-width:720px)]:max-h-16 [@media(max-height:550px)_and_(max-width:720px)]:flex-row [@media(max-height:550px)_and_(max-width:720px)]:overflow-hidden [@media(max-height:550px)_and_(max-width:720px)]:p-2">
+        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:h-24 sm:w-24 sm:text-3xl [@media(max-height:550px)_and_(max-width:720px)]:h-10 [@media(max-height:550px)_and_(max-width:720px)]:w-10 [@media(max-height:550px)_and_(max-width:720px)]:text-base">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
         <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">O elenco da sua história</p><p className="mt-1 line-clamp-2 break-all font-editorial text-xl text-ink-primary">{form.name.trim() || "Novo personagem"}</p><p className="line-clamp-1 break-all text-sm text-ink-muted">{form.nickname.trim() ? `“${form.nickname.trim()}”` : "Apelido não informado"}</p><p className="mt-2 line-clamp-2 break-all text-sm font-medium text-ink-primary">{form.narrativeFunction.trim() || "Função narrativa não informada"}</p><div className="mt-4 hidden border-t border-line-subtle pt-4 sm:block"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">Objetivo</p><p className="mt-2 line-clamp-4 break-words text-sm text-ink-muted">{form.goal.trim() || "O objetivo aparecerá aqui quando informado."}</p></div></div>
       </aside>
       {fields}
@@ -345,7 +331,7 @@ function CreationDialog({ titleId, onCancel, onVisibility, children }: { titleId
     syncVisibility();
     return () => { observer.disconnect(); dialog.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
   }, [ref, onVisibility]);
-  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={keepFocusInside} onCancel={event => { event.preventDefault(); onCancel(); }} className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
+  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={keepFocusInside} onCancel={event => { event.preventDefault(); onCancel(); }} className="fixed inset-4 m-auto h-[650px] max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
     {children}
   </dialog>;
 }

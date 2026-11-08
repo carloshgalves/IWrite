@@ -225,6 +225,18 @@ test("long summary stays contained and actions remain reachable at responsive si
     await page.evaluate(zoom => { document.documentElement.style.zoom = zoom; }, size.width === 720 ? "200%" : "");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(dialog.getByRole("status")).toBeVisible();
+    for (const control of [dialog.getByRole("tab", { name: "Identidade" }), dialog.getByLabel("Nome", { exact: true })]) {
+      const box = await control.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.y).toBeGreaterThanOrEqual(0);
+      expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+    }
+    await dialog.getByLabel("Nome", { exact: true }).scrollIntoViewIfNeeded();
+    const scrollBox = await dialog.locator("[data-character-form-scroll]").boundingBox();
+    const nameBox = await dialog.getByLabel("Nome", { exact: true }).boundingBox();
+    expect(nameBox!.y).toBeGreaterThanOrEqual(scrollBox!.y);
+    expect(nameBox!.y + nameBox!.height).toBeLessThanOrEqual(scrollBox!.y + scrollBox!.height);
     for (const name of ["Cancelar", "Criar personagem"]) {
       const box = await dialog.getByRole("button", { name, exact: true }).boundingBox();
       expect(box).not.toBeNull();
@@ -246,7 +258,12 @@ test("restores each tab's scroll position when switching", async ({ page }) => {
   await scroll.evaluate(element => { element.scrollTop = element.scrollHeight; });
   const position = await scroll.evaluate(element => element.scrollTop);
   expect(position).toBeGreaterThan(0);
-  await dialog.getByRole("tab", { name: "Notas" }).click();
+  await dialog.getByRole("button", { name: "Criar personagem" }).click();
+  await expect(dialog.getByLabel("Nome", { exact: true })).toBeFocused();
+  await dialog.getByRole("tab", { name: "Motivação" }).click();
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+  await page.reload();
+  await expect(dialog).toBeVisible();
   await dialog.getByRole("tab", { name: "Motivação" }).click();
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
 });
