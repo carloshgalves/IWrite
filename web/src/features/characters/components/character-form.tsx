@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { catalogScrollKey, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
@@ -72,11 +72,6 @@ export function CharacterForm({
   const isEditing = Boolean(character);
   const titleId = useId();
   const errorId = useId();
-  // Keep the existing complete draft schema, including drafts created before the modal.
-  const recoveredDetails = [form.age, form.sex, form.goal, form.conflict, form.arc, form.physicalDescription, form.personality, form.biography, form.notes].some(Boolean);
-  const [expanded, setExpanded] = useState(false);
-  useLayoutEffect(() => { if (recoveredDetails) setExpanded(true); }, [recoveredDetails]);
-  const minimal = creationModal && !expanded && !recoveredDetails;
   function handleCancel() {
     if (isPending) return;
     if (creationModal && dirty && !window.confirm("Fechar a criação? O rascunho será mantido neste dispositivo quando disponível.")) return;
@@ -131,7 +126,7 @@ export function CharacterForm({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4">
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
-          <p className="text-sm text-ink-muted">{creationModal ? "Comece pelo nome. Complete a ficha depois de criar." : "Edite a ficha narrativa completa do personagem."}</p>
+          <p className="text-sm text-ink-muted">{creationModal ? "Preencha a ficha narrativa antes de criar." : "Edite a ficha narrativa completa do personagem."}</p>
         </div>
 
         <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>
@@ -167,7 +162,6 @@ export function CharacterForm({
               disabled={isPending}
             />
           </Field>
-          {!minimal ? <>
           <Field label="Idade">
             <Input
               aria-invalid={validationField === "age"}
@@ -185,11 +179,9 @@ export function CharacterForm({
           </Field>
 
 
-          </> : null}
         </div>
       </FormSection>
 
-      {!minimal ? <>
       <FormSection title="Motivação narrativa">
         <TextAreaField
           label="Objetivo"
@@ -242,7 +234,6 @@ export function CharacterForm({
         />
       </FormSection>
 
-      </> : null}
 
       <DraftChoices disabled={isPending} drafts={drafts} onRecover={recoverDraft} onDiscard={discardDraft} />
       {dirty ? <p role="status">Rascunho não salvo</p> : null}

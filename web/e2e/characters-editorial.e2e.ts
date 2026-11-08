@@ -5,7 +5,7 @@ const headers = { "X-IWrite-Session-Scope": "synthetic-character-scope" };
 const base = { id: "ana", bookId: "catalog-book", name: "Ana sintética", nickname: "An", age: 31, sex: "F", narrativeFunction: "Protagonista", goal: "Encontrar um mapa", conflict: "Medo de falhar", arc: "Confiança", physicalDescription: "Alta", personality: "Curiosa", biography: "Cartógrafa", notes: "Notas sintéticas", createdAt: "2026-01-01", updatedAt: "2026-01-01" };
 async function fixture(page: Page) {
   const characters = [base, { ...base, id: "bia", name: "Bia sintética", narrativeFunction: "Aliada" }];
-  const state = { creates: 0, deletes: 0, updates: 0, sessionRequests: 0, sessionGate: Promise.resolve() };
+  const state: { creates: number; deletes: number; updates: number; sessionRequests: number; sessionGate: Promise<void>; lastPayload?: Record<string, unknown> } = { creates: 0, deletes: 0, updates: 0, sessionRequests: 0, sessionGate: Promise.resolve() };
   await page.route("**/api/**", async route => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/auth/me") {
@@ -18,6 +18,7 @@ async function fixture(page: Page) {
     if (path === "/api/books/catalog-book/characters") {
       if (route.request().method() === "POST") {
         state.creates += 1;
+        state.lastPayload = route.request().postDataJSON();
         if (state.creates === 1) return route.fulfill({ headers, status: 500, json: { message: "Falha sintética ao criar" } });
         const saved = { ...base, ...route.request().postDataJSON(), id: "created" };
         characters.push(saved);
@@ -55,7 +56,16 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     await expect(name).toBeFocused();
     await name.fill("Clara sintética");
     await dialog.getByLabel("Apelido (opcional)").fill("Clá");
+    await dialog.getByLabel("Idade", { exact: true }).fill("27");
+    await dialog.getByLabel("Sexo", { exact: true }).fill("Feminino");
     await dialog.getByLabel("Função narrativa").fill("Mentora");
+    await dialog.getByLabel("Objetivo", { exact: true }).fill("Ensinar cartografia");
+    await dialog.getByLabel("Conflito", { exact: true }).fill("Teme confiar");
+    await dialog.getByLabel("Arco", { exact: true }).fill("Aprende a delegar");
+    await dialog.getByLabel("Descrição física", { exact: true }).fill("Cabelos grisalhos");
+    await dialog.getByLabel("Personalidade", { exact: true }).fill("Paciente");
+    await dialog.getByLabel("Biografia", { exact: true }).fill("Viajante experiente");
+    await dialog.getByLabel("Notas", { exact: true }).fill("Conhece a região");
     expect(state.creates).toBe(0);
     for (let i = 0; i < 10; i += 1) {
       await page.keyboard.press("Tab");
@@ -69,6 +79,14 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await page.setViewportSize({ width: 720, height: 450 });
+    await page.evaluate(() => { document.documentElement.style.zoom = "200%"; });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(dialog.getByRole("textbox", { name: "Notas" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Criar personagem" })).toBeVisible();
+    await page.evaluate(() => { document.documentElement.style.zoom = ""; });
+    await page.setViewportSize(viewport);
     await page.screenshot({ path: `/tmp/iwrite-350-modal-${viewport.width}.png` });
     page.once("dialog", d => d.dismiss());
     await page.keyboard.press("Escape");
@@ -84,10 +102,32 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     await dialog.getByRole("button", { name: "Criar personagem" }).click();
     await expect(dialog.getByRole("alert")).toContainText("HTTP 500");
     await expect(name).toHaveValue("Clara sintética");
+    await expect(dialog.getByLabel("Apelido (opcional)")).toHaveValue("Clá");
+    await expect(dialog.getByLabel("Idade", { exact: true })).toHaveValue("27");
+    await expect(dialog.getByLabel("Sexo", { exact: true })).toHaveValue("Feminino");
+    await expect(dialog.getByLabel("Função narrativa")).toHaveValue("Mentora");
+    await expect(dialog.getByRole("textbox", { name: "Objetivo" })).toHaveValue("Ensinar cartografia");
+    await expect(dialog.getByRole("textbox", { name: "Conflito" })).toHaveValue("Teme confiar");
+    await expect(dialog.getByRole("textbox", { name: "Arco" })).toHaveValue("Aprende a delegar");
+    await expect(dialog.getByRole("textbox", { name: "Descrição física" })).toHaveValue("Cabelos grisalhos");
+    await expect(dialog.getByRole("textbox", { name: "Personalidade" })).toHaveValue("Paciente");
+    await expect(dialog.getByRole("textbox", { name: "Biografia" })).toHaveValue("Viajante experiente");
+    await expect(dialog.getByRole("textbox", { name: "Notas" })).toHaveValue("Conhece a região");
     await dialog.getByRole("button", { name: "Criar personagem" }).click();
     await expect(dialog).toHaveCount(0);
+    expect(state.lastPayload).toEqual({ name: "Clara sintética", nickname: "Clá", age: 27, sex: "Feminino", narrativeFunction: "Mentora", goal: "Ensinar cartografia", conflict: "Teme confiar", arc: "Aprende a delegar", physicalDescription: "Cabelos grisalhos", personality: "Paciente", biography: "Viajante experiente", notes: "Conhece a região" });
     await expect(page.getByLabel("Nome", { exact: true })).toHaveValue("Clara sintética");
-    await expect(page.getByLabel("Biografia", { exact: true })).toBeAttached();
+    await expect(page.getByLabel("Apelido", { exact: true })).toHaveValue("Clá");
+    await expect(page.getByLabel("Idade", { exact: true })).toHaveValue("27");
+    await expect(page.getByLabel("Sexo", { exact: true })).toHaveValue("Feminino");
+    await expect(page.getByLabel("Função narrativa", { exact: true })).toHaveValue("Mentora");
+    await expect(page.getByRole("textbox", { name: "Objetivo" })).toHaveValue("Ensinar cartografia");
+    await expect(page.getByRole("textbox", { name: "Conflito" })).toHaveValue("Teme confiar");
+    await expect(page.getByRole("textbox", { name: "Arco" })).toHaveValue("Aprende a delegar");
+    await expect(page.getByRole("textbox", { name: "Descrição física" })).toHaveValue("Cabelos grisalhos");
+    await expect(page.getByRole("textbox", { name: "Personalidade" })).toHaveValue("Paciente");
+    await expect(page.getByRole("textbox", { name: "Biografia" })).toHaveValue("Viajante experiente");
+    await expect(page.getByRole("textbox", { name: "Notas" })).toHaveValue("Conhece a região");
     expect(state.creates).toBe(2);
   });
 }
@@ -120,6 +160,13 @@ test("session revalidation and catalog navigation preserve a suspended modal dra
   await expect(selected).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => port.evaluate(element => element.scrollTop)).toBe(position);
   expect(await name.evaluate(element => [(element as HTMLInputElement).selectionStart, (element as HTMLInputElement).selectionEnd])).toEqual([2, 6]);
+  for (const shortcut of ["Control+Tab", "Alt+Tab"]) {
+    await page.keyboard.press(shortcut);
+    await page.evaluate(() => { window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); });
+    await expect(name).toBeVisible();
+    await expect(name).toHaveValue("Rascunho sintético");
+    await expect(page.locator("dialog")).toBeVisible();
+  }
   // Browser history can change the active catalog while a native modal is open.
   await page.evaluate(() => { history.pushState({}, "", "?tab=notebook"); window.dispatchEvent(new PopStateEvent("popstate")); });
   await expect(page.locator("dialog")).toBeHidden();
