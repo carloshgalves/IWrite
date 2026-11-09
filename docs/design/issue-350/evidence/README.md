@@ -142,3 +142,39 @@ hierarquia, sem copiar foto, IA ou tags; a evolução de imagem está na #371.
 
 Chromium e respostas HTTP sintéticas não substituem homologação visual humana,
 leitor de tela ou verificação com zoom real de 200%. A PR continua Draft.
+
+## Ritmo vertical e prévia compacta — 09/11/2026
+
+O painel de desktop mantém o diálogo de 1024×570 e separa a grade de quatro
+valores do objetivo e da ação. No teste com objetivo longo, as distâncias
+medidas foram, respectivamente, **20 px** do avatar à primeira linha, **12 px**
+entre linhas, **24 px** da segunda linha ao objetivo e **148 px** do objetivo
+ao botão. O botão é empurrado para a base quando há espaço. Em viewports muito
+baixos, título e monograma continuam centrados; as abas e ações usam 36 px de
+altura mínima para preservar área de edição. A prévia compacta abre dentro da
+rolagem do formulário, sem outro diálogo ou dados paralelos.
+
+| Comparação | Evidência sintética |
+| --- | --- |
+| Antes, HEAD `1828958` | [Prévia anterior](https://github.com/carloshgalves/IWrite/blob/182895826b6eb668879f4be47af01ca0ad53bdc7/docs/design/issue-350/evidence/preview-cards-motivacao.png) |
+| Depois, desktop e objetivo longo | [Prévia atual](ritmo-desktop-objetivo.png), [campo em foco](ritmo-desktop-foco.png) |
+| Referência aprovada | [Modal de referência](../modal-criacao-personagem-referencia.webp) |
+| Compacto | [820×540](resize-820x540.png), [375×667 com prévia aberta](resize-375x667.png), [zoom CSS 200%](ritmo-zoom-css-200.png) |
+| Limiares | [900×700](resize-900x700.png), [900×699](resize-900x699.png), [899×700](resize-899x700.png), [899×699](resize-899x699.png), [1024×768](resize-1024x768.png), [1440×900](resize-1440x900.png) |
+
+As capturas usam apenas respostas HTTP e conteúdo sintéticos. A referência
+orienta a composição, sem introduzir foto, IA ou tags. O zoom CSS é uma
+simulação; zoom real de 200%, leitor de tela e aceite visual pelo proprietário
+continuam pendentes.
+
+### Quadros brancos durante resize
+
+**NOT_REPRODUCED / ENVIRONMENT_UNVERIFIED.** Em Chrome headless, a sequência de
+viewports em ambas as direções manteve o mesmo elemento `dialog` aberto, valores
+e aba selecionada, sem `pageerror` ou rejeição não tratada; as capturas mostram o
+DOM após cada mudança. Um controle estático local permaneceu visível e sem
+transbordamento após a mesma sequência. Isso não observa frames durante o arraste
+de uma janela real, nem compara drivers, GPU ou captura de tela. O vídeo privado
+não foi anexado ou usado como fixture. Não é possível atribuir a causa ao IWrite
+ou ao compositor com essa evidência; é necessário repetir o arraste no ambiente
+gráfico do proprietário, com página estática e, se possível, outro navegador.

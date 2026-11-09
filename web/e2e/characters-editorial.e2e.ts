@@ -277,7 +277,12 @@ test("long summary stays contained and actions remain reachable at responsive si
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect(dialog.getByRole("status")).toBeVisible();
-    for (const control of [dialog.getByRole("tab", { name: "Identidade" }), dialog.getByLabel("Nome", { exact: true })]) {
+    if (size.width === 720) {
+      const status = await dialog.getByRole("status").boundingBox();
+      const tabs = await dialog.getByRole("tablist").boundingBox();
+      expect(status!.y + status!.height).toBeLessThanOrEqual(tabs!.y);
+    }
+    for (const control of [dialog.getByRole("tab", { name: "Identidade" })]) {
       const box = await control.boundingBox();
       expect(box).not.toBeNull();
       expect(box!.y).toBeGreaterThanOrEqual(0);
@@ -289,6 +294,7 @@ test("long summary stays contained and actions remain reachable at responsive si
     expect(nameBox!.y).toBeGreaterThanOrEqual(scrollBox!.y);
     expect(nameBox!.y + nameBox!.height).toBeLessThanOrEqual(scrollBox!.y + scrollBox!.height);
     if ([1440, 820, 375].includes(size.width)) await page.screenshot({ path: `../docs/design/issue-350/evidence/create-longo-${size.width}.png` });
+    if (size.width === 720) await page.screenshot({ path: "../docs/design/issue-350/evidence/ritmo-zoom-css-200.png" });
     for (const name of ["Cancelar", "Criar personagem"]) {
       const box = await dialog.getByRole("button", { name, exact: true }).boundingBox();
       expect(box).not.toBeNull();
@@ -321,23 +327,29 @@ test("restores each tab's scroll position when switching", async ({ page }) => {
 });
 
 test("preview cards follow form values and the primary action changes position responsively", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+  await page.addInitScript(() => { window.addEventListener("unhandledrejection", () => { document.documentElement.dataset.unhandledRejection = "true"; }); });
   await page.setViewportSize({ width: 1440, height: 900 });
   const state = await fixture(page);
   await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Novo personagem" });
-  const preview = dialog.locator("[data-character-preview]");
+  const preview = dialog.locator("aside [data-character-preview]");
   const cards = preview.locator(":scope > div");
-  await expect(cards).toHaveCount(5);
-  for (const label of ["Nome completo", "Papel narrativo", "Idade", "Sexo", "Objetivo do personagem"]) await expect(preview.locator("dt", { hasText: label })).toBeVisible();
+  await expect(cards).toHaveCount(4);
+  for (const label of ["Nome completo", "Papel narrativo", "Idade", "Sexo", "Objetivo do personagem"]) await expect(dialog.locator("aside dt", { hasText: label })).toBeVisible();
   await expect(cards.nth(2).locator("dd")).toHaveText("—");
   const nameInput = dialog.getByLabel("Nome", { exact: true });
+  await page.mouse.move(0, 0);
+  await nameInput.blur();
+  await expect.poll(() => nameInput.evaluate(el => getComputedStyle(el).borderColor)).not.toBe("");
   const restingBorder = await nameInput.evaluate(el => getComputedStyle(el).borderColor);
   await nameInput.hover();
-  const hoverBorder = await nameInput.evaluate(el => getComputedStyle(el).borderColor);
-  expect(hoverBorder).not.toBe(restingBorder);
+  await expect.poll(() => nameInput.evaluate(el => getComputedStyle(el).borderColor)).not.toBe(restingBorder);
   await nameInput.focus();
   await expect(nameInput).toBeFocused();
-  await page.screenshot({ path: "../docs/design/issue-350/evidence/preview-cards-foco.png" });
+  await page.screenshot({ path: "../docs/design/issue-350/evidence/ritmo-desktop-foco.png" });
   await nameInput.fill("Ágata Évora");
   await dialog.getByLabel("Função narrativa").fill("Exploradora");
   await dialog.getByLabel("Idade", { exact: true }).fill("0");
@@ -349,22 +361,63 @@ test("preview cards follow form values and the primary action changes position r
   await expect(dialog.locator("[data-character-avatar]")).toHaveText("ÁÉ");
   await dialog.getByRole("tab", { name: "Motivação" }).click();
   await dialog.getByLabel("Objetivo", { exact: true }).fill("Encontrar o caminho ".repeat(20));
-  await expect(cards.nth(4).locator("dd")).toContainText("Encontrar o caminho");
+  await expect(dialog.locator("aside dl").nth(1).locator("dd")).toContainText("Encontrar o caminho");
   expect(state.creates).toBe(0);
   const geometry = await dialog.locator("aside").evaluate(aside => {
     const a = aside.getBoundingClientRect(); const avatar = aside.querySelector("[data-character-avatar]")!.getBoundingClientRect();
     const boxes = [...aside.querySelectorAll("[data-character-preview] > div")].map(e => e.getBoundingClientRect());
-    return { center: Math.abs((a.left + a.right) / 2 - (avatar.left + avatar.right) / 2), boxes: boxes.map(b => ({ x: b.x, y: b.y, width: b.width })) };
+    const goal = aside.querySelectorAll("dl")[1].getBoundingClientRect();
+    const button = aside.querySelector("button")!.getBoundingClientRect();
+    return { center: Math.abs((a.left + a.right) / 2 - (avatar.left + avatar.right) / 2), boxes: boxes.map(b => ({ x: b.x, y: b.y, width: b.width })), gaps: [boxes[0].top - avatar.bottom, boxes[2].top - boxes[0].bottom, goal.top - boxes[2].bottom, button.top - goal.bottom], goalWidth: goal.width };
   });
   expect(geometry.center).toBeLessThan(2);
   expect(geometry.boxes[0].y).toBe(geometry.boxes[1].y);
   expect(geometry.boxes[2].y).toBe(geometry.boxes[3].y);
-  expect(geometry.boxes[4].width).toBeGreaterThan(geometry.boxes[0].width * 1.8);
+  expect(geometry.goalWidth).toBeGreaterThan(geometry.boxes[0].width * 1.8);
+  expect(geometry.gaps[0]).toBeGreaterThanOrEqual(20);
+  expect(geometry.gaps[1]).toBeGreaterThanOrEqual(12);
+  expect(geometry.gaps[2]).toBeGreaterThanOrEqual(22);
+  expect(geometry.gaps[3]).toBeGreaterThanOrEqual(20);
+  console.log("Espaçamentos desktop (avatar, linhas, objetivo, ação):", geometry.gaps);
   const desktopCTA = dialog.getByRole("button", { name: "Criar personagem" });
   await expect(desktopCTA).toHaveCount(1);
   await expect(dialog.locator("aside").getByRole("button", { name: "Criar personagem" })).toBeVisible();
-  await page.screenshot({ path: "../docs/design/issue-350/evidence/preview-cards-motivacao.png" });
+  await page.screenshot({ path: "../docs/design/issue-350/evidence/ritmo-desktop-objetivo.png" });
   await page.setViewportSize({ width: 820, height: 540 });
   await expect(dialog.getByRole("button", { name: "Criar personagem" })).toHaveCount(1);
   await expect(dialog.locator("form").getByRole("button", { name: "Criar personagem" })).toBeVisible();
+  await dialog.getByText("Prévia do personagem", { exact: true }).click();
+  for (const label of ["Nome completo", "Papel narrativo", "Idade", "Sexo", "Objetivo do personagem"]) await expect(dialog.locator("details[open] dt", { hasText: label })).toBeVisible();
+  const originalDialog = await dialog.elementHandle();
+  let navigations = 0;
+  page.on("framenavigated", frame => { if (frame === page.mainFrame()) navigations++; });
+  for (const size of [{width: 1024, height: 768}, {width: 900, height: 700}, {width: 900, height: 699}, {width: 899, height: 700}, {width: 899, height: 699}, {width: 820, height: 540}, {width: 375, height: 667}, {width: 820, height: 540}, {width: 1440, height: 900}]) {
+    await page.setViewportSize(size);
+    await expect(dialog).toBeVisible();
+    expect(await originalDialog!.evaluate(element => element.isConnected && (element as HTMLDialogElement).open)).toBe(true);
+    await expect(dialog.getByRole("tab", { name: "Motivação" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("tabpanel", { name: "Motivação" }).getByRole("textbox", { name: "Objetivo" })).toHaveValue("Encontrar o caminho ".repeat(20));
+    const layout = await dialog.evaluate(el => { const header = el.querySelector("[data-character-identity-header]")!.getBoundingClientRect(); const avatar = el.querySelector("[data-character-avatar]")!.getBoundingClientRect(); const title = el.querySelector("[data-character-identity-header] p")!.getBoundingClientRect(); const rect = el.getBoundingClientRect(); return { center: Math.abs((header.left + header.right - avatar.left - avatar.right) / 2), titleCenter: Math.abs((header.left + header.right - title.left - title.right) / 2), fits: rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight, overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth }; });
+    expect(layout.center).toBeLessThanOrEqual(4);
+    expect(layout.titleCenter).toBeLessThanOrEqual(4);
+    expect(layout.fits).toBeTruthy();
+    expect(layout.overflow).toBeFalsy();
+    if (size.width < 900 || size.height < 700) {
+      await expect(dialog.locator("details[open] summary")).toBeVisible();
+      await expect(dialog.locator("details[open] dt", { hasText: "Objetivo do personagem" })).toBeVisible();
+    }
+    if (size.width === 375) {
+      const tabs = dialog.getByRole("tablist");
+      expect(await tabs.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+      await dialog.getByRole("tab", { name: "Motivação" }).focus();
+      await page.keyboard.press("End");
+      await expect(dialog.getByRole("tab", { name: "Notas" })).toBeFocused();
+      await expect(dialog.getByRole("tab", { name: "Notas" })).toHaveAttribute("aria-selected", "true");
+      await dialog.getByRole("tab", { name: "Motivação" }).click();
+    }
+    await page.screenshot({ path: `../docs/design/issue-350/evidence/resize-${size.width}x${size.height}.png` });
+  }
+  expect(errors).toEqual([]);
+  expect(navigations).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.dataset.unhandledRejection)).toBeUndefined();
 });
