@@ -82,3 +82,40 @@ conteúdo de leitura no painel esquerdo; a referência usa fotografia, campos de
 edição e recursos externos ao escopo. A Identidade ainda possui espaço livre na
 área inferior, permitido pelo comentário de QA. O aceite de composição e
 proporções permanece uma decisão do proprietário.
+
+## Proporção e leveza — rodada final de QA
+
+Comparação em Chromium, 1440×900, com os mesmos dados sintéticos. O diálogo
+passou de **1024×650 px (1,58:1)** no commit `9164303` para **1024×570 px
+(1,80:1)**: redução de 80 px (12,3%) na altura, sem ampliar a largura. A altura
+menor aplica-se a partir de 900×700; abaixo desse limite a altura continua
+adaptada ao viewport. Cabeçalho, abas, respiros do painel lateral, campos e
+rodapé foram afinados; as abas mantêm no mínimo 44 px de altura.
+
+| Aba | Antes (`9164303`) | Depois |
+| --- | --- | --- |
+| Identidade | [Antes](antes-identidade.png) | [Depois](create-identidade.png) |
+| Motivação | [Antes](antes-motivacao.png) | [Depois](create-motivacao.png) |
+| Descrição | [Antes](antes-descricao.png) | [Depois](create-descricao.png) |
+| Notas | [Antes](antes-notas.png) | [Depois](create-notas.png) |
+
+| Referência aprovada | Resultado sintético |
+| --- | --- |
+| ![Referência aprovada](https://github.com/carloshgalves/IWrite/blob/6d56220bc8c41122e313fa24a7440db6835b508d/docs/design/issue-350/modal-criacao-personagem-referencia.webp?raw=1) | ![Identidade após refinamento](create-identidade.png) |
+
+O modal mantém a divisão aproximada de um terço e dois terços, mas usa o
+monograma e o resumo de leitura do IWrite. A referência externa tem fotografia,
+campos e recursos que não fazem parte do contrato. Não se busca igualdade de
+pixels; a avaliação final de proporção e leveza pertence ao proprietário.
+
+Capturas adicionais: [820×540 vazio](create-vazio-modal-820.png),
+[820×540 preenchido](create-modal-820.png), [375×667 vazio](create-vazio-modal-375.png),
+[375×667 preenchido](create-modal-375.png); nomes e objetivo longos em
+[1440](create-longo-1440.png), [820](create-longo-820.png) e
+[375](create-longo-375.png). Os arquivos de quatro abas vazias e preenchidas
+acima também foram atualizados. Todos os dados são sintéticos.
+
+Os testes exercitam visibilidade de título, abas e ações, rolagem narrativa,
+limiares 900×700 e 899×699, F5, teclado e confirmação de saída. Zoom CSS de
+200% é suplementar: **zoom real de 200% e leitor de tela continuam pendentes de
+homologação humana**. Nenhuma captura por si só constitui aceite visual.

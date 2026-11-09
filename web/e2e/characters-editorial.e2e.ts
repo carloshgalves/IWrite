@@ -54,6 +54,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     const dialog = page.getByRole("dialog", { name: "Novo personagem" });
     const name = dialog.getByLabel("Nome", { exact: true });
     await expect(name).toBeFocused();
+    if (viewport.width !== 1440) await page.screenshot({ path: `../docs/design/issue-350/evidence/create-vazio-modal-${viewport.width}.png` });
     if (viewport.width === 1440) {
       for (const [tab, file] of [["Identidade", "identidade"], ["Motivação", "motivacao"], ["Descrição", "descricao"], ["Notas", "notas"]]) {
         await dialog.getByRole("tab", { name: tab }).click();
@@ -166,6 +167,31 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
   });
 }
 
+test("desktop modal remains panoramic while tabs and actions stay usable during narrative scrolling", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fixture(page);
+  await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Novo personagem" });
+  const box = (await dialog.boundingBox())!;
+  expect(box.width / box.height).toBeGreaterThan(1.7);
+  expect(box.height).toBeLessThan(650);
+  console.log(`Diálogo desktop: ${box.width} × ${box.height}; razão ${(box.width / box.height).toFixed(2)}`);
+  for (const tab of await dialog.getByRole("tab").all()) {
+    expect((await tab.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await dialog.getByRole("tab", { name: "Motivação" }).click();
+  await dialog.getByLabel("Objetivo", { exact: true }).fill("Objetivo sintético. ".repeat(80));
+  const content = dialog.locator("[data-character-form-scroll]");
+  await content.evaluate(element => { element.scrollTop = element.scrollHeight; });
+  expect(await content.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  for (const control of [dialog.getByRole("heading", { name: "Novo personagem" }), dialog.getByRole("tab", { name: "Motivação" }), dialog.getByRole("button", { name: "Cancelar", exact: true }), dialog.getByRole("button", { name: "Criar personagem" })]) {
+    await expect(control).toBeInViewport();
+    const rect = (await control.boundingBox())!;
+    expect(rect.y).toBeGreaterThanOrEqual(box.y);
+    expect(rect.y + rect.height).toBeLessThanOrEqual(box.y + box.height);
+  }
+});
+
 test("session revalidation and catalog navigation preserve a suspended modal draft and selection", async ({ page }) => {
   const state = await fixture(page);
   const selected = page.getByRole("button", { name: "Selecionar Ana sintética" });
@@ -242,7 +268,10 @@ test("long summary stays contained and actions remain reachable at responsive si
   await dialog.getByLabel("Nome", { exact: true }).fill(longText);
   await dialog.getByLabel("Apelido (opcional)").fill(longText);
   await dialog.getByLabel("Função narrativa").fill(longText);
-  for (const size of [{ width: 1440, height: 900 }, { width: 820, height: 540 }, { width: 375, height: 667 }, { width: 720, height: 450 }]) {
+  await dialog.getByRole("tab", { name: "Motivação" }).click();
+  await dialog.getByLabel("Objetivo", { exact: true }).fill(longText);
+  await dialog.getByRole("tab", { name: "Identidade" }).click();
+  for (const size of [{ width: 1440, height: 900 }, { width: 900, height: 700 }, { width: 899, height: 699 }, { width: 820, height: 540 }, { width: 375, height: 667 }, { width: 720, height: 450 }]) {
     await page.setViewportSize(size);
     await page.evaluate(zoom => { document.documentElement.style.zoom = zoom; }, size.width === 720 ? "200%" : "");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -259,6 +288,7 @@ test("long summary stays contained and actions remain reachable at responsive si
     const nameBox = await dialog.getByLabel("Nome", { exact: true }).boundingBox();
     expect(nameBox!.y).toBeGreaterThanOrEqual(scrollBox!.y);
     expect(nameBox!.y + nameBox!.height).toBeLessThanOrEqual(scrollBox!.y + scrollBox!.height);
+    if ([1440, 820, 375].includes(size.width)) await page.screenshot({ path: `../docs/design/issue-350/evidence/create-longo-${size.width}.png` });
     for (const name of ["Cancelar", "Criar personagem"]) {
       const box = await dialog.getByRole("button", { name, exact: true }).boundingBox();
       expect(box).not.toBeNull();

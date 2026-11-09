@@ -140,7 +140,7 @@ export function CharacterForm({
   const tabHasContent = [[form.name, form.nickname, form.age, form.sex, form.narrativeFunction], [form.goal, form.conflict, form.arc], [form.physicalDescription, form.personality, form.biography], [form.notes]].map(values => values.some(value => Boolean(value.trim())));
   const fields = (
     <form onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
-      <div className={creationModal ? "shrink-0 border-b border-line-subtle px-5 py-4 [@media(max-height:550px)_and_(max-width:720px)]:py-1" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
+      <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)_and_(max-width:720px)]:py-1" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
           <p className="text-sm text-ink-muted [@media(max-height:550px)_and_(max-width:720px)]:hidden">{creationModal ? "Preencha a ficha narrativa antes de criar." : "Edite a ficha narrativa completa do personagem."}</p>
@@ -158,12 +158,12 @@ export function CharacterForm({
           else if (event.key === "End") next = tabs.length - 1;
           else return;
           event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
-        }} className={`min-w-fit flex-1 shrink-0 border-b-2 px-4 py-4 text-center text-sm [@media(max-height:550px)_and_(max-width:720px)]:py-1 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary bg-surface-subtle font-semibold text-accent-primary" : "border-transparent text-ink-primary hover:border-line-strong"}`}>{tab}{tabHasContent[index] && <><span aria-hidden="true" title="Contém informações" className="ml-1.5 inline-block h-2 w-2 rounded-full bg-accent-primary align-middle" /><span id={`${tabId}-status-${index}`} className="sr-only">Contém informações</span></>}</button>)}
+        }} className={`min-h-[44px] min-w-fit flex-1 shrink-0 border-b-2 px-4 py-2 text-center text-sm [@media(max-height:550px)_and_(max-width:720px)]:py-1 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary font-semibold text-accent-primary" : "border-transparent text-ink-primary hover:border-line-strong"}`}>{tab}{tabHasContent[index] && <><span aria-hidden="true" title="Contém informações" className="ml-1.5 inline-block h-2 w-2 rounded-full bg-accent-primary align-middle" /><span id={`${tabId}-status-${index}`} className="sr-only">Contém informações</span></>}</button>)}
       </div>}
       <div data-character-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5" : "grid gap-4"}>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
-      <FormSection title="Dados básicos">
-        <div className="grid gap-3 md:grid-cols-2">
+      <FormSection title="Dados básicos" compact={creationModal}>
+        <div className={`grid ${creationModal ? "gap-2.5" : "gap-3"} md:grid-cols-2`}>
           <Field label="Nome" className="md:col-span-2">
             <Input
               id={creationModal ? `${tabId}-name` : undefined}
@@ -214,7 +214,7 @@ export function CharacterForm({
 
       </div>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-1` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-1` : undefined} hidden={creationModal && activeTab !== 1}>
-      <FormSection title="Motivação narrativa">
+      <FormSection title="Motivação narrativa" compact={creationModal}>
         <TextAreaField
           label="Objetivo"
           value={form.goal}
@@ -237,7 +237,7 @@ export function CharacterForm({
 
       </div>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-2` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-2` : undefined} hidden={creationModal && activeTab !== 2}>
-      <FormSection title="Descrição">
+      <FormSection title="Descrição" compact={creationModal}>
         <TextAreaField
           label="Descrição física"
           value={form.physicalDescription}
@@ -260,7 +260,7 @@ export function CharacterForm({
 
       </div>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-3` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-3` : undefined} hidden={creationModal && activeTab !== 3}>
-      <FormSection title="Notas">
+      <FormSection title="Notas" compact={creationModal}>
         <TextAreaField
           label="Notas"
           value={form.notes}
@@ -282,7 +282,7 @@ export function CharacterForm({
 
       {!creationModal && isPending ? <p role="status">Salvando personagem…</p> : !creationModal && successMessage && !dirty ? <FeedbackMessage variant="success">Alterações salvas</FeedbackMessage> : null}
       </div>
-      <div className={creationModal ? "flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle bg-surface-panel px-5 py-3 [@media(max-height:550px)_and_(max-width:720px)]:py-1 [@media(max-height:550px)_and_(max-width:720px)]:gap-1 [@media(max-height:550px)_and_(max-width:720px)]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:text-xs" : "border-t border-line-subtle pt-4"}>
+      <div className={creationModal ? "flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle bg-surface-panel px-5 py-2 [@media(max-height:550px)_and_(max-width:720px)]:py-1 [@media(max-height:550px)_and_(max-width:720px)]:gap-1 [@media(max-height:550px)_and_(max-width:720px)]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:text-xs" : "border-t border-line-subtle pt-4"}>
         {creationModal && <p role="status" className={`mr-auto text-xs [@media(max-height:550px)_and_(max-width:720px)]:absolute [@media(max-height:550px)_and_(max-width:720px)]:right-2 [@media(max-height:550px)_and_(max-width:720px)]:top-2 ${errorMessage || storageFailed || conflict ? "text-red-700" : "text-ink-muted"}`}><span className="[@media(max-height:550px)_and_(max-width:720px)]:hidden">{isPending ? "Salvando…" : errorMessage || conflict ? "Erro ao salvar" : storageFailed ? "Alterações não salvas" : dirty ? "Rascunho local" : "Novo rascunho"}</span><span className="hidden [@media(max-height:550px)_and_(max-width:720px)]:inline">{isPending ? "Salvando" : errorMessage || conflict || storageFailed ? "Erro" : dirty ? "Local" : "Novo"}</span></p>}
         {creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
         <Button type="submit" disabled={isPending || conflict}>
@@ -293,11 +293,11 @@ export function CharacterForm({
   );
   return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} onVisibility={setDialogReady} confirmExit={confirmExit} storageFailed={storageFailed} onContinue={() => setConfirmExit(false)} onExit={onCancelEdit}>
     <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:grid-rows-1">
-      <aside className="flex min-w-0 items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-3 sm:flex-col sm:items-start sm:gap-0 sm:border-b-0 sm:border-r sm:p-7 [@media(max-height:550px)_and_(max-width:720px)]:max-h-16 [@media(max-height:550px)_and_(max-width:720px)]:flex-row [@media(max-height:550px)_and_(max-width:720px)]:gap-3 [@media(max-height:550px)_and_(max-width:720px)]:overflow-hidden [@media(max-height:550px)_and_(max-width:720px)]:p-2">
+      <aside className="flex min-w-0 items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-2 sm:flex-col sm:items-start sm:gap-0 sm:border-b-0 sm:border-r sm:p-6 [@media(max-height:550px)_and_(max-width:720px)]:max-h-16 [@media(max-height:550px)_and_(max-width:720px)]:flex-row [@media(max-height:550px)_and_(max-width:720px)]:gap-3 [@media(max-height:550px)_and_(max-width:720px)]:overflow-hidden [@media(max-height:550px)_and_(max-width:720px)]:p-2">
         <p className="hidden text-xs font-semibold uppercase tracking-widest text-accent-primary sm:block [@media(max-height:550px)_and_(max-width:720px)]:hidden">Ateliê do Personagem</p>
-        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:mt-8 sm:h-24 sm:w-24 sm:text-3xl [@media(max-height:550px)_and_(max-width:720px)]:mt-0 [@media(max-height:550px)_and_(max-width:720px)]:h-10 [@media(max-height:550px)_and_(max-width:720px)]:w-10 [@media(max-height:550px)_and_(max-width:720px)]:text-base">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
-        <div className="min-w-0 sm:mt-5 [@media(max-height:550px)_and_(max-width:720px)]:mt-0"><p title={form.name.trim() || undefined} className="line-clamp-2 [overflow-wrap:anywhere] font-editorial text-2xl text-ink-primary">{form.name.trim() || "Novo personagem"}</p><p title={form.nickname.trim() || undefined} className="mt-1 line-clamp-1 [overflow-wrap:anywhere] text-sm text-ink-muted">{form.nickname.trim() ? `“${form.nickname.trim()}”` : "Apelido não informado"}</p><p className="mt-2 line-clamp-2 [overflow-wrap:anywhere] text-sm font-medium text-ink-primary [@media(max-height:550px)_and_(max-width:720px)]:hidden">{form.narrativeFunction.trim() || "Função narrativa não informada"}</p></div>
-        <div className="mt-7 hidden w-full min-w-0 border-t border-line-subtle pt-5 sm:block [@media(max-height:550px)_and_(max-width:720px)]:hidden"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">Objetivo</p><p className="mt-2 line-clamp-4 [overflow-wrap:anywhere] text-sm text-ink-muted">{form.goal.trim() || "O objetivo aparecerá aqui quando informado."}</p></div>
+        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:mt-5 sm:h-20 sm:w-20 sm:text-2xl [@media(max-height:550px)_and_(max-width:720px)]:mt-0 [@media(max-height:550px)_and_(max-width:720px)]:h-10 [@media(max-height:550px)_and_(max-width:720px)]:w-10 [@media(max-height:550px)_and_(max-width:720px)]:text-base">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
+        <div className="min-w-0 sm:mt-4 [@media(max-height:550px)_and_(max-width:720px)]:mt-0"><p title={form.name.trim() || undefined} className="line-clamp-2 [overflow-wrap:anywhere] font-editorial text-2xl text-ink-primary max-sm:line-clamp-1 max-sm:text-xl">{form.name.trim() || "Novo personagem"}</p><p title={form.nickname.trim() || undefined} className="mt-1 line-clamp-1 [overflow-wrap:anywhere] text-sm text-ink-muted">{form.nickname.trim() ? `“${form.nickname.trim()}”` : "Apelido não informado"}</p><p className="mt-2 line-clamp-2 [overflow-wrap:anywhere] text-sm font-medium text-ink-primary max-sm:mt-1 max-sm:line-clamp-1 [@media(max-height:550px)_and_(max-width:720px)]:hidden">{form.narrativeFunction.trim() || "Função narrativa não informada"}</p></div>
+        <div className="mt-5 hidden w-full min-w-0 border-t border-line-subtle pt-4 sm:block [@media(max-height:550px)_and_(max-width:720px)]:hidden"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">Objetivo</p><p className="mt-2 line-clamp-4 [overflow-wrap:anywhere] text-sm text-ink-muted">{form.goal.trim() || "O objetivo aparecerá aqui quando informado."}</p></div>
       </aside>
       {fields}
     </div>
@@ -336,7 +336,7 @@ function CreationDialog({ titleId, onCancel, onVisibility, confirmExit, storageF
     syncVisibility();
     return () => { observer.disconnect(); dialog.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
   }, [ref, onVisibility]);
-  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={event => { if (event.key === "Escape" && confirmExit) { event.preventDefault(); event.stopPropagation(); onContinue(); } else keepFocusInside(event); }} onCancel={event => { event.preventDefault(); if (confirmExit) onContinue(); else onCancel(); }} className="fixed inset-4 m-auto h-[650px] max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
+  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={event => { if (event.key === "Escape" && confirmExit) { event.preventDefault(); event.stopPropagation(); onContinue(); } else keepFocusInside(event); }} onCancel={event => { event.preventDefault(); if (confirmExit) onContinue(); else onCancel(); }} className="fixed inset-4 m-auto h-[650px] [@media(min-width:900px)_and_(min-height:700px)]:h-[570px] max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
     <div className="h-full" inert={confirmExit}>{children}</div>
     {confirmExit && <ExitConfirmation storageFailed={storageFailed} onContinue={onContinue} onExit={onExit} />}
   </dialog>;
@@ -376,11 +376,11 @@ function keepFocusInside(event: KeyboardEvent<HTMLDialogElement>) {
   }
 }
 
-function FormSection({ title, children }: { title: string; children: ReactNode }) {
+function FormSection({ title, children, compact = false }: { title: string; children: ReactNode; compact?: boolean }) {
   return (
-    <section className="grid gap-3 border-t border-line-subtle pt-4">
+    <section className={`grid border-t border-line-subtle ${compact ? "gap-2 pt-3" : "gap-3 pt-4"}`}>
       <h3 className="text-sm font-semibold text-ink-primary">{title}</h3>
-      <div className="grid gap-3">{children}</div>
+      <div className={`grid ${compact ? "gap-2.5" : "gap-3"}`}>{children}</div>
     </section>
   );
 }
