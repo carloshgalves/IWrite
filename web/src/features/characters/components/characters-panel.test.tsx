@@ -37,22 +37,22 @@ it("creates only on confirmation in a minimal modal, preserves API errors and op
   fireEvent.click(trigger);
   const dialog = screen.getByRole("dialog", { name: "Novo personagem" });
   expect(within(dialog).getByLabelText("Idade")).toBeVisible();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Criar personagem" }));
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "Criar personagem" }).at(-1)!);
   expect(within(dialog).getByLabelText("Nome")).toHaveAttribute("aria-invalid", "true");
   fireEvent.change(within(dialog).getByLabelText("Nome"), { target: { value: "  Bia sintética  " } });
   fireEvent.change(within(dialog).getByLabelText("Apelido (opcional)"), { target: { value: " B " } });
   fireEvent.change(within(dialog).getByLabelText("Função narrativa"), { target: { value: "Aliada" } });
   expect(api.createCharacter).not.toHaveBeenCalled();
   vi.mocked(api.createCharacter).mockRejectedValueOnce(new ApiError("Falha sintética", 500));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Criar personagem" }));
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "Criar personagem" }).at(-1)!);
   expect(await within(dialog).findByText("Falha sintética")).toBeVisible();
   expect(within(dialog).getByLabelText("Nome")).toHaveValue("  Bia sintética  ");
   expect(screen.queryByText("Alterações salvas")).not.toBeInTheDocument();
   const saved = { ...character, id: "new-character", name: "Bia sintética", nickname: "B", narrativeFunction: "Aliada" };
   let resolve!: (value: CharacterResponse) => void;
   vi.mocked(api.createCharacter).mockImplementationOnce(() => new Promise(r => { resolve = r; }));
-  fireEvent.click(within(dialog).getByRole("button", { name: "Criar personagem" }));
-  expect(await within(dialog).findByRole("button", { name: "Salvando..." })).toBeDisabled();
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "Criar personagem" }).at(-1)!);
+  expect((await within(dialog).findAllByRole("button", { name: "Salvando..." })).every(button => button.hasAttribute("disabled"))).toBe(true);
   expect(screen.queryByText("Alterações salvas")).not.toBeInTheDocument();
   await act(async () => { resolve(saved); });
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -151,7 +151,7 @@ it("recovers every field of a legacy creation draft without dropping hidden data
   fireEvent.click(within(dialog).getByRole("tab", { name: "Identidade" }));
   expect(within(dialog).getByLabelText("Idade")).toHaveValue(42);
   vi.mocked(api.createCharacter).mockResolvedValue({ ...character, id: "legacy-created" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Criar personagem" }));
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "Criar personagem" }).at(-1)!);
   await waitFor(() => expect(api.createCharacter).toHaveBeenCalledWith("book", { ...fields, age: 42 }));
 });
 
@@ -246,10 +246,10 @@ it("navigates creation tabs with the keyboard and preserves fields in one payloa
   fireEvent.change(within(dialog).getByLabelText("Biografia"), { target: { value: "Viajante" } });
   fireEvent.click(tabs[3]);
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Notas" }), { target: { value: "Lembrete" } });
-  expect(within(dialog).getByRole("button", { name: "Criar personagem" })).toBeVisible();
+  expect(within(dialog).getAllByRole("button", { name: "Criar personagem" }).at(-1)!).toBeVisible();
   fireEvent.click(tabs[0]);
   expect(within(dialog).getByLabelText("Nome")).toHaveValue("Lia");
   vi.mocked(api.createCharacter).mockResolvedValue({ ...character, id: "new" });
-  fireEvent.click(within(dialog).getByRole("button", { name: "Criar personagem" }));
+  fireEvent.click(within(dialog).getAllByRole("button", { name: "Criar personagem" }).at(-1)!);
   await waitFor(() => expect(api.createCharacter).toHaveBeenCalledWith("book", expect.objectContaining({ name: "Lia", goal: "Encontrar", biography: "Viajante", notes: "Lembrete" })));
 });

@@ -119,3 +119,26 @@ Os testes exercitam visibilidade de título, abas e ações, rolagem narrativa,
 limiares 900×700 e 899×699, F5, teclado e confirmação de saída. Zoom CSS de
 200% é suplementar: **zoom real de 200% e leitor de tela continuam pendentes de
 homologação humana**. Nenhuma captura por si só constitui aceite visual.
+
+## Prévia estruturada — QA de 09/11/2026
+
+As imagens locais `create-*` foram novamente geradas com dados sintéticos; os
+checkpoints anteriores acima descrevem suas respectivas versões históricas, não
+as imagens atuais. Comparação do mesmo estado em 1440×900:
+
+| Antes (`d6fbe59`) | Depois |
+| --- | --- |
+| [Identidade anterior](https://github.com/carloshgalves/IWrite/blob/d6fbe59809f3f2c9e913a8def99a985ab7b2c0a1/docs/design/issue-350/evidence/create-identidade.png) | [Identidade](create-identidade.png) |
+| [Motivação anterior](https://github.com/carloshgalves/IWrite/blob/d6fbe59809f3f2c9e913a8def99a985ab7b2c0a1/docs/design/issue-350/evidence/create-motivacao.png) | [Motivação](create-motivacao.png) |
+| [Referência aprovada](../modal-criacao-personagem-referencia.webp) | [Vazio e foco](preview-cards-foco.png) |
+
+Em desktop o diálogo continua em 1024×570 (razão 1,80). O monograma está
+centralizado e os quatro valores e o objetivo são cards de leitura derivados do
+formulário. O CTA fica abaixo deles; em [820×540](create-modal-820.png) e
+[375×667](create-modal-375.png) permanece no rodapé. As bordas dos campos do
+modal usam variante suave, preservando indicação de foco e erro. Veja também a
+[prévia com objetivo longo](preview-cards-motivacao.png). A referência orienta a
+hierarquia, sem copiar foto, IA ou tags; a evolução de imagem está na #371.
+
+Chromium e respostas HTTP sintéticas não substituem homologação visual humana,
+leitor de tela ou verificação com zoom real de 200%. A PR continua Draft.

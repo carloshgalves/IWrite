@@ -68,6 +68,7 @@ export function CharacterForm({
   const { form, setForm, conflict, dirty, storageFailed, discard, captureSave, drafts, recoverDraft, discardDraft } = useCatalogForm(character, emptyForm, toFormState, Boolean(successMessage), { scope: draftScope, bookId, kind: "character" });
   const [activeTab, setActiveTab] = useState(0);
   const tabId = useId();
+  const formId = useId();
   const [dialogReady, setDialogReady] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
   const exitFocus = useRef<HTMLElement | null>(null);
@@ -139,7 +140,7 @@ export function CharacterForm({
   const tabs = ["Identidade", "Motivação", "Descrição", "Notas"];
   const tabHasContent = [[form.name, form.nickname, form.age, form.sex, form.narrativeFunction], [form.goal, form.conflict, form.arc], [form.physicalDescription, form.personality, form.biography], [form.notes]].map(values => values.some(value => Boolean(value.trim())));
   const fields = (
-    <form onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
+    <form id={formId} onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
       <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)_and_(max-width:720px)]:py-1" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
@@ -166,6 +167,7 @@ export function CharacterForm({
         <div className={`grid ${creationModal ? "gap-2.5" : "gap-3"} md:grid-cols-2`}>
           <Field label="Nome" className="md:col-span-2">
             <Input
+              tone={creationModal ? "editorial-soft" : "default"}
               id={creationModal ? `${tabId}-name` : undefined}
               aria-invalid={validationField === "name"}
               aria-describedby={validationField === "name" ? errorId : undefined}
@@ -178,6 +180,7 @@ export function CharacterForm({
 
           <Field label={creationModal ? "Apelido (opcional)" : "Apelido"}>
             <Input
+              tone={creationModal ? "editorial-soft" : "default"}
               value={form.nickname}
               onChange={(event) => updateField("nickname", event.target.value)}
               disabled={isPending}
@@ -186,6 +189,7 @@ export function CharacterForm({
 
           <Field label="Função narrativa">
             <Input
+              tone={creationModal ? "editorial-soft" : "default"}
               value={form.narrativeFunction}
               onChange={(event) => updateField("narrativeFunction", event.target.value)}
               disabled={isPending}
@@ -193,6 +197,7 @@ export function CharacterForm({
           </Field>
           <Field label="Idade">
             <Input
+              tone={creationModal ? "editorial-soft" : "default"}
               id={creationModal ? `${tabId}-age` : undefined}
               aria-invalid={validationField === "age"}
               aria-describedby={validationField === "age" ? errorId : undefined}
@@ -205,7 +210,7 @@ export function CharacterForm({
           </Field>
 
           <Field label="Sexo">
-            <Input value={form.sex} onChange={(event) => updateField("sex", event.target.value)} disabled={isPending} />
+            <Input tone={creationModal ? "editorial-soft" : "default"} value={form.sex} onChange={(event) => updateField("sex", event.target.value)} disabled={isPending} />
           </Field>
 
 
@@ -216,18 +221,21 @@ export function CharacterForm({
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-1` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-1` : undefined} hidden={creationModal && activeTab !== 1}>
       <FormSection title="Motivação narrativa" compact={creationModal}>
         <TextAreaField
+          soft={creationModal}
           label="Objetivo"
           value={form.goal}
           onChange={(value) => updateField("goal", value)}
           disabled={isPending}
         />
         <TextAreaField
+          soft={creationModal}
           label="Conflito"
           value={form.conflict}
           onChange={(value) => updateField("conflict", value)}
           disabled={isPending}
         />
         <TextAreaField
+          soft={creationModal}
           label="Arco"
           value={form.arc}
           onChange={(value) => updateField("arc", value)}
@@ -239,18 +247,21 @@ export function CharacterForm({
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-2` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-2` : undefined} hidden={creationModal && activeTab !== 2}>
       <FormSection title="Descrição" compact={creationModal}>
         <TextAreaField
+          soft={creationModal}
           label="Descrição física"
           value={form.physicalDescription}
           onChange={(value) => updateField("physicalDescription", value)}
           disabled={isPending}
         />
         <TextAreaField
+          soft={creationModal}
           label="Personalidade"
           value={form.personality}
           onChange={(value) => updateField("personality", value)}
           disabled={isPending}
         />
         <TextAreaField
+          soft={creationModal}
           label="Biografia"
           value={form.biography}
           onChange={(value) => updateField("biography", value)}
@@ -262,6 +273,7 @@ export function CharacterForm({
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-3` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-3` : undefined} hidden={creationModal && activeTab !== 3}>
       <FormSection title="Notas" compact={creationModal}>
         <TextAreaField
+          soft={creationModal}
           label="Notas"
           value={form.notes}
           onChange={(value) => updateField("notes", value)}
@@ -285,7 +297,7 @@ export function CharacterForm({
       <div className={creationModal ? "flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle bg-surface-panel px-5 py-2 [@media(max-height:550px)_and_(max-width:720px)]:py-1 [@media(max-height:550px)_and_(max-width:720px)]:gap-1 [@media(max-height:550px)_and_(max-width:720px)]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:text-xs" : "border-t border-line-subtle pt-4"}>
         {creationModal && <p role="status" className={`mr-auto text-xs [@media(max-height:550px)_and_(max-width:720px)]:absolute [@media(max-height:550px)_and_(max-width:720px)]:right-2 [@media(max-height:550px)_and_(max-width:720px)]:top-2 ${errorMessage || storageFailed || conflict ? "text-red-700" : "text-ink-muted"}`}><span className="[@media(max-height:550px)_and_(max-width:720px)]:hidden">{isPending ? "Salvando…" : errorMessage || conflict ? "Erro ao salvar" : storageFailed ? "Alterações não salvas" : dirty ? "Rascunho local" : "Novo rascunho"}</span><span className="hidden [@media(max-height:550px)_and_(max-width:720px)]:inline">{isPending ? "Salvando" : errorMessage || conflict || storageFailed ? "Erro" : dirty ? "Local" : "Novo"}</span></p>}
         {creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
-        <Button type="submit" disabled={isPending || conflict}>
+        <Button type="submit" className={creationModal ? "[@media(min-width:900px)_and_(min-height:700px)]:hidden" : undefined} disabled={isPending || conflict}>
           {isPending ? "Salvando..." : isEditing ? "Salvar alterações" : "Criar personagem"}
         </Button>
       </div>
@@ -293,15 +305,37 @@ export function CharacterForm({
   );
   return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} onVisibility={setDialogReady} confirmExit={confirmExit} storageFailed={storageFailed} onContinue={() => setConfirmExit(false)} onExit={onCancelEdit}>
     <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:grid-rows-1">
-      <aside className="flex min-w-0 items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-2 sm:flex-col sm:items-start sm:gap-0 sm:border-b-0 sm:border-r sm:p-6 [@media(max-height:550px)_and_(max-width:720px)]:max-h-16 [@media(max-height:550px)_and_(max-width:720px)]:flex-row [@media(max-height:550px)_and_(max-width:720px)]:gap-3 [@media(max-height:550px)_and_(max-width:720px)]:overflow-hidden [@media(max-height:550px)_and_(max-width:720px)]:p-2">
-        <p className="hidden text-xs font-semibold uppercase tracking-widest text-accent-primary sm:block [@media(max-height:550px)_and_(max-width:720px)]:hidden">Ateliê do Personagem</p>
-        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:mt-5 sm:h-20 sm:w-20 sm:text-2xl [@media(max-height:550px)_and_(max-width:720px)]:mt-0 [@media(max-height:550px)_and_(max-width:720px)]:h-10 [@media(max-height:550px)_and_(max-width:720px)]:w-10 [@media(max-height:550px)_and_(max-width:720px)]:text-base">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
-        <div className="min-w-0 sm:mt-4 [@media(max-height:550px)_and_(max-width:720px)]:mt-0"><p title={form.name.trim() || undefined} className="line-clamp-2 [overflow-wrap:anywhere] font-editorial text-2xl text-ink-primary max-sm:line-clamp-1 max-sm:text-xl">{form.name.trim() || "Novo personagem"}</p><p title={form.nickname.trim() || undefined} className="mt-1 line-clamp-1 [overflow-wrap:anywhere] text-sm text-ink-muted">{form.nickname.trim() ? `“${form.nickname.trim()}”` : "Apelido não informado"}</p><p className="mt-2 line-clamp-2 [overflow-wrap:anywhere] text-sm font-medium text-ink-primary max-sm:mt-1 max-sm:line-clamp-1 [@media(max-height:550px)_and_(max-width:720px)]:hidden">{form.narrativeFunction.trim() || "Função narrativa não informada"}</p></div>
-        <div className="mt-5 hidden w-full min-w-0 border-t border-line-subtle pt-4 sm:block [@media(max-height:550px)_and_(max-width:720px)]:hidden"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">Objetivo</p><p className="mt-2 line-clamp-4 [overflow-wrap:anywhere] text-sm text-ink-muted">{form.goal.trim() || "O objetivo aparecerá aqui quando informado."}</p></div>
+      <aside className="flex min-w-0 items-center gap-3 border-b border-line-subtle bg-surface-subtle px-4 py-2 sm:flex-col sm:items-start sm:border-b-0 sm:border-r sm:p-4 [@media(max-height:550px)_and_(max-width:720px)]:max-h-16 [@media(max-height:550px)_and_(max-width:720px)]:flex-row [@media(max-height:550px)_and_(max-width:720px)]:overflow-hidden [@media(max-height:550px)_and_(max-width:720px)]:p-2">
+        <p className="hidden text-xs font-semibold uppercase tracking-widest text-accent-primary [@media(min-width:900px)_and_(min-height:700px)]:block">Ateliê do Personagem</p>
+        <div data-character-avatar aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary [@media(min-width:900px)_and_(min-height:700px)]:h-16 [@media(min-width:900px)_and_(min-height:700px)]:w-16 [@media(min-width:900px)_and_(min-height:700px)]:self-center">{form.name.trim().split(/\s+/u).filter(Boolean).slice(0, 2).map(part => Array.from(part)[0].toLocaleUpperCase()).join("") || "?"}</div>
+        <div className="min-w-0 [@media(min-width:900px)_and_(min-height:700px)]:hidden"><p className="line-clamp-1 [overflow-wrap:anywhere] font-editorial text-lg">{form.name.trim() || "Novo personagem"}</p></div>
+        <CharacterIdentityPreview form={form} />
+        <Button type="submit" form={formId} disabled={isPending || conflict} className="hidden w-full [@media(min-width:900px)_and_(min-height:700px)]:inline-flex">{isPending ? "Salvando..." : "Criar personagem"}</Button>
       </aside>
       {fields}
     </div>
   </CreationDialog> : fields;
+}
+
+function CharacterIdentityPreview({ form }: { form: CharacterFormState }) {
+  return <div className="hidden w-full min-w-0 [@media(min-width:900px)_and_(min-height:700px)]:block">
+    {form.nickname.trim() && <p className="mb-1 truncate text-center text-xs text-ink-muted">“{form.nickname.trim()}”</p>}
+    <dl data-character-preview className="grid grid-cols-2 gap-2">
+      <PreviewValueCard label="Nome completo" value={form.name} />
+      <PreviewValueCard label="Papel narrativo" value={form.narrativeFunction} />
+      <PreviewValueCard label="Idade" value={form.age} />
+      <PreviewValueCard label="Sexo" value={form.sex} />
+      <PreviewValueCard label="Objetivo do personagem" value={form.goal} narrative />
+    </dl>
+  </div>;
+}
+
+function PreviewValueCard({ label, value, narrative = false }: { label: string; value: string; narrative?: boolean }) {
+  const text = value.trim();
+  return <div className={`min-w-0 rounded-editorial-control border border-line-subtle bg-surface-panel px-3 py-2 ${narrative ? "col-span-2 min-h-16" : ""}`}>
+    <dt className="text-xs font-medium text-ink-muted">{label}</dt>
+    <dd className={`mt-0.5 [overflow-wrap:anywhere] text-sm ${text ? "text-ink-primary" : "text-ink-muted"}`}><span className={narrative ? "line-clamp-2" : "line-clamp-1"}>{text || "—"}</span>{narrative && text && <span className="block text-xs text-ink-muted">Texto completo na aba Motivação.</span>}</dd>
+  </div>;
 }
 
 function CreationDialog({ titleId, onCancel, onVisibility, confirmExit, storageFailed, onContinue, onExit, children }: { titleId: string; onCancel: () => void; onVisibility: (ready: boolean) => void; confirmExit: boolean; storageFailed: boolean; onContinue: () => void; onExit: () => void; children: ReactNode }) {
@@ -398,18 +432,21 @@ function TextAreaField({
   label,
   value,
   disabled,
+  soft,
   rows = 3,
   onChange,
 }: {
   label: string;
   value: string;
   disabled: boolean;
+  soft: boolean;
   rows?: number;
   onChange: (value: string) => void;
 }) {
   return (
     <Field label={label}>
       <Textarea
+        tone={soft ? "editorial-soft" : "default"}
         value={value}
         rows={rows}
         onChange={(event) => onChange(event.target.value)}

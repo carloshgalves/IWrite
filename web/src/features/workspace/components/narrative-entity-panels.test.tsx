@@ -189,13 +189,13 @@ describe("narrative entity panels", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Novo personagem" }));
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Criar personagem" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Criar personagem" }).at(-1)!);
     expect(screen.getByText("Informe o nome do personagem.")).toBeInTheDocument();
     fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Nome"), { target: { value: "  Bruno  " } });
     const dialog = within(screen.getByRole("dialog"));
     fireEvent.change(dialog.getByLabelText("Apelido (opcional)"), { target: { value: " B " } });
     fireEvent.change(dialog.getByLabelText(/Fun/), { target: { value: "Aliado" } });
-    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Criar personagem" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getAllByRole("button", { name: "Criar personagem" }).at(-1)!);
 
     expect(characterCreate.mutate).toHaveBeenCalledWith(
       expect.objectContaining({ name: "Bruno", nickname: "B", narrativeFunction: "Aliado" }),
