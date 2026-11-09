@@ -41,7 +41,7 @@ async function fixture(page: Page) {
   return state;
 }
 
-for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 }, { width: 410, height: 270 }]) {
+for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 }, { width: 375, height: 667 }]) {
   test(`modal, keyboard, error and responsive catalog at ${viewport.width}×${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const state = await fixture(page);
@@ -54,6 +54,13 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     const dialog = page.getByRole("dialog", { name: "Novo personagem" });
     const name = dialog.getByLabel("Nome", { exact: true });
     await expect(name).toBeFocused();
+    if (viewport.width === 1440) {
+      for (const [tab, file] of [["Identidade", "identidade"], ["Motivação", "motivacao"], ["Descrição", "descricao"], ["Notas", "notas"]]) {
+        await dialog.getByRole("tab", { name: tab }).click();
+        await page.screenshot({ path: `../docs/design/issue-350/evidence/create-vazio-${file}.png` });
+      }
+      await dialog.getByRole("tab", { name: "Identidade" }).click();
+    }
     await name.fill("Clara sintética");
     await dialog.getByLabel("Apelido (opcional)").fill("Clá");
     await dialog.getByLabel("Idade", { exact: true }).fill("27");
@@ -76,6 +83,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
         await page.screenshot({ path: `../docs/design/issue-350/evidence/create-${file}.png` });
       }
     }
+    if (viewport.width !== 1440) await page.screenshot({ path: `../docs/design/issue-350/evidence/create-modal-${viewport.width}.png` });
     for (let i = 0; i < 10; i += 1) {
       await page.keyboard.press("Tab");
       await expect(dialog, `Tab ${i + 1} keeps the dialog available`).toBeVisible();
@@ -94,14 +102,28 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     await expect(dialog.getByRole("textbox", { name: "Notas" })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Criar personagem" })).toBeVisible();
+    const cancelAtZoom = dialog.getByRole("button", { name: "Cancelar", exact: true });
+    await cancelAtZoom.click();
+    const zoomWarning = dialog.getByRole("alertdialog");
+    const stay = zoomWarning.getByRole("button", { name: "Continuar editando" });
+    const leave = zoomWarning.getByRole("button", { name: "Sair da criação" });
+    await expect(stay).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(leave).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(stay).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(cancelAtZoom).toBeFocused();
     await page.evaluate(() => { document.documentElement.style.zoom = ""; });
     await page.setViewportSize(viewport);
     await page.screenshot({ path: `/tmp/iwrite-350-modal-${viewport.width}.png` });
-    page.once("dialog", d => d.dismiss());
     await page.keyboard.press("Escape");
-    await expect(dialog).toBeVisible();
-    page.once("dialog", d => d.accept());
+    const warning = dialog.getByRole("alertdialog");
+    await expect(warning.getByRole("button", { name: "Continuar editando" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(warning).toHaveCount(0);
     await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+    await warning.getByRole("button", { name: "Sair da criação" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
     expect(await sheet!.evaluate(element => element.isConnected)).toBe(true);

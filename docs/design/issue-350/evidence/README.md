@@ -51,3 +51,34 @@ os limites da aba, do campo de nome e das ações com texto longo em 1440×900,
 conta e obra; o teste cobre troca causada por validação e F5. Foram atualizadas
 as quatro capturas sintéticas acima. Zoom CSS é uma simulação; a homologação
 humana, inclusive com zoom real do navegador, permanece necessária.
+
+## Refinamentos de QA — 08/11/2026
+
+As capturas abaixo foram geradas com dados e respostas HTTP sintéticos em Chromium:
+
+| Aba | 1440×900 vazia | 1440×900 preenchida |
+| --- | --- | --- |
+| Identidade | [Imagem](create-vazio-identidade.png) | [Imagem](create-identidade.png) |
+| Motivação | [Imagem](create-vazio-motivacao.png) | [Imagem](create-motivacao.png) |
+| Descrição | [Imagem](create-vazio-descricao.png) | [Imagem](create-descricao.png) |
+| Notas | [Imagem](create-vazio-notas.png) | [Imagem](create-notas.png) |
+
+Também foram registradas as vistas preenchidas em [820×540](create-modal-820.png)
+ e [375×667](create-modal-375.png). A referência aprovada está vinculada no
+[README de design](../README.md). A comparação visual definitiva com essa
+referência depende da homologação humana. O Playwright exercita zoom CSS de 200%,
+que não substitui zoom real do navegador. Leitor de tela e a mensagem de falha de
+armazenamento em viewport compacto ainda exigem verificação humana.
+
+Comparação para revisão lado a lado:
+
+| Referência aprovada | Implementação sintética |
+| --- | --- |
+| ![Referência aprovada](https://github.com/carloshgalves/IWrite/blob/6d56220bc8c41122e313fa24a7440db6835b508d/docs/design/issue-350/modal-criacao-personagem-referencia.webp?raw=1) | ![Identidade preenchida](create-identidade.png) |
+
+Ambas apresentam painel de identidade à esquerda, quatro abas distribuídas e
+rodapé permanente. A implementação usa monograma e campos existentes, com
+conteúdo de leitura no painel esquerdo; a referência usa fotografia, campos de
+edição e recursos externos ao escopo. A Identidade ainda possui espaço livre na
+área inferior, permitido pelo comentário de QA. O aceite de composição e
+proporções permanece uma decisão do proprietário.

@@ -69,6 +69,9 @@ export function CharacterForm({
   const [activeTab, setActiveTab] = useState(0);
   const tabId = useId();
   const [dialogReady, setDialogReady] = useState(false);
+  const [confirmExit, setConfirmExit] = useState(false);
+  const exitFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => { if (!confirmExit && exitFocus.current?.isConnected) { exitFocus.current.focus({ preventScroll: true }); exitFocus.current = null; } }, [confirmExit]);
   const contentScroll = useScrollRestoration<HTMLDivElement>(creationModal && draftScope && bookId ? catalogScrollKey(draftScope, bookId, "character", `new-dialog-tab-${activeTab}`) : null, dialogReady);
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
   const [validationField, setValidationField] = useState<"name" | "age" | null>(null);
@@ -78,7 +81,7 @@ export function CharacterForm({
   const errorId = useId();
   function handleCancel() {
     if (isPending) return;
-    if (creationModal && dirty && !window.confirm("Fechar a criação? O rascunho será mantido neste dispositivo quando disponível.")) return;
+    if (creationModal && dirty) { exitFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setConfirmExit(true); return; }
     onCancelEdit();
   }
 
@@ -146,8 +149,8 @@ export function CharacterForm({
         {!creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
       </div>
 
-      {creationModal && <div role="tablist" aria-label="Seções do personagem" className="flex shrink-0 overflow-x-auto border-b border-line-subtle px-4">
-        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} tabIndex={activeTab === index ? 0 : -1} onClick={() => setActiveTab(index)} onKeyDown={event => {
+      {creationModal && <div role="tablist" aria-label="Seções do personagem" className="relative flex min-w-0 shrink-0 overflow-x-auto border-b border-line-subtle px-4">
+        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" aria-label={tab} id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} aria-describedby={tabHasContent[index] ? `${tabId}-status-${index}` : undefined} tabIndex={activeTab === index ? 0 : -1} onClick={() => setActiveTab(index)} onKeyDown={event => {
           let next = index;
           if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
           else if (event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
@@ -155,7 +158,7 @@ export function CharacterForm({
           else if (event.key === "End") next = tabs.length - 1;
           else return;
           event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
-        }} className={`shrink-0 border-b-2 px-3 py-3 text-sm [@media(max-height:550px)_and_(max-width:720px)]:py-1 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-primary hover:border-line-strong"}`}>{tab}{tabHasContent[index] && <span aria-hidden="true" className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent-primary align-middle" />}</button>)}
+        }} className={`min-w-fit flex-1 shrink-0 border-b-2 px-4 py-4 text-center text-sm [@media(max-height:550px)_and_(max-width:720px)]:py-1 font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary bg-surface-subtle font-semibold text-accent-primary" : "border-transparent text-ink-primary hover:border-line-strong"}`}>{tab}{tabHasContent[index] && <><span aria-hidden="true" title="Contém informações" className="ml-1.5 inline-block h-2 w-2 rounded-full bg-accent-primary align-middle" /><span id={`${tabId}-status-${index}`} className="sr-only">Contém informações</span></>}</button>)}
       </div>}
       <div data-character-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5" : "grid gap-4"}>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
@@ -288,18 +291,20 @@ export function CharacterForm({
       </div>
     </form>
   );
-  return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} onVisibility={setDialogReady}>
+  return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} onVisibility={setDialogReady} confirmExit={confirmExit} storageFailed={storageFailed} onContinue={() => setConfirmExit(false)} onExit={onCancelEdit}>
     <div className="grid h-full min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:grid-rows-1">
-      <aside className="flex items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-3 sm:flex-col sm:justify-center sm:border-b-0 sm:border-r sm:p-6 sm:text-center [@media(max-height:550px)_and_(max-width:720px)]:max-h-16 [@media(max-height:550px)_and_(max-width:720px)]:flex-row [@media(max-height:550px)_and_(max-width:720px)]:overflow-hidden [@media(max-height:550px)_and_(max-width:720px)]:p-2">
-        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:h-24 sm:w-24 sm:text-3xl [@media(max-height:550px)_and_(max-width:720px)]:h-10 [@media(max-height:550px)_and_(max-width:720px)]:w-10 [@media(max-height:550px)_and_(max-width:720px)]:text-base">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
-        <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">O elenco da sua história</p><p className="mt-1 line-clamp-2 break-all font-editorial text-xl text-ink-primary">{form.name.trim() || "Novo personagem"}</p><p className="line-clamp-1 break-all text-sm text-ink-muted">{form.nickname.trim() ? `“${form.nickname.trim()}”` : "Apelido não informado"}</p><p className="mt-2 line-clamp-2 break-all text-sm font-medium text-ink-primary">{form.narrativeFunction.trim() || "Função narrativa não informada"}</p><div className="mt-4 hidden border-t border-line-subtle pt-4 sm:block"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">Objetivo</p><p className="mt-2 line-clamp-4 break-words text-sm text-ink-muted">{form.goal.trim() || "O objetivo aparecerá aqui quando informado."}</p></div></div>
+      <aside className="flex min-w-0 items-center gap-4 border-b border-line-subtle bg-surface-subtle px-5 py-3 sm:flex-col sm:items-start sm:gap-0 sm:border-b-0 sm:border-r sm:p-7 [@media(max-height:550px)_and_(max-width:720px)]:max-h-16 [@media(max-height:550px)_and_(max-width:720px)]:flex-row [@media(max-height:550px)_and_(max-width:720px)]:gap-3 [@media(max-height:550px)_and_(max-width:720px)]:overflow-hidden [@media(max-height:550px)_and_(max-width:720px)]:p-2">
+        <p className="hidden text-xs font-semibold uppercase tracking-widest text-accent-primary sm:block [@media(max-height:550px)_and_(max-width:720px)]:hidden">Ateliê do Personagem</p>
+        <div aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary sm:mt-8 sm:h-24 sm:w-24 sm:text-3xl [@media(max-height:550px)_and_(max-width:720px)]:mt-0 [@media(max-height:550px)_and_(max-width:720px)]:h-10 [@media(max-height:550px)_and_(max-width:720px)]:w-10 [@media(max-height:550px)_and_(max-width:720px)]:text-base">{form.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0].toLocaleUpperCase()).join("") || "?"}</div>
+        <div className="min-w-0 sm:mt-5 [@media(max-height:550px)_and_(max-width:720px)]:mt-0"><p title={form.name.trim() || undefined} className="line-clamp-2 [overflow-wrap:anywhere] font-editorial text-2xl text-ink-primary">{form.name.trim() || "Novo personagem"}</p><p title={form.nickname.trim() || undefined} className="mt-1 line-clamp-1 [overflow-wrap:anywhere] text-sm text-ink-muted">{form.nickname.trim() ? `“${form.nickname.trim()}”` : "Apelido não informado"}</p><p className="mt-2 line-clamp-2 [overflow-wrap:anywhere] text-sm font-medium text-ink-primary [@media(max-height:550px)_and_(max-width:720px)]:hidden">{form.narrativeFunction.trim() || "Função narrativa não informada"}</p></div>
+        <div className="mt-7 hidden w-full min-w-0 border-t border-line-subtle pt-5 sm:block [@media(max-height:550px)_and_(max-width:720px)]:hidden"><p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">Objetivo</p><p className="mt-2 line-clamp-4 [overflow-wrap:anywhere] text-sm text-ink-muted">{form.goal.trim() || "O objetivo aparecerá aqui quando informado."}</p></div>
       </aside>
       {fields}
     </div>
   </CreationDialog> : fields;
 }
 
-function CreationDialog({ titleId, onCancel, onVisibility, children }: { titleId: string; onCancel: () => void; onVisibility: (ready: boolean) => void; children: ReactNode }) {
+function CreationDialog({ titleId, onCancel, onVisibility, confirmExit, storageFailed, onContinue, onExit, children }: { titleId: string; onCancel: () => void; onVisibility: (ready: boolean) => void; confirmExit: boolean; storageFailed: boolean; onContinue: () => void; onExit: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -331,9 +336,26 @@ function CreationDialog({ titleId, onCancel, onVisibility, children }: { titleId
     syncVisibility();
     return () => { observer.disconnect(); dialog.close(); if (previous?.isConnected) previous.focus({ preventScroll: true }); };
   }, [ref, onVisibility]);
-  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={keepFocusInside} onCancel={event => { event.preventDefault(); onCancel(); }} className="fixed inset-4 m-auto h-[650px] max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
-    {children}
+  return <dialog ref={ref} aria-labelledby={titleId} aria-modal="true" onKeyDown={event => { if (event.key === "Escape" && confirmExit) { event.preventDefault(); event.stopPropagation(); onContinue(); } else keepFocusInside(event); }} onCancel={event => { event.preventDefault(); if (confirmExit) onContinue(); else onCancel(); }} className="fixed inset-4 m-auto h-[650px] max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden overscroll-contain rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]">
+    <div className="h-full" inert={confirmExit}>{children}</div>
+    {confirmExit && <ExitConfirmation storageFailed={storageFailed} onContinue={onContinue} onExit={onExit} />}
   </dialog>;
+}
+
+function ExitConfirmation({ storageFailed, onContinue, onExit }: { storageFailed: boolean; onContinue: () => void; onExit: () => void }) {
+  const container = useRef<HTMLDivElement>(null);
+  const title = useId();
+  const description = useId();
+  useEffect(() => {
+    container.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, []);
+  return <div className="absolute inset-0 z-10 flex items-center justify-center bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)] p-4">
+    <div ref={container} role="alertdialog" aria-modal="true" aria-labelledby={title} aria-describedby={description} className="max-h-full w-full max-w-md overflow-y-auto rounded-editorial-panel border border-line-subtle bg-surface-panel p-6 shadow-editorial-raised">
+      <h2 id={title} className="font-editorial text-xl font-semibold">Sair da criação?</h2>
+      <p id={description} className="mt-3 text-sm text-ink-muted">{storageFailed ? "Não foi possível guardar o rascunho neste dispositivo. Ao sair, a recuperação após recarregar a página não está garantida." : "Seu rascunho está guardado neste dispositivo e poderá ser recuperado ao voltar."}</p>
+      <div className="mt-6 flex flex-wrap justify-end gap-3"><Button type="button" variant="ghost" onClick={onContinue}>Continuar editando</Button><Button type="button" onClick={onExit}>Sair da criação</Button></div>
+    </div>
+  </div>;
 }
 
 function keepFocusInside(event: KeyboardEvent<HTMLDialogElement>) {

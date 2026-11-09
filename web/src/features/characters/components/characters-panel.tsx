@@ -173,7 +173,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
   }
 
   function closeCreate() {
-    if (createMutation.isPending || !confirmLeavingUnstored("character")) return;
+    if (createMutation.isPending) return;
     generation.current += 1;
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "character", selectedCharacter?.id ?? null);
     setCreateOpen(false);

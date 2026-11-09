@@ -72,11 +72,15 @@ it("cancel and Escape protect the creation draft, restore focus and leave the se
   fireEvent.click(trigger);
   const dialog = screen.getByRole("dialog");
   fireEvent.change(within(dialog).getByLabelText("Nome"), { target: { value: "Rascunho de criação" } });
-  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  expect(within(dialog).getByRole("tab", { name: "Identidade" })).toHaveAccessibleDescription("Contém informações");
   fireEvent(dialog, new Event("cancel", { bubbles: false, cancelable: true }));
-  expect(dialog).toBeInTheDocument();
-  confirm.mockReturnValue(true);
+  const warning = within(dialog).getByRole("alertdialog");
+  expect(within(warning).getByRole("button", { name: "Continuar editando" })).toHaveFocus();
+  expect(warning).toHaveTextContent("guardado neste dispositivo");
+  fireEvent(dialog, new Event("cancel", { bubbles: false, cancelable: true }));
+  expect(within(dialog).queryByRole("alertdialog")).not.toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Sair da criação" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(trigger).toHaveFocus();
   expect(screen.getByLabelText("Notas")).toBe(sheet);
@@ -87,6 +91,30 @@ it("cancel and Escape protect the creation draft, restore focus and leave the se
   mount();
   await waitFor(() => expect(within(screen.getByRole("dialog")).getByLabelText("Nome")).toHaveValue("Rascunho de criação"));
   expect(api.createCharacter).not.toHaveBeenCalled();
+});
+
+it("warns accurately when local storage fails and keeps the draft in memory", async () => {
+  mount();
+  await screen.findByRole("button", { name: /Selecionar Ana/ });
+  const trigger = await screen.findByRole("button", { name: /Novo personagem/ });
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole("dialog");
+  const name = within(dialog).getByLabelText("Nome");
+  const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+  fireEvent.change(name, { target: { value: "Nome sintético" } });
+  const cancel = within(dialog).getByRole("button", { name: "Cancelar" });
+  cancel.focus();
+  fireEvent.click(cancel);
+  const warning = within(dialog).getByRole("alertdialog");
+  expect(warning).toHaveTextContent("Não foi possível guardar");
+  fireEvent.click(within(warning).getByRole("button", { name: "Continuar editando" }));
+  expect(cancel).toHaveFocus();
+  expect(name).toHaveValue("Nome sintético");
+  fireEvent.click(cancel);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Sair da criação" }));
+  storage.mockRestore();
+  fireEvent.click(trigger);
+  expect(within(screen.getByRole("dialog")).getByLabelText("Nome")).toHaveValue("Nome sintético");
 });
 
 it("filters real data and isolates the actions menu from selection; deletion requires confirmation", async () => {
@@ -201,7 +229,7 @@ it("navigates creation tabs with the keyboard and preserves fields in one payloa
   fireEvent.click(screen.getByRole("button", { name: /Novo personagem/ }));
   const dialog = screen.getByRole("dialog");
   const tabs = within(dialog).getAllByRole("tab");
-  expect(tabs.map(tab => tab.textContent)).toEqual(["Identidade", "Motivação", "Descrição", "Notas"]);
+  expect(tabs.map(tab => tab.getAttribute("aria-selected"))).toEqual(["true", "false", "false", "false"]);
   expect(within(dialog).getByRole("status")).toHaveTextContent("Novo rascunho");
   fireEvent.change(within(dialog).getByLabelText("Nome"), { target: { value: "Lia" } });
   expect(within(dialog).getByRole("status")).toHaveTextContent("Rascunho local");
