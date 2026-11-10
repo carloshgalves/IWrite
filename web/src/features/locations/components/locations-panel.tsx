@@ -39,6 +39,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   const currentDetail = useRef({ selectedLocation, detailMode });
   currentDetail.current = { selectedLocation, detailMode };
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [deleteSuccessMessage, setDeleteSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
   useEffect(() => {
     if (draftScope && locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status)) {
@@ -88,6 +89,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", "new");
     setDetailMode("create");
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     if (!deleteMutation.isPending) deleteMutation.reset();
@@ -101,6 +103,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     setSelectedLocation(location);
     setDetailMode("edit");
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     if (!deleteMutation.isPending) deleteMutation.reset();
@@ -118,6 +121,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
       setDetailMode("empty");
     }
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     if (!deleteMutation.isPending) deleteMutation.reset();
@@ -127,6 +131,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     if (createMutation.isPending || updateMutation.isPending) return;
     const requestGeneration = generation.current;
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
 
     if (detailMode === "edit" && selectedLocation) {
       updateMutation.mutate(
@@ -164,6 +169,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     }
 
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     deleteMutation.reset();
@@ -182,7 +188,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
           setSelectedLocation(null);
           if (current.detailMode !== "create") setDetailMode("empty");
         }
-        if (showSuccess) setSuccessMessage("Localização excluída com sucesso.");
+        if (showSuccess) setDeleteSuccessMessage("Localização excluída com sucesso.");
       },
     });
   }
@@ -207,7 +213,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
           <ErrorState message="Não foi possível carregar as localizações. Verifique o backend e tente novamente." />
         ) : null}
 
-        {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
+        {successMessage || deleteSuccessMessage ? <FeedbackMessage variant="success">{successMessage || deleteSuccessMessage}</FeedbackMessage> : null}
         {deleteErrorMessage ? <ErrorState message={deleteErrorMessage} /> : null}
 
         {locationsQuery.data && (confirmedProjection || (!locationsQuery.isError && !locationsQuery.isFetching)) && !(locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status)) ? (

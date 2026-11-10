@@ -36,6 +36,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   const currentDetail = useRef({ selectedItem, detailMode });
   currentDetail.current = { selectedItem, detailMode };
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [deleteSuccessMessage, setDeleteSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
   useEffect(() => {
     if (draftScope && itemsQuery.error instanceof ApiError && [401, 403, 404].includes(itemsQuery.error.status)) {
@@ -88,6 +89,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", "new");
     setDetailMode("create");
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     if (!deleteMutation.isPending) deleteMutation.reset();
@@ -101,6 +103,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     setSelectedItem(item);
     setDetailMode("edit");
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     if (!deleteMutation.isPending) deleteMutation.reset();
@@ -118,6 +121,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
       setDetailMode("empty");
     }
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     if (!deleteMutation.isPending) deleteMutation.reset();
@@ -127,6 +131,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     if (createMutation.isPending || updateMutation.isPending) return;
     const requestGeneration = generation.current;
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
 
     if (detailMode === "edit" && selectedItem) {
       updateMutation.mutate(
@@ -164,6 +169,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     }
 
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     deleteMutation.reset();
@@ -182,7 +188,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
           setSelectedItem(null);
           if (current.detailMode !== "create") setDetailMode("empty");
         }
-        if (showSuccess) setSuccessMessage("Item excluído com sucesso.");
+        if (showSuccess) setDeleteSuccessMessage("Item excluído com sucesso.");
       },
     });
   }
@@ -209,7 +215,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
 
         {charactersErrorMessage ? <ErrorState message={charactersErrorMessage} /> : null}
         {deleteErrorMessage ? <ErrorState message={deleteErrorMessage} /> : null}
-        {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
+        {successMessage || deleteSuccessMessage ? <FeedbackMessage variant="success">{successMessage || deleteSuccessMessage}</FeedbackMessage> : null}
 
         {itemsQuery.data && (confirmedProjection || (!itemsQuery.isError && !itemsQuery.isFetching)) && !(itemsQuery.error instanceof ApiError && [401, 403, 404].includes(itemsQuery.error.status)) ? (
           <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]">

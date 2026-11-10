@@ -74,4 +74,3 @@ function keepFocusInside(event: KeyboardEvent<HTMLDialogElement>) {
     first.focus();
   }
 }
-

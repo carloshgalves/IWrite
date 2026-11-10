@@ -199,6 +199,29 @@ describe("narrative entity panels", () => {
     expect(screen.getByLabelText("Nome")).toHaveValue("Outra ficha");
   });
 
+  test.each([
+    ["location", () => <LocationsPanel bookId="book-1" />, location, hooks.useLocations, () => locationDelete],
+    ["item", () => <ItemsPanel bookId="book-1" />, item, hooks.useItems, () => itemDelete],
+  ] as const)("preserves the selected %s draft when another entry is deleted", (_kind, panel, entity, useQuery, getDelete) => {
+    const other = { ...entity, id: "other", name: "Outra ficha" };
+    useQuery.mockReturnValue(query([entity, other]));
+    const view = render(panel());
+    fireEvent.click(screen.getByRole("button", { name: `Selecionar ${entity.name}` }));
+    const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    try {
+      fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Rascunho em memória" } });
+      fireEvent.click(screen.getByRole("button", { name: "Excluir Outra ficha" }));
+      act(() => getDelete().mutate.mock.calls[0][1].onSuccess());
+      expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho em memória");
+      expect(screen.getByText(/não foi possível guardar o rascunho/i)).toBeInTheDocument();
+      view.unmount();
+      render(panel());
+      expect(screen.getByLabelText("Nome")).toHaveValue("Rascunho em memória");
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   test("creates, validates, edits, and deletes characters", () => {
     characterCreate.mutate.mockImplementation((payload, options) =>
       options.onSuccess({ ...character, id: "character-2", ...payload }),
