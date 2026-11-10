@@ -82,6 +82,9 @@ export function ItemForm({
   }
   useEffect(() => { onReady?.(); }, [onReady]);
   const isEditing = Boolean(item);
+  const missingOwner = Boolean(form.currentOwnerCharacterId) && !characters.some(character => character.id === form.currentOwnerCharacterId);
+  const missingOwnerName = item?.currentOwnerCharacterId === form.currentOwnerCharacterId && item?.currentOwnerCharacter?.id === form.currentOwnerCharacterId
+    ? item.currentOwnerCharacter.name : "Dono indisponível no momento";
 
   const title = useMemo(() => (isEditing ? "Editar item" : "Novo item"), [isEditing]);
 
@@ -168,6 +171,7 @@ export function ItemForm({
               className="text-sm"
             >
               <option value="">Nenhum dono</option>
+              {missingOwner && <option value={form.currentOwnerCharacterId}>{missingOwnerName}</option>}
               {characters.map((character) => (
                 <option key={character.id} value={character.id}>
                   {character.name}
@@ -240,7 +244,7 @@ export function ItemForm({
         <div aria-hidden="true" className="mx-auto mt-2 flex h-12 w-12 [@media(max-height:550px)_and_(max-width:720px)]:hidden items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary">{form.name.trim().charAt(0).toLocaleUpperCase() || "?"}</div>
         <p className="mt-2 line-clamp-2 break-words font-editorial text-lg font-semibold [@media(max-height:550px)_and_(max-width:720px)]:mt-0">{form.name.trim() || "Nova ficha"}</p>
         <p className="line-clamp-1 break-words text-sm text-ink-muted">{form.type.trim() || "Tipo não informado"}</p>
-        <p className="line-clamp-1 break-words text-sm text-ink-muted">{characters.find(character => character.id === form.currentOwnerCharacterId)?.name || "Sem dono atual"}</p>
+        <p className="line-clamp-1 break-words text-sm text-ink-muted">{characters.find(character => character.id === form.currentOwnerCharacterId)?.name || (missingOwner ? missingOwnerName : "Sem dono atual")}</p>
       </aside>
       {fields}
     </div>

@@ -1,5 +1,28 @@
 import { expect, test } from "@playwright/test";
 const headers = { "X-IWrite-Session-Scope": "synthetic-351-scope" };
+test("item owner remains visible and is preserved when characters fail", async ({ page }) => {
+  let savedOwner: unknown;
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/auth/me") return route.fulfill({ headers, json: { draftScope: "synthetic-351-scope", user: { displayName: "Autora sintética", email: "synthetic@example.invalid" }, activeWorkspace: { name: "Workspace sintético", role: "OWNER" } } });
+    if (path === "/api/books/catalog-book") return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro sintético", status: "WRITING", relationship: "OWNER", capabilities: ["READ_MANUSCRIPT"], contextualCapabilities: [] } });
+    if (path.endsWith("/outline")) return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro sintético", status: "WRITING", wordCount: 0, sections: [] } });
+    if (path.endsWith("/characters")) return route.fulfill({ status: 500, headers, json: { message: "Indisponível" } });
+    const item = { id: "synthetic-item", bookId: "catalog-book", name: "Chave sintética", type: null, description: null, origin: null, notes: null, narrativeImportance: null, currentOwnerCharacterId: "synthetic-owner", currentOwnerCharacter: { id: "synthetic-owner", name: "Alice sintética", nickname: null }, createdAt: "2026-01-01", updatedAt: "2026-01-01" };
+    if (path.endsWith("/items/synthetic-item")) { savedOwner = route.request().postDataJSON().currentOwnerCharacterId; return route.fulfill({ headers, json: item }); }
+    if (path.endsWith("/items")) return route.fulfill({ headers, json: [item] });
+    return route.fulfill({ headers, json: [] });
+  });
+  await page.goto("/books/catalog-book?tab=items");
+  await expect(page.getByRole("button", { name: "Selecionar Chave sintética" })).toHaveAccessibleDescription(/Alice sintética/);
+  await page.getByRole("button", { name: "Selecionar Chave sintética" }).click();
+  const owner = page.getByLabel("Dono atual");
+  await expect(owner).toHaveValue("synthetic-owner");
+  await expect(owner.locator("option:checked")).toHaveText("Alice sintética");
+  await page.getByLabel("Nome", { exact: true }).fill("Chave alterada sintética");
+  await page.getByRole("button", { name: "Salvar item" }).click();
+  await expect.poll(() => savedOwner).toBe("synthetic-owner");
+});
 for (const kind of ["locations", "items"] as const) for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 }, { width: 375, height: 667 }]) {
   test(`${kind} creation at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);

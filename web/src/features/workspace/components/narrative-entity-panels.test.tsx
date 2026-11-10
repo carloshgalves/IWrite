@@ -313,6 +313,57 @@ describe("narrative entity panels", () => {
     expect(locationDelete.mutate).toHaveBeenCalledWith(location.id, expect.any(Object));
   });
 
+  test.each([
+    ["erro de rede", { data: undefined, isLoading: false, isError: true }],
+    ["lista parcial", query([{ ...character, id: "other", name: "Outra" }])],
+  ])("preserves and displays the confirmed owner with %s", (_scenario, charactersQuery) => {
+    hooks.useCharacters.mockReturnValue(charactersQuery);
+    render(<ItemsPanel bookId="book-1" />);
+    expect(screen.getByRole("button", { name: "Selecionar Chave" })).toHaveAccessibleDescription(/Alice/);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Chave" }));
+    const select = screen.getByLabelText("Dono atual") as HTMLSelectElement;
+    expect(select).toHaveValue(character.id);
+    expect(within(select).getByRole("option", { name: "Alice" })).toHaveValue(character.id);
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Chave antiga" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar item" }));
+    expect(itemUpdate.mutate).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ currentOwnerCharacterId: character.id }) }), expect.anything());
+  });
+
+  test.each([null, { id: "unrelated", name: "Nome incorreto", nickname: null }])("keeps an unresolved owner distinct from no owner when summary is %s", (summary) => {
+    hooks.useCharacters.mockReturnValue(query([]));
+    hooks.useItems.mockReturnValue(query([{ ...item, currentOwnerCharacter: summary }]));
+    render(<ItemsPanel bookId="book-1" />);
+    expect(screen.getByRole("button", { name: "Selecionar Chave" })).toHaveAccessibleDescription(/Dono indisponível no momento/);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Chave" }));
+    const select = screen.getByLabelText("Dono atual");
+    expect(select).toHaveValue(character.id);
+    expect(within(select).getByRole("option", { name: "Dono indisponível no momento" })).toHaveValue(character.id);
+    fireEvent.click(screen.getByRole("button", { name: "Salvar item" }));
+    expect(itemUpdate.mutate).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ currentOwnerCharacterId: character.id }) }), expect.anything());
+  });
+
+  test("retains an explicit owner removal when the character query recovers", () => {
+    hooks.useCharacters.mockReturnValue({ data: undefined, isLoading: false, isError: true });
+    const view = render(<ItemsPanel bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Chave" }));
+    fireEvent.change(screen.getByLabelText("Dono atual"), { target: { value: "" } });
+    hooks.useCharacters.mockReturnValue(query([character]));
+    view.rerender(<ItemsPanel bookId="book-1" />);
+    expect(screen.getByLabelText("Dono atual")).toHaveValue("");
+    fireEvent.click(screen.getByRole("button", { name: "Salvar item" }));
+    expect(itemUpdate.mutate).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ currentOwnerCharacterId: null }) }), expect.anything());
+  });
+
+  test("shows no owner for an item without a relationship", () => {
+    hooks.useCharacters.mockReturnValue(query([]));
+    hooks.useItems.mockReturnValue(query([{ ...item, currentOwnerCharacterId: null, currentOwnerCharacter: null }]));
+    render(<ItemsPanel bookId="book-1" />);
+    expect(screen.getByRole("button", { name: "Selecionar Chave" })).not.toHaveAccessibleDescription(/Dono/);
+    fireEvent.click(screen.getByRole("button", { name: "Editar Chave" }));
+    expect(screen.getByLabelText("Dono atual")).toHaveValue("");
+    expect((screen.getByRole("option", { name: "Nenhum dono" }) as HTMLOptionElement).selected).toBe(true);
+  });
+
   test("creates, edits, and deletes items with an owner", () => {
     itemCreate.mutate.mockImplementation((payload, options) =>
       options.onSuccess({ ...item, id: "item-2", ...payload }),
