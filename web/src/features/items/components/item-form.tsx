@@ -64,6 +64,7 @@ export function ItemForm({
 }: ItemFormProps) {
   const { form, setForm, conflict, dirty, storageFailed, discard, captureSave, drafts, recoverDraft, discardDraft } = useCatalogForm(item, emptyForm, toFormState, Boolean(successMessage), { scope: draftScope, bookId, kind: "item" });
   const [validationMessage, setValidationMessage] = useState<string | null>(null);
+  const [validationAttempt, setValidationAttempt] = useState(0);
   const [activeTab, setActiveTab] = useState(0);
   const [dialogReady, setDialogReady] = useState(false);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -73,7 +74,7 @@ export function ItemForm({
   const errorId = useId();
   const contentScroll = useScrollRestoration<HTMLDivElement>(creationModal && draftScope && bookId ? catalogScrollKey(draftScope, bookId, "item", `new-dialog-tab-${activeTab}`) : null, dialogReady);
   useEffect(() => { if (!confirmExit && exitFocus.current?.isConnected) { exitFocus.current.focus({ preventScroll: true }); exitFocus.current = null; } }, [confirmExit]);
-  useEffect(() => { if (creationModal && validationMessage && activeTab === 0) document.getElementById(`${tabId}-name`)?.focus(); }, [creationModal, validationMessage, activeTab, tabId]);
+  useEffect(() => { if (creationModal && validationMessage && activeTab === 0) document.getElementById(`${tabId}-name`)?.focus(); }, [creationModal, validationMessage, validationAttempt, activeTab, tabId]);
   function handleCancel() {
     if (isPending) return;
     if (creationModal && dirty) { exitFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setConfirmExit(true); return; }
@@ -95,6 +96,7 @@ export function ItemForm({
 
     if (!form.name.trim()) {
       if (creationModal) setActiveTab(0);
+      setValidationAttempt(attempt => attempt + 1);
       setValidationMessage("Informe o nome do item.");
       return;
     }

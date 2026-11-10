@@ -10,6 +10,18 @@ beforeEach(() => {
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
 });
 
+it.each(["location", "item"] as const)("focuses the %s name on every invalid submission", kind => {
+  const props = { creationModal: true, bookId: "book", draftScope: "scope", isPending: false, errorMessage: null, successMessage: null, onCancelEdit: vi.fn(), onSubmit: vi.fn() };
+  render(kind === "location" ? <LocationForm {...props} location={null} /> : <ItemForm {...props} item={null} characters={[]} charactersPending={false} />);
+  const dialog = screen.getByRole("dialog");
+  const button = within(dialog).getByRole("button", { name: kind === "location" ? "Criar localização" : "Criar item" });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    button.focus();
+    fireEvent.click(button);
+    expect(within(dialog).getByLabelText("Nome")).toHaveFocus();
+  }
+});
+
 it("creates a location with all fields across tabs and protects the draft on exit", () => {
   const submit = vi.fn(); const cancel = vi.fn();
   render(<LocationForm creationModal bookId="book" draftScope="scope" location={null} isPending={false} errorMessage={null} successMessage={null} onCancelEdit={cancel} onSubmit={submit} />);
