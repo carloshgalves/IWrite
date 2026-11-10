@@ -166,7 +166,7 @@ describe("narrative entity panels", () => {
   test.each([
     ["location", () => <LocationsPanel bookId="book-1" />, location, hooks.useLocations, () => locationDelete],
     ["item", () => <ItemsPanel bookId="book-1" />, item, hooks.useItems, () => itemDelete],
-  ] as const)("reconciles a pending %s deletion with the latest selection", (_kind, panel, entity, useQuery, getDelete) => {
+  ] as const)("blocks editing the %s being deleted and restores it if deletion fails", (_kind, panel, entity, useQuery, getDelete) => {
     const other = { ...entity, id: "other", name: "Outra ficha" };
     useQuery.mockReturnValue(query([entity, other]));
     const view = render(panel());
@@ -174,15 +174,22 @@ describe("narrative entity panels", () => {
     expect(screen.getByRole("button", { name: "Editar Outra ficha" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: `Excluir ${entity.name}` })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Excluir Outra ficha" })).toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole("button", { name: `Selecionar ${entity.name}` }).closest("li")!).getByRole("button", { name: /^Excluir/ }));
-    const options = getDelete().mutate.mock.calls[0][1];
-    getDelete().isPending = true;
-    getDelete().reset.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: `Selecionar ${entity.name}` }));
+    fireEvent.click(screen.getByRole("button", { name: `Excluir ${entity.name}` }));
+    Object.assign(getDelete(), { isPending: true, variables: entity.id });
+    view.rerender(panel());
+    expect(screen.getByLabelText("Nome")).toBeDisabled();
+    expect(screen.getByRole("button", { name: `Selecionar ${entity.name}` })).toBeDisabled();
+    expect(screen.getByRole("button", { name: `Editar ${entity.name}` })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar Outra ficha" }));
+    expect(screen.getByLabelText("Nome")).toHaveValue("Outra ficha");
+    fireEvent.click(screen.getByRole("button", { name: `Selecionar ${entity.name}` }));
+    expect(screen.getByLabelText("Nome")).toHaveValue("Outra ficha");
+    Object.assign(getDelete(), { isPending: false, variables: undefined });
     view.rerender(panel());
     fireEvent.click(screen.getByRole("button", { name: `Selecionar ${entity.name}` }));
-    expect(getDelete().reset).not.toHaveBeenCalled();
-    act(() => options.onSuccess());
-    expect(screen.queryByRole("heading", { name: /Editar (localização|item)/ })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Nome")).toBeEnabled();
+    expect(screen.getByLabelText("Nome")).toHaveValue(entity.name);
   });
 
   test.each([

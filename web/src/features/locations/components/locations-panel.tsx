@@ -96,6 +96,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   }
 
   function startEdit(location: LocationResponse) {
+    if (deleteMutation.isPending && deleteMutation.variables === location.id) return;
     if (!confirmLeavingUnstored("location")) return;
     generation.current += 1;
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", location.id);
@@ -129,6 +130,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
 
   function handleSubmit(payload: LocationRequest, onSaved: () => void) {
     if (createMutation.isPending || updateMutation.isPending) return;
+    if (detailMode === "edit" && deleteMutation.isPending && deleteMutation.variables === selectedLocation?.id) return;
     const requestGeneration = generation.current;
     setSuccessMessage(null);
     setDeleteSuccessMessage(null);
@@ -233,6 +235,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
               {!selectedLocation ? (
                 <EmptyState title="Selecione uma localização para visualizar ou editar." className="h-full" />
               ) : (
+                <fieldset disabled={deleteMutation.isPending && deleteMutation.variables === selectedLocation.id} className="min-w-0">
                 <LocationForm
                   onReady={() => setReadyKey(scrollKey)}
                   key={`${draftScope}:${bookId}:${selectedLocation?.id}`}
@@ -245,6 +248,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
                   onCancelEdit={clearDetail}
                   onSubmit={handleSubmit}
                 />
+                </fieldset>
               )}
             </div>
           </div>

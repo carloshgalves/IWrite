@@ -96,6 +96,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   }
 
   function startEdit(item: ItemResponse) {
+    if (deleteMutation.isPending && deleteMutation.variables === item.id) return;
     if (!confirmLeavingUnstored("item")) return;
     generation.current += 1;
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "item", item.id);
@@ -129,6 +130,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
 
   function handleSubmit(payload: ItemRequest, onSaved: () => void) {
     if (createMutation.isPending || updateMutation.isPending) return;
+    if (detailMode === "edit" && deleteMutation.isPending && deleteMutation.variables === selectedItem?.id) return;
     const requestGeneration = generation.current;
     setSuccessMessage(null);
     setDeleteSuccessMessage(null);
@@ -235,6 +237,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
               {!selectedItem ? (
                 <EmptyState title="Selecione um item para visualizar ou editar." className="h-full" />
               ) : (
+                <fieldset disabled={deleteMutation.isPending && deleteMutation.variables === selectedItem.id} className="min-w-0">
                 <ItemForm
                   onReady={() => setReadyKey(scrollKey)}
                   key={`${draftScope}:${bookId}:${selectedItem?.id}`}
@@ -249,6 +252,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
                   onCancelEdit={clearDetail}
                   onSubmit={handleSubmit}
                 />
+                </fieldset>
               )}
             </div>
           </div>
