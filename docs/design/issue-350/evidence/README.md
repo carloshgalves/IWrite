@@ -157,12 +157,15 @@ e [depois, objetivo longo](ritmo-desktop-objetivo.png); [estado vazio](ritmo-des
 O estado vazio media 720 px em 100% antes da alteração. Após a alteração,
 mediu aproximadamente 160 CSS px nos zooms CSS 100%, 75%, 67% e 50%, com a
 mesma altura ao abrir o modal. [Zoom CSS 50%, fechado](fundo-zoom-50-fechado.png)
-e [aberto](fundo-zoom-50-aberto.png). A ficha de edição também manteve sua
-altura ao abrir o diálogo em 100%. Não há captura anterior equivalente do fundo;
-a medida anterior veio do teste reproduzido no mesmo navegador. Zoom CSS é uma
+e [aberto](fundo-zoom-50-aberto.png). No HEAD anterior, com as mesmas respostas
+sintéticas: [fechado](antes-fundo-zoom-50-fechado.png) e
+[aberto](antes-fundo-zoom-50-aberto.png). A ficha de edição manteve sua altura
+ao abrir o diálogo nos quatro zooms CSS; após criação, também permaneceu estável
+ao fechar o diálogo seguinte, depois de a mensagem de sucesso ser removida.
+O teste não compara a altura da ficha de edição entre zooms. Zoom CSS é uma
 simulação e não substitui homologação no zoom real do Chrome.
 
-O painel de desktop mantém o diálogo de 1024×570 e separa a grade de quatro
+No HEAD histórico `804e959`, o painel de desktop mantinha o diálogo de 1024×570 e separava a grade de quatro
 valores do objetivo e da ação. No teste com objetivo longo, as distâncias
 medidas foram, respectivamente, **20 px** do avatar à primeira linha, **12 px**
 entre linhas, **24 px** da segunda linha ao objetivo e **148 px** do objetivo
@@ -174,7 +177,7 @@ rolagem do formulário, sem outro diálogo ou dados paralelos.
 | Comparação | Evidência sintética |
 | --- | --- |
 | Antes, HEAD `1828958` | [Prévia anterior](https://github.com/carloshgalves/IWrite/blob/182895826b6eb668879f4be47af01ca0ad53bdc7/docs/design/issue-350/evidence/preview-cards-motivacao.png) |
-| Depois, desktop e objetivo longo | [Prévia atual](ritmo-desktop-objetivo.png), [campo em foco](ritmo-desktop-foco.png) |
+| Depois, no HEAD histórico `804e959` | [Prévia](https://github.com/carloshgalves/IWrite/blob/804e959ce8f91b1af5eeb4fbba58e1f9c0b1c081/docs/design/issue-350/evidence/ritmo-desktop-objetivo.png), [campo em foco](https://github.com/carloshgalves/IWrite/blob/804e959ce8f91b1af5eeb4fbba58e1f9c0b1c081/docs/design/issue-350/evidence/ritmo-desktop-foco.png) |
 | Referência aprovada | [Modal de referência](../modal-criacao-personagem-referencia.webp) |
 | Compacto | [820×540](resize-820x540.png), [375×667 com prévia aberta](resize-375x667.png), [zoom CSS 200%](ritmo-zoom-css-200.png) |
 | Limiares | [900×700](resize-900x700.png), [900×699](resize-900x699.png), [899×700](resize-899x700.png), [899×699](resize-899x699.png), [1024×768](resize-1024x768.png), [1440×900](resize-1440x900.png) |

@@ -442,9 +442,26 @@ test("character detail height stays content-sized across zoom and dialog transit
   }
   await page.evaluate(() => { document.documentElement.style.zoom = ""; });
   await page.getByRole("button", { name: "Selecionar Ana sintética" }).click();
-  const edit = page.getByRole("heading", { name: "Editar personagem" }).locator("../..");
-  const beforeEdit = await edit.evaluate(el => el.getBoundingClientRect().height);
+  const edit = page.getByRole("heading", { name: "Editar personagem" }).locator("xpath=ancestor::form");
+  for (const zoom of ["100%", "75%", "67%", "50%"]) {
+    await page.evaluate(value => { document.documentElement.style.zoom = value; }, zoom);
+    const beforeEdit = await edit.evaluate(el => el.getBoundingClientRect().height);
+    await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
+    const afterEdit = await edit.evaluate(el => el.getBoundingClientRect().height);
+    expect(Math.abs(afterEdit - beforeEdit)).toBeLessThan(2);
+    await page.getByRole("dialog", { name: "Novo personagem" }).getByRole("button", { name: "Cancelar" }).click();
+  }
+  await page.evaluate(() => { document.documentElement.style.zoom = ""; });
   await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
-  const afterEdit = await edit.evaluate(el => el.getBoundingClientRect().height);
-  expect(Math.abs(afterEdit - beforeEdit)).toBeLessThan(2);
+  const dialog = page.getByRole("dialog", { name: "Novo personagem" });
+  await dialog.getByLabel("Nome", { exact: true }).fill("Personagem sintético");
+  await dialog.getByRole("button", { name: "Criar personagem" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("HTTP 500");
+  await dialog.getByRole("button", { name: "Criar personagem" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(edit.getByLabel("Nome", { exact: true })).toHaveValue("Personagem sintético");
+  await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
+  const createdHeight = await edit.evaluate(el => el.getBoundingClientRect().height);
+  await dialog.getByRole("button", { name: "Cancelar" }).click();
+  expect(Math.abs(await edit.evaluate(el => el.getBoundingClientRect().height) - createdHeight)).toBeLessThan(2);
 });
