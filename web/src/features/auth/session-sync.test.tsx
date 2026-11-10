@@ -150,6 +150,9 @@ describe("sincronização de sessão entre abas", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // jsdom does not implement the native dialog methods used by CharactersPanel.
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
     window.localStorage.clear();
     navigation.pathname = "/library";
     authApi.fetchSession.mockResolvedValue(sessionA);
@@ -517,6 +520,8 @@ describe("sincronização de sessão entre abas", () => {
     authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { resolveSession = resolve; }));
     act(() => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
     await waitFor(() => expect(screen.getByLabelText("Nome")).not.toBeVisible());
+    // The browser can reset the obscured scrollport during the session shield.
+    port.scrollTop = 0;
     await act(async () => { resolveSession({ ...sessionA }); });
     await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveValue("Nome sintético"));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Personagens" }).closest("section")!.scrollTop).toBe(360));
