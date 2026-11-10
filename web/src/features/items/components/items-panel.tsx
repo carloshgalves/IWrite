@@ -33,6 +33,8 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
   const deleteMutation = useDeleteItem(bookId);
   const [selectedItem, setSelectedItem] = useState<ItemResponse | null>(null);
   const [detailMode, setDetailMode] = useState<DetailMode>("empty");
+  const currentDetail = useRef({ selectedItem, detailMode });
+  currentDetail.current = { selectedItem, detailMode };
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
   useEffect(() => {
@@ -88,7 +90,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     setSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function startEdit(item: ItemResponse) {
@@ -101,7 +103,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     setSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function clearDetail() {
@@ -118,7 +120,7 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     setSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function handleSubmit(payload: ItemRequest, onSaved: () => void) {
@@ -169,14 +171,18 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     const requestGeneration = generation.current;
     deleteMutation.mutate(item.id, {
       onSuccess: () => {
-        if (requestGeneration !== generation.current) return;
-        if (selectedItem?.id === item.id) {
+        const showSuccess = requestGeneration === generation.current;
+        const current = currentDetail.current;
+        if (current.selectedItem?.id === item.id) {
           generation.current += 1;
-          if (draftScope) { setActiveCatalogForm(draftScope, bookId, "item", null); setActiveCatalogForm(draftScope, bookId, "item-selection", null); }
+          if (draftScope) {
+            if (current.detailMode !== "create") setActiveCatalogForm(draftScope, bookId, "item", null);
+            setActiveCatalogForm(draftScope, bookId, "item-selection", null);
+          }
           setSelectedItem(null);
-          setDetailMode("empty");
+          if (current.detailMode !== "create") setDetailMode("empty");
         }
-        setSuccessMessage("Item excluído com sucesso.");
+        if (showSuccess) setSuccessMessage("Item excluído com sucesso.");
       },
     });
   }

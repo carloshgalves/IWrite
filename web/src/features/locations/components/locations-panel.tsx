@@ -36,6 +36,8 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   const deleteMutation = useDeleteLocation(bookId);
   const [selectedLocation, setSelectedLocation] = useState<LocationResponse | null>(null);
   const [detailMode, setDetailMode] = useState<DetailMode>("empty");
+  const currentDetail = useRef({ selectedLocation, detailMode });
+  currentDetail.current = { selectedLocation, detailMode };
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
   useEffect(() => {
@@ -88,7 +90,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     setSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function startEdit(location: LocationResponse) {
@@ -101,7 +103,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     setSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function clearDetail() {
@@ -118,7 +120,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     setSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function handleSubmit(payload: LocationRequest, onSaved: () => void) {
@@ -169,14 +171,18 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     const requestGeneration = generation.current;
     deleteMutation.mutate(location.id, {
       onSuccess: () => {
-        if (requestGeneration !== generation.current) return;
-        if (selectedLocation?.id === location.id) {
+        const showSuccess = requestGeneration === generation.current;
+        const current = currentDetail.current;
+        if (current.selectedLocation?.id === location.id) {
           generation.current += 1;
-          if (draftScope) { setActiveCatalogForm(draftScope, bookId, "location", null); setActiveCatalogForm(draftScope, bookId, "location-selection", null); }
+          if (draftScope) {
+            if (current.detailMode !== "create") setActiveCatalogForm(draftScope, bookId, "location", null);
+            setActiveCatalogForm(draftScope, bookId, "location-selection", null);
+          }
           setSelectedLocation(null);
-          setDetailMode("empty");
+          if (current.detailMode !== "create") setDetailMode("empty");
         }
-        setSuccessMessage("Localização excluída com sucesso.");
+        if (showSuccess) setSuccessMessage("Localização excluída com sucesso.");
       },
     });
   }

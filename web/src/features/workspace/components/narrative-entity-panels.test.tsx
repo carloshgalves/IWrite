@@ -163,6 +163,42 @@ describe("narrative entity panels", () => {
     hooks.useDeleteItem.mockReturnValue(itemDelete);
   });
 
+  test.each([
+    ["location", () => <LocationsPanel bookId="book-1" />, location, hooks.useLocations, () => locationDelete],
+    ["item", () => <ItemsPanel bookId="book-1" />, item, hooks.useItems, () => itemDelete],
+  ] as const)("reconciles a pending %s deletion with the latest selection", (_kind, panel, entity, useQuery, getDelete) => {
+    const other = { ...entity, id: "other", name: "Outra ficha" };
+    useQuery.mockReturnValue(query([entity, other]));
+    const view = render(panel());
+    expect(screen.getByRole("button", { name: `Editar ${entity.name}` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Editar Outra ficha" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: `Excluir ${entity.name}` })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Excluir Outra ficha" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("button", { name: `Selecionar ${entity.name}` }).closest("li")!).getByRole("button", { name: /^Excluir/ }));
+    const options = getDelete().mutate.mock.calls[0][1];
+    getDelete().isPending = true;
+    getDelete().reset.mockClear();
+    view.rerender(panel());
+    fireEvent.click(screen.getByRole("button", { name: `Selecionar ${entity.name}` }));
+    expect(getDelete().reset).not.toHaveBeenCalled();
+    act(() => options.onSuccess());
+    expect(screen.queryByRole("heading", { name: /Editar (localização|item)/ })).not.toBeInTheDocument();
+  });
+
+  test.each([
+    ["location", () => <LocationsPanel bookId="book-1" />, location, hooks.useLocations, () => locationDelete],
+    ["item", () => <ItemsPanel bookId="book-1" />, item, hooks.useItems, () => itemDelete],
+  ] as const)("keeps a different selection after a pending %s deletion", (_kind, panel, entity, useQuery, getDelete) => {
+    const other = { ...entity, id: "other", name: "Outra ficha" };
+    useQuery.mockReturnValue(query([entity, other]));
+    render(panel());
+    fireEvent.click(within(screen.getByRole("button", { name: `Selecionar ${entity.name}` }).closest("li")!).getByRole("button", { name: /^Excluir/ }));
+    const options = getDelete().mutate.mock.calls[0][1];
+    fireEvent.click(screen.getByRole("button", { name: "Selecionar Outra ficha" }));
+    act(() => options.onSuccess());
+    expect(screen.getByLabelText("Nome")).toHaveValue("Outra ficha");
+  });
+
   test("creates, validates, edits, and deletes characters", () => {
     characterCreate.mutate.mockImplementation((payload, options) =>
       options.onSuccess({ ...character, id: "character-2", ...payload }),
@@ -218,7 +254,7 @@ describe("narrative entity panels", () => {
     render(<LocationsPanel bookId="book-1" />);
 
     expect(screen.getByText("Torre")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Editar (Torre|Chave)$/ }));
     fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Torre Norte" } });
     fireEvent.click(screen.getByRole("button", { name: /Salvar localiza/ }));
     expect(locationUpdate.mutate).toHaveBeenCalledWith(
@@ -243,7 +279,7 @@ describe("narrative entity panels", () => {
       expect.any(Object),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir Torre" }));
     expect(locationDelete.mutate).toHaveBeenCalledWith(location.id, expect.any(Object));
   });
 
@@ -256,7 +292,7 @@ describe("narrative entity panels", () => {
     render(<ItemsPanel bookId="book-1" />);
 
     expect(screen.getByText("Chave")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Editar (Torre|Chave)$/ }));
     fireEvent.change(activeForm().getByLabelText("Nome"), { target: { value: "Chave antiga" } });
     fireEvent.click(screen.getByRole("button", { name: "Salvar item" }));
     expect(itemUpdate.mutate).toHaveBeenCalledWith(
@@ -282,7 +318,7 @@ describe("narrative entity panels", () => {
       expect.any(Object),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Excluir" }));
+    fireEvent.click(screen.getByRole("button", { name: "Excluir Chave" }));
     expect(itemDelete.mutate).toHaveBeenCalledWith(item.id, expect.any(Object));
   });
 
@@ -312,7 +348,7 @@ describe("narrative entity panels", () => {
     ["localização", () => <LocationsPanel bookId="book-1" />],
   ])("recupera automaticamente a edição de %s após navegar", (_label, panel) => {
     const view = render(panel());
-    fireEvent.click(screen.getByRole("button", { name: _label === "personagem" ? "Selecionar Alice" : "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: _label === "personagem" ? "Selecionar Alice" : _label === "item" ? "Editar Chave" : "Editar Torre" }));
     fireEvent.change(activeForm().getByLabelText("Nome"), { target: { value: "Nome editado sintético" } });
     view.unmount();
     render(panel());
@@ -385,9 +421,9 @@ describe("narrative entity panels", () => {
     ["Personagens", () => <CharactersPanel bookId="book-1" />, "Novo personagem"],
     ["Personagens", () => <CharactersPanel bookId="book-1" />, "Selecionar Alice"],
     ["Itens", () => <ItemsPanel bookId="book-1" />, "Novo item"],
-    ["Itens", () => <ItemsPanel bookId="book-1" />, "Editar"],
+    ["Itens", () => <ItemsPanel bookId="book-1" />, "Editar Chave"],
     ["Localizações", () => <LocationsPanel bookId="book-1" />, "Nova localização"],
-    ["Localizações", () => <LocationsPanel bookId="book-1" />, "Editar"],
+    ["Localizações", () => <LocationsPanel bookId="book-1" />, "Editar Torre"],
   ])("restaura scroll em %s após foco e remontagem (%s)", (heading, panel, button) => {
     const view = render(panel());
     fireEvent.click(screen.getByRole("button", { name: button }));
@@ -407,9 +443,9 @@ describe("narrative entity panels", () => {
     ["Personagens", () => <CharactersPanel bookId="book-1" />, "Novo personagem"],
     ["Personagens", () => <CharactersPanel bookId="book-1" />, "Selecionar Alice"],
     ["Itens", () => <ItemsPanel bookId="book-1" />, "Novo item"],
-    ["Itens", () => <ItemsPanel bookId="book-1" />, "Editar"],
+    ["Itens", () => <ItemsPanel bookId="book-1" />, "Editar Chave"],
     ["Localizações", () => <LocationsPanel bookId="book-1" />, "Nova localização"],
-    ["Localizações", () => <LocationsPanel bookId="book-1" />, "Editar"],
+    ["Localizações", () => <LocationsPanel bookId="book-1" />, "Editar Torre"],
   ])("reabre formulário sem rascunho de %s após remontagem (%s)", (heading, panel, button) => {
     const view = render(panel());
     fireEvent.click(screen.getByRole("button", { name: button }));
@@ -493,7 +529,7 @@ describe("editorial creation over an existing sheet", () => {
     hooks.useLocations.mockReturnValue(query([location])); hooks.useItems.mockReturnValue(query([item]));
     for (const hook of [hooks.useCreateLocation, hooks.useUpdateLocation, hooks.useDeleteLocation, hooks.useCreateItem, hooks.useUpdateItem, hooks.useDeleteItem]) hook.mockReturnValue(mutation());
     render(panel());
-    fireEvent.click(screen.getByRole("button", { name: "Editar" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Editar (Torre|Chave)$/ }));
     const name = screen.getByLabelText("Nome");
     fireEvent.change(name, { target: { value: "Edição sintética" } });
     fireEvent.click(screen.getByRole("button", { name: createLabel }));
