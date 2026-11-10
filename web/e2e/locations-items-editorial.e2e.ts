@@ -1,0 +1,41 @@
+import { expect, test } from "@playwright/test";
+const headers = { "X-IWrite-Session-Scope": "synthetic-351-scope" };
+for (const kind of ["locations", "items"] as const) for (const viewport of [{ width: 1440, height: 900 }, { width: 820, height: 540 }, { width: 375, height: 667 }]) {
+  test(`${kind} creation at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/auth/me") return route.fulfill({ headers, json: { draftScope: "synthetic-351-scope", user: { displayName: "Autora sintética", email: "synthetic@example.invalid" }, activeWorkspace: { name: "Workspace sintético", role: "OWNER" } } });
+      if (path === "/api/books/catalog-book") return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro sintético", status: "WRITING", relationship: "OWNER", capabilities: ["READ_MANUSCRIPT"], contextualCapabilities: [] } });
+      if (path.endsWith("/outline")) return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro sintético", status: "WRITING", wordCount: 0, sections: [] } });
+      if (path === `/api/books/catalog-book/${kind}`) return route.fulfill({ headers, json: [{ id: "synthetic-entry", bookId: "catalog-book", name: "Ficha existente sintética", type: "Tipo sintético", description: "Descrição sintética", narrativeImportance: "Importância sintética", historyContext: null, origin: null, notes: null, currentOwnerCharacterId: null, currentOwnerCharacter: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" }] });
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto(`/books/catalog-book?tab=${kind}`);
+    const trigger = page.getByRole("button", { name: kind === "locations" ? "Nova localização" : "Novo item", exact: true });
+    await page.getByRole("button", { name: "Selecionar Ficha existente sintética" }).click();
+    await page.screenshot({ path: `/tmp/iwrite-351-${kind}-catalog-${viewport.width}.png` });
+    await trigger.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Nome", { exact: true })).toBeFocused();
+    await dialog.getByLabel("Nome", { exact: true }).fill("Ficha sintética");
+    await page.screenshot({ path: `/tmp/iwrite-351-${kind}-identidade-${viewport.width}.png` });
+    await dialog.getByRole("tab", { name: "Narrativa" }).click();
+    await dialog.getByLabel("Descrição", { exact: true }).fill("Descrição sintética");
+    await page.screenshot({ path: `/tmp/iwrite-351-${kind}-${viewport.width}.png` });
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(dialog.getByRole("button", { name: kind === "locations" ? "Criar localização" : "Criar item" })).toBeVisible();
+    await dialog.getByRole("tab", { name: "Notas" }).click();
+    await page.screenshot({ path: `/tmp/iwrite-351-${kind}-notas-${viewport.width}.png` });
+    await page.setViewportSize({ width: 720, height: 450 });
+    await page.evaluate(() => { document.documentElement.style.zoom = "200%"; });
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(dialog.getByRole("button", { name: kind === "locations" ? "Criar localização" : "Criar item" })).toBeVisible();
+    await page.evaluate(() => { document.documentElement.style.zoom = ""; });
+    await page.setViewportSize(viewport);
+    await page.keyboard.press("Escape");
+    await expect(dialog.getByRole("alertdialog")).toBeVisible();
+    await dialog.getByRole("button", { name: "Sair da criação" }).click();
+    await expect(trigger).toBeFocused();
+  });
+}
