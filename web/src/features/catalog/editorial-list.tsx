@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,15 +14,16 @@ export function EditorialList<T extends Entry>({ entries, label, selectedId, del
   contextual?: (entry: T) => string | null; onSelect: (entry: T) => void; onDelete: (entry: T) => void;
 }) {
   const [search, setSearch] = useState("");
+  const descriptionId = useId();
   const scroll = useScrollRestoration<HTMLUListElement>(scrollKey, Boolean(scrollKey));
   const filtered = useMemo(() => entries.filter(entry => normalize([entry.name, entry.type, entry.description].join(" ")).includes(normalize(search.trim()))).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")), [entries, search]);
   return <section aria-label={`Catálogo de ${label}`} className="grid min-w-0 gap-3 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel">
     <label><span className="sr-only">Buscar {label}</span><Input type="search" placeholder={`Buscar ${label}…`} value={search} onChange={event => setSearch(event.target.value)} /></label>
     <ul ref={scroll.ref} onScroll={scroll.onScroll} className="grid max-h-[50vh] content-start gap-1 overflow-y-auto lg:max-h-[calc(100dvh-300px)]">
-      {filtered.map(entry => <li key={entry.id} className={`grid grid-cols-[minmax(0,1fr)_auto] rounded-editorial-control border ${selectedId === entry.id ? "border-line-strong bg-selection" : "border-transparent hover:bg-surface-subtle"}`}>
-        <button type="button" aria-label={`Selecionar ${entry.name}`} aria-pressed={selectedId === entry.id} disabled={deletingId === entry.id} onClick={() => onSelect(entry)} className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] gap-3 rounded-editorial-control p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      {filtered.map((entry, index) => <li key={entry.id} className={`grid grid-cols-[minmax(0,1fr)_auto] rounded-editorial-control border ${selectedId === entry.id ? "border-line-strong bg-selection" : "border-transparent hover:bg-surface-subtle"}`}>
+        <button type="button" aria-label={`Selecionar ${entry.name}`} aria-describedby={`${descriptionId}-${index}`} aria-pressed={selectedId === entry.id} disabled={deletingId === entry.id} onClick={() => onSelect(entry)} className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] gap-3 rounded-editorial-control p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
           <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-subtle font-editorial text-accent-primary">{entry.name.trim().charAt(0).toLocaleUpperCase()}</span>
-          <span className="grid min-w-0 gap-1"><span className="break-words font-editorial text-base font-semibold">{entry.name}</span><span className="break-words text-xs text-ink-muted">{[entry.type, contextual?.(entry)].filter(Boolean).join(" · ")}</span>{entry.narrativeImportance && <span className="line-clamp-2 break-words text-xs text-ink-muted">{entry.narrativeImportance}</span>}{entry.description && <span className="line-clamp-2 break-words text-xs text-ink-muted">{entry.description}</span>}</span>
+          <span className="grid min-w-0 gap-1"><span className="break-words font-editorial text-base font-semibold">{entry.name}</span><span id={`${descriptionId}-${index}`} className="grid min-w-0 gap-1"><span className="break-words text-xs text-ink-muted">{[entry.type, contextual?.(entry)].filter(Boolean).join(" · ")}</span>{entry.narrativeImportance && <span className="line-clamp-2 break-words text-xs text-ink-muted"><span>Importância:</span> {entry.narrativeImportance}</span>}{entry.description && <span className="line-clamp-2 break-words text-xs text-ink-muted"><span>Descrição:</span> {entry.description}</span>}</span></span>
         </button>
         <div className="flex flex-wrap self-start"><Button type="button" variant="ghost" size="sm" aria-label={`Editar ${entry.name}`} disabled={deletingId === entry.id} onClick={() => onSelect(entry)}>Editar</Button><Button type="button" variant="ghost" size="sm" aria-label={`${deletingId === entry.id ? "Excluindo" : "Excluir"} ${entry.name}`} className="text-status-error-text" disabled={deletingId === entry.id} onClick={() => onDelete(entry)}>{deletingId === entry.id ? "Excluindo..." : "Excluir"}</Button></div>
       </li>)}
