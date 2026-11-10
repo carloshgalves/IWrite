@@ -145,6 +145,23 @@ leitor de tela ou verificação com zoom real de 200%. A PR continua Draft.
 
 ## Ritmo vertical e prévia compacta — 09/11/2026
 
+### Ajuste posterior: grupo inferior e altura da ficha
+
+No Chrome headless a 1440×900, a distância avatar → primeira linha passou de
+20 para 28 px; o intervalo entre linhas permaneceu em 12 px. Com objetivo longo,
+o espaço entre a segunda linha e o objetivo passou de 24 para 152 px e o
+intervalo objetivo → ação de 148 para 12 px. O diálogo permanece em 1024×570.
+[Antes (HEAD 804e959)](https://github.com/carloshgalves/IWrite/blob/804e959ce8f91b1af5eeb4fbba58e1f9c0b1c081/docs/design/issue-350/evidence/ritmo-desktop-objetivo.png)
+e [depois, objetivo longo](ritmo-desktop-objetivo.png); [estado vazio](ritmo-desktop-foco.png).
+
+O estado vazio media 720 px em 100% antes da alteração. Após a alteração,
+mediu aproximadamente 160 CSS px nos zooms CSS 100%, 75%, 67% e 50%, com a
+mesma altura ao abrir o modal. [Zoom CSS 50%, fechado](fundo-zoom-50-fechado.png)
+e [aberto](fundo-zoom-50-aberto.png). A ficha de edição também manteve sua
+altura ao abrir o diálogo em 100%. Não há captura anterior equivalente do fundo;
+a medida anterior veio do teste reproduzido no mesmo navegador. Zoom CSS é uma
+simulação e não substitui homologação no zoom real do Chrome.
+
 O painel de desktop mantém o diálogo de 1024×570 e separa a grade de quatro
 valores do objetivo e da ação. No teste com objetivo longo, as distâncias
 medidas foram, respectivamente, **20 px** do avatar à primeira linha, **12 px**

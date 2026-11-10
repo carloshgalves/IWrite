@@ -313,8 +313,8 @@ export function CharacterForm({
           <span aria-hidden="true" className="absolute bottom-2 right-0 hidden text-xs font-semibold text-ink-primary [@media(max-height:550px)_and_(max-width:720px)]:block">Novo personagem</span>
           {form.nickname.trim() && <p className="max-w-full truncate text-xs text-ink-muted [@media(max-height:550px)_and_(max-width:720px)]:hidden">“{form.nickname.trim()}”</p>}
         </div>
-        <div className="hidden min-w-0 [@media(min-width:900px)_and_(min-height:700px)]:block"><CharacterIdentityPreview form={form} /></div>
-        <div className="mt-auto hidden w-full pt-5 [@media(min-width:900px)_and_(min-height:700px)]:block"><Button type="submit" form={formId} disabled={isPending || conflict} className="w-full">{isPending ? "Salvando..." : "Criar personagem"}</Button></div>
+        <div className="hidden min-w-0 [@media(min-width:900px)_and_(min-height:700px)]:block"><IdentityCardsGrid form={form} /></div>
+        <div className="mt-auto hidden w-full pt-3 [@media(min-width:900px)_and_(min-height:700px)]:block"><dl><PreviewValueCard label="Objetivo do personagem" value={form.goal} narrative /></dl><Button type="submit" form={formId} disabled={isPending || conflict} className="mt-3 w-full">{isPending ? "Salvando..." : "Criar personagem"}</Button></div>
       </aside>
       {fields}
     </div>
@@ -322,15 +322,16 @@ export function CharacterForm({
 }
 
 function CharacterIdentityPreview({ form }: { form: CharacterFormState }) {
-  return <div className="mt-5 w-full min-w-0">
-    <dl data-character-preview className="grid grid-cols-2 gap-x-2 gap-y-3">
+  return <div className="w-full min-w-0"><IdentityCardsGrid form={form} /><dl className="mt-6"><PreviewValueCard label="Objetivo do personagem" value={form.goal} narrative /></dl></div>;
+}
+
+function IdentityCardsGrid({ form }: { form: CharacterFormState }) {
+  return <dl data-character-preview className="mt-7 grid w-full min-w-0 grid-cols-2 gap-x-2 gap-y-3">
       <PreviewValueCard label="Nome completo" value={form.name} />
       <PreviewValueCard label="Papel narrativo" value={form.narrativeFunction} />
       <PreviewValueCard label="Idade" value={form.age} />
       <PreviewValueCard label="Sexo" value={form.sex} />
-    </dl>
-    <dl className="mt-6"><PreviewValueCard label="Objetivo do personagem" value={form.goal} narrative /></dl>
-  </div>;
+    </dl>;
 }
 
 function PreviewValueCard({ label, value, narrative = false }: { label: string; value: string; narrative?: boolean }) {

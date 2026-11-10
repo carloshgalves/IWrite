@@ -233,7 +233,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
         {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
 
         {charactersQuery.data && (confirmedProjection || (!charactersQuery.isError && !charactersQuery.isFetching)) && !(charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status)) ? (
-          <div className="grid min-h-[calc(100vh-180px)] gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]">
             <aside className="min-h-0 min-w-0">
               <CharactersList
                 characters={charactersQuery.data}
@@ -247,7 +247,7 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
 
             <div className="min-w-0">
               {detailMode === "empty" ? (
-                <EmptyState title="Selecione um personagem para visualizar ou editar." className="h-full" />
+                <EmptyState title="Selecione um personagem para visualizar ou editar." className="min-h-40" />
               ) : (
                 <CharacterForm
                   onReady={() => setReadyKey(scrollKey)}

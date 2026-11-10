@@ -374,10 +374,11 @@ test("preview cards follow form values and the primary action changes position r
   expect(geometry.boxes[0].y).toBe(geometry.boxes[1].y);
   expect(geometry.boxes[2].y).toBe(geometry.boxes[3].y);
   expect(geometry.goalWidth).toBeGreaterThan(geometry.boxes[0].width * 1.8);
-  expect(geometry.gaps[0]).toBeGreaterThanOrEqual(20);
+  expect(geometry.gaps[0]).toBeGreaterThanOrEqual(28);
   expect(geometry.gaps[1]).toBeGreaterThanOrEqual(12);
   expect(geometry.gaps[2]).toBeGreaterThanOrEqual(22);
-  expect(geometry.gaps[3]).toBeGreaterThanOrEqual(20);
+  expect(geometry.gaps[3]).toBeGreaterThanOrEqual(12);
+  expect(geometry.gaps[3]).toBeLessThanOrEqual(16);
   console.log("Espaçamentos desktop (avatar, linhas, objetivo, ação):", geometry.gaps);
   const desktopCTA = dialog.getByRole("button", { name: "Criar personagem" });
   await expect(desktopCTA).toHaveCount(1);
@@ -420,4 +421,30 @@ test("preview cards follow form values and the primary action changes position r
   expect(errors).toEqual([]);
   expect(navigations).toBe(0);
   expect(await page.evaluate(() => document.documentElement.dataset.unhandledRejection)).toBeUndefined();
+});
+
+test("character detail height stays content-sized across zoom and dialog transitions", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fixture(page);
+  const empty = page.getByText("Selecione um personagem para visualizar ou editar.");
+  const panel = empty.locator("..");
+  for (const zoom of ["100%", "75%", "67%", "50%"]) {
+    await page.evaluate(value => { document.documentElement.style.zoom = value; }, zoom);
+    const before = await panel.evaluate(el => el.getBoundingClientRect().height / parseFloat(getComputedStyle(document.documentElement).zoom));
+    console.log(`Estado vazio em zoom CSS ${zoom}: ${before}px`);
+    expect(before).toBeLessThan(250);
+    if (zoom === "50%") await page.screenshot({ path: "../docs/design/issue-350/evidence/fundo-zoom-50-fechado.png" });
+    await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
+    const after = await panel.evaluate(el => el.getBoundingClientRect().height / parseFloat(getComputedStyle(document.documentElement).zoom));
+    expect(Math.abs(after - before)).toBeLessThan(2);
+    if (zoom === "50%") await page.screenshot({ path: "../docs/design/issue-350/evidence/fundo-zoom-50-aberto.png" });
+    await page.getByRole("dialog", { name: "Novo personagem" }).getByRole("button", { name: "Cancelar" }).click();
+  }
+  await page.evaluate(() => { document.documentElement.style.zoom = ""; });
+  await page.getByRole("button", { name: "Selecionar Ana sintética" }).click();
+  const edit = page.getByRole("heading", { name: "Editar personagem" }).locator("../..");
+  const beforeEdit = await edit.evaluate(el => el.getBoundingClientRect().height);
+  await page.getByRole("button", { name: "Novo personagem", exact: true }).click();
+  const afterEdit = await edit.evaluate(el => el.getBoundingClientRect().height);
+  expect(Math.abs(afterEdit - beforeEdit)).toBeLessThan(2);
 });
