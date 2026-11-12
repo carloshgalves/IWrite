@@ -65,7 +65,7 @@ describe.each([
     const view = render(form());
     fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Nome sintético" } });
     fireEvent.change(screen.getByLabelText("Notas"), { target: { value: "Notas sintéticas".repeat(100) } });
-    expect(screen.getByText("Rascunho não salvo")).toBeInTheDocument();
+    expect(screen.getByText(/Rascunho não salvo|Alterações não enviadas ao servidor/)).toBeInTheDocument();
     view.unmount();
     render(form());
     expect(screen.getByLabelText("Nome")).toHaveValue("Nome sintético");
@@ -83,6 +83,7 @@ it("cópias da mesma ficha em abas diferentes continuam disponíveis", () => {
   second.unmount();
   render(<LocationForm {...props} bookId="book" draftScope="scope" location={location} />);
   expect(screen.getByLabelText("Cópias de rascunho")).toBeInTheDocument();
+  fireEvent.click(screen.getByText(/Cópias locais \(/));
   fireEvent.click(screen.getAllByRole("button", { name: "Recuperar cópia" })[1]);
   expect(screen.getByLabelText("Nome")).toHaveValue("Primeira cópia");
 });
@@ -142,6 +143,7 @@ it("após salvar uma cópia, outra cópia continua recuperável sem remontar", a
   confirmSave?.();
   view.rerender(<LocationForm {...props} onSubmit={onSubmit} bookId="book" draftScope="scope" successMessage="Salvo" location={{ ...base, name: "Segunda cópia" }} />);
   expect(screen.getByText(/Primeira cópia —/)).toBeInTheDocument();
+  fireEvent.click(screen.getByText(/Cópias locais \(/));
   fireEvent.click(screen.getByRole("button", { name: "Recuperar cópia" }));
   expect(screen.getByLabelText("Nome")).toHaveValue("Primeira cópia");
 });

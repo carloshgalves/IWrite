@@ -34,7 +34,7 @@ export function CharactersList({ characters, selectedCharacterId, deletePendingC
       <span className="sr-only">Buscar personagens</span>
       <Input type="search" placeholder="Buscar personagens…" value={search} onChange={event => setSearch(event.target.value)} className="w-full min-w-0" />
     </label>
-    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+    <div className="grid grid-cols-2 gap-2">
       <label className="grid min-w-0 gap-1 text-xs text-ink-muted">Filtrar por função narrativa
         <Select className="w-full min-w-0 text-sm" value={role} onChange={event => setRole(event.target.value)}>
           <option value="">Todas as funções</option>

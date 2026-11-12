@@ -36,11 +36,15 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   const deleteMutation = useDeleteLocation(bookId);
   const [selectedLocation, setSelectedLocation] = useState<LocationResponse | null>(null);
   const [detailMode, setDetailMode] = useState<DetailMode>("empty");
+  const currentDetail = useRef({ selectedLocation, detailMode });
+  currentDetail.current = { selectedLocation, detailMode };
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [deleteSuccessMessage, setDeleteSuccessMessage] = useState<string | null>(null);
   const [confirmedProjection, setConfirmedProjection] = useState(false);
   useEffect(() => {
     if (draftScope && locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status)) {
       clearCatalogScrollPositions(draftScope, bookId, "location");
+      clearCatalogScrollPositions(draftScope, bookId, "location-selection");
     }
   }, [draftScope, bookId, locationsQuery.error]);
   useEffect(() => {
@@ -55,19 +59,23 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   useEffect(() => {
     if (restored.current || !draftScope || !locationsQuery.data || locationsQuery.isError || locationsQuery.isFetching) return;
     restored.current = true;
+    const selectedId = readActiveCatalogForm(draftScope, bookId, "location-selection");
+    const previousSelection = locationsQuery.data.find(entry => entry.id === selectedId);
+    if (previousSelection) setSelectedLocation(previousSelection);
+    else if (selectedId) setActiveCatalogForm(draftScope, bookId, "location-selection", null);
     const active = readActiveCatalogForm(draftScope, bookId, "location");
     if (active === "new") { setDetailMode("create"); return; }
     const activeEntity = locationsQuery.data.find(item => item.id === active);
-    if (activeEntity) { setSelectedLocation(activeEntity); setDetailMode("edit"); return; }
+    if (activeEntity) { setSelectedLocation(activeEntity); setDetailMode("edit"); setActiveCatalogForm(draftScope, bookId, "location-selection", activeEntity.id); return; }
     const memoryId = findUnstoredEntity(draftScope, bookId, "location");
     if (memoryId === "new") { setDetailMode("create"); return; }
     const memoryEntity = locationsQuery.data.find(item => item.id === memoryId);
-    if (memoryEntity) { setSelectedLocation(memoryEntity); setDetailMode("edit"); return; }
+    if (memoryEntity) { setSelectedLocation(memoryEntity); setDetailMode("edit"); setActiveCatalogForm(draftScope, bookId, "location-selection", memoryEntity.id); return; }
     const drafts = listCatalogDrafts(draftScope, bookId, "location");
     for (const draft of drafts) {
       if (draft.entityId === "new") { setDetailMode("create"); return; }
       const entity = locationsQuery.data.find(item => item.id === draft.entityId);
-      if (entity) { setSelectedLocation(entity); setDetailMode("edit"); return; }
+      if (entity) { setSelectedLocation(entity); setDetailMode("edit"); setActiveCatalogForm(draftScope, bookId, "location-selection", entity.id); return; }
     }
   }, [draftScope, bookId, locationsQuery.data, locationsQuery.isError, locationsQuery.isFetching]);
 
@@ -79,41 +87,53 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     if (!confirmLeavingUnstored("location")) return;
     generation.current += 1;
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", "new");
-    setSelectedLocation(null);
     setDetailMode("create");
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function startEdit(location: LocationResponse) {
+    if (deleteMutation.isPending && deleteMutation.variables === location.id) return;
     if (!confirmLeavingUnstored("location")) return;
     generation.current += 1;
     if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", location.id);
+    if (draftScope) setActiveCatalogForm(draftScope, bookId, "location-selection", location.id);
     setSelectedLocation(location);
     setDetailMode("edit");
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function clearDetail() {
     if (!confirmLeavingUnstored("location")) return;
     generation.current += 1;
-    if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", null);
-    setSelectedLocation(null);
-    setDetailMode("empty");
+    if (detailMode === "create") {
+      if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", selectedLocation?.id ?? null);
+      setDetailMode(selectedLocation ? "edit" : "empty");
+    } else {
+      if (draftScope) { setActiveCatalogForm(draftScope, bookId, "location", null); setActiveCatalogForm(draftScope, bookId, "location-selection", null); }
+      setSelectedLocation(null);
+      setDetailMode("empty");
+    }
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
-    deleteMutation.reset();
+    if (!deleteMutation.isPending) deleteMutation.reset();
   }
 
   function handleSubmit(payload: LocationRequest, onSaved: () => void) {
+    if (createMutation.isPending || updateMutation.isPending) return;
+    if (detailMode === "edit" && deleteMutation.isPending && deleteMutation.variables === selectedLocation?.id) return;
     const requestGeneration = generation.current;
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
 
     if (detailMode === "edit" && selectedLocation) {
       updateMutation.mutate(
@@ -134,7 +154,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
       onSuccess: (location) => {
         onSaved();
         if (requestGeneration !== generation.current) return;
-        if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", location.id);
+        if (draftScope) { setActiveCatalogForm(draftScope, bookId, "location", location.id); setActiveCatalogForm(draftScope, bookId, "location-selection", location.id); }
         setSelectedLocation(location);
         setDetailMode("edit");
         setSuccessMessage("Localização criada com sucesso.");
@@ -143,6 +163,7 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
   }
 
   function handleDeleteLocation(location: LocationResponse) {
+    if (deleteMutation.isPending || updateMutation.isPending || createMutation.isPending) return;
     if (!confirmLeavingUnstored("location")) return;
     const confirmed = window.confirm(`Excluir a localização "${location.name}"? Esta ação não pode ser desfeita.`);
     if (!confirmed) {
@@ -150,33 +171,40 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     }
 
     setSuccessMessage(null);
+    setDeleteSuccessMessage(null);
     createMutation.reset();
     updateMutation.reset();
     deleteMutation.reset();
 
+    const requestGeneration = generation.current;
     deleteMutation.mutate(location.id, {
       onSuccess: () => {
-        if (selectedLocation?.id === location.id) {
+        const showSuccess = requestGeneration === generation.current;
+        const current = currentDetail.current;
+        if (current.selectedLocation?.id === location.id) {
           generation.current += 1;
-          if (draftScope) setActiveCatalogForm(draftScope, bookId, "location", null);
+          if (draftScope) {
+            if (current.detailMode !== "create") setActiveCatalogForm(draftScope, bookId, "location", null);
+            setActiveCatalogForm(draftScope, bookId, "location-selection", null);
+          }
           setSelectedLocation(null);
-          setDetailMode("empty");
+          if (current.detailMode !== "create") setDetailMode("empty");
         }
-        setSuccessMessage("Localização excluída com sucesso.");
+        if (showSuccess) setDeleteSuccessMessage("Localização excluída com sucesso.");
       },
     });
   }
 
   return (
-    <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
+    <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-surface-canvas p-4 text-ink-primary md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold text-zinc-950">Localizações</h1>
-            <p className="mt-1 text-sm text-zinc-500">Organize os cenários e espaços narrativos deste livro.</p>
+            <h1 className="font-editorial text-2xl font-semibold text-ink-primary">Localizações</h1>
+            <p className="mt-1 text-sm text-ink-muted">Organize os cenários e espaços narrativos deste livro.</p>
           </div>
 
-          <Button type="button" variant="secondary" onClick={startCreate}>
+          <Button type="button" onClick={startCreate} disabled={!locationsQuery.data || updateMutation.isPending || deleteMutation.isPending || (locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status))}>
             Nova localização
           </Button>
         </header>
@@ -187,42 +215,57 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
           <ErrorState message="Não foi possível carregar as localizações. Verifique o backend e tente novamente." />
         ) : null}
 
-        {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
+        {successMessage || deleteSuccessMessage ? <FeedbackMessage variant="success">{successMessage || deleteSuccessMessage}</FeedbackMessage> : null}
         {deleteErrorMessage ? <ErrorState message={deleteErrorMessage} /> : null}
 
         {locationsQuery.data && (confirmedProjection || (!locationsQuery.isError && !locationsQuery.isFetching)) && !(locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status)) ? (
-          <div className="grid min-h-[calc(100vh-180px)] gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
-            <aside className="min-h-0 min-w-0 lg:max-w-[340px]">
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.2fr)]">
+            <aside className="min-h-0 min-w-0">
               <LocationsList
                 locations={locationsQuery.data}
-                selectedLocationId={detailMode === "edit" ? selectedLocation?.id ?? null : null}
-                deletePendingLocationId={deleteMutation.variables ?? null}
+                selectedLocationId={selectedLocation?.id ?? null}
+                deletePendingLocationId={deleteMutation.isPending ? deleteMutation.variables ?? null : null}
+                scrollKey={draftScope ? catalogScrollKey(draftScope, bookId, "location", "list") : null}
                 onEditLocation={startEdit}
                 onDeleteLocation={handleDeleteLocation}
               />
             </aside>
 
             <div className="min-w-0">
-              {detailMode === "empty" ? (
+              {!selectedLocation ? (
                 <EmptyState title="Selecione uma localização para visualizar ou editar." className="h-full" />
               ) : (
+                <fieldset disabled={deleteMutation.isPending && deleteMutation.variables === selectedLocation.id} className="min-w-0">
                 <LocationForm
                   onReady={() => setReadyKey(scrollKey)}
-                  key={`${draftScope}:${bookId}:${detailMode === "edit" ? selectedLocation?.id : "new"}`}
+                  key={`${draftScope}:${bookId}:${selectedLocation?.id}`}
                   bookId={bookId}
                   draftScope={draftScope}
-                  location={detailMode === "edit" ? selectNewer(selectedLocation, locationsQuery.data) : null}
-                  isPending={activeMutation.isPending}
-                  errorMessage={errorMessage}
+                  location={selectNewer(selectedLocation, locationsQuery.data)}
+                  isPending={updateMutation.isPending}
+                  errorMessage={getLocationErrorMessage(updateMutation.error)}
                   successMessage={successMessage}
                   onCancelEdit={clearDetail}
                   onSubmit={handleSubmit}
                 />
+                </fieldset>
               )}
             </div>
           </div>
         ) : null}
       </div>
+      {detailMode === "create" && locationsQuery.data && !(locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status)) ? <LocationForm
+        key={`${draftScope}:${bookId}:new`}
+        creationModal
+        bookId={bookId}
+        draftScope={draftScope}
+        location={null}
+        isPending={createMutation.isPending}
+        errorMessage={errorMessage}
+        successMessage={null}
+        onCancelEdit={clearDetail}
+        onSubmit={handleSubmit}
+      /> : null}
     </section>
   );
 }
