@@ -129,3 +129,47 @@ for (const kind of ["locations", "items"] as const) {
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   });
 }
+
+for (const kind of ["locations", "items"] as const) {
+  test(`${kind} restores each short-viewport form scroll position across tabs and reload`, async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 320 });
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/auth/me") return route.fulfill({ headers, json: { draftScope: "synthetic-351-scope", user: { displayName: "Autora", email: "synthetic@example.invalid" }, activeWorkspace: { name: "Workspace", role: "OWNER" } } });
+      if (path === "/api/books/catalog-book") return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro", status: "WRITING", relationship: "OWNER", capabilities: ["READ_MANUSCRIPT"], contextualCapabilities: [] } });
+      if (path.endsWith("/outline")) return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro", status: "WRITING", wordCount: 0, sections: [] } });
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto(`/books/catalog-book?tab=${kind}`);
+    await page.getByRole("button", { name: kind === "locations" ? "Nova localização" : "Novo item", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const scroll = dialog.locator("form");
+    await dialog.getByRole("tab", { name: "Narrativa" }).click();
+    const position = await scroll.evaluate(element => { element.scrollTop = element.scrollHeight; return element.scrollTop; });
+    expect(position).toBeGreaterThan(20);
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+    const selectTab = async (name: string) => {
+      await dialog.getByRole("tab", { name }).evaluate((element: HTMLElement) => element.focus({ preventScroll: true }));
+      await page.keyboard.press("Enter");
+    };
+    await selectTab("Notas");
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(0);
+    const notesPosition = await scroll.evaluate(element => { element.scrollTop = element.scrollHeight; return element.scrollTop; });
+    expect(notesPosition).toBeGreaterThan(0);
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(notesPosition);
+    await selectTab("Narrativa");
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+    await selectTab("Notas");
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(notesPosition);
+    await page.reload();
+    await expect(dialog).toBeVisible();
+    await selectTab("Narrativa");
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(position);
+    await scroll.dispatchEvent("pointerdown");
+    await page.setViewportSize({ width: 820, height: 351 });
+    const inner = dialog.locator("[data-catalog-form-scroll]");
+    await expect.poll(() => inner.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 820, height: 320 });
+    await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  });
+}

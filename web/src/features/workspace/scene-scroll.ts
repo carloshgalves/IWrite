@@ -1,6 +1,21 @@
 "use client";
 
-import { useLayoutEffect, useRef, type UIEvent } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type UIEvent } from "react";
+
+const shortViewportQuery = "(max-height: 350px)";
+function subscribeShortViewport(callback: () => void) {
+  if (typeof window.matchMedia !== "function") return () => {};
+  const media = window.matchMedia(shortViewportQuery);
+  media.addEventListener("change", callback);
+  return () => media.removeEventListener("change", callback);
+}
+function isShortViewport() { return typeof window.matchMedia === "function" && window.matchMedia(shortViewportQuery).matches; }
+function serverViewport() { return false; }
+
+/** Track the same breakpoint that transfers catalog dialog scrolling to the form. */
+export function useShortCatalogViewport() {
+  return useSyncExternalStore(subscribeShortViewport, isShortViewport, serverViewport);
+}
 
 type ScrollSurface = "scene-shell" | "scene-content";
 const PREFIX = "iwrite.sceneScroll.v1:";
@@ -125,15 +140,17 @@ function writePosition(storageKey: string, position: number): void {
 }
 
 /** Restore only after the relevant authorized surface has mounted, without moving focus. */
-export function useScrollRestoration<T extends HTMLElement>(storageKey: string | null, ready: boolean | string | null) {
+export function useScrollRestoration<T extends HTMLElement>(storageKey: string | null, ready: boolean | string | null, surface?: boolean) {
   const ref = useRef<T | null>(null);
   const pending = useRef<{ stop: () => void; lastApplied: number } | null>(null);
 
   const interruptedKey = useRef<string | null>(null);
   const observedKey = useRef<string | null>(null);
+  const observedSurface = useRef(surface);
   useLayoutEffect(() => {
-    if (observedKey.current !== storageKey) {
+    if (observedKey.current !== storageKey || observedSurface.current !== surface) {
       observedKey.current = storageKey;
+      observedSurface.current = surface;
       interruptedKey.current = null;
     }
     if (!storageKey || !ref.current) return;
@@ -152,7 +169,7 @@ export function useScrollRestoration<T extends HTMLElement>(storageKey: string |
       element.removeEventListener("pointerdown", interrupt);
       element.removeEventListener("keydown", interruptKey);
     };
-  }, [storageKey, ready]);
+  }, [storageKey, ready, surface]);
 
   useLayoutEffect(() => {
     if (!storageKey || !ready || interruptedKey.current === storageKey) return;
@@ -189,7 +206,7 @@ export function useScrollRestoration<T extends HTMLElement>(storageKey: string |
       stop();
       window.clearTimeout(timeout);
     };
-  }, [storageKey, ready]);
+  }, [storageKey, ready, surface]);
 
   function onScroll(event: UIEvent<T>) {
     if (!storageKey) return;

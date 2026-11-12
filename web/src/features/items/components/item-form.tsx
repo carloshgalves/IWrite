@@ -2,7 +2,7 @@
 
 import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CreationDialog } from "@/features/catalog/creation-dialog";
-import { catalogScrollKey, useScrollRestoration } from "@/features/workspace/scene-scroll";
+import { catalogScrollKey, useScrollRestoration, useShortCatalogViewport } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
@@ -72,7 +72,8 @@ export function ItemForm({
   const tabId = useId();
   const titleId = useId();
   const errorId = useId();
-  const contentScroll = useScrollRestoration<HTMLDivElement>(creationModal && draftScope && bookId ? catalogScrollKey(draftScope, bookId, "item", `new-dialog-tab-${activeTab}`) : null, dialogReady);
+  const shortViewport = useShortCatalogViewport();
+  const contentScroll = useScrollRestoration<HTMLElement>(creationModal && draftScope && bookId ? catalogScrollKey(draftScope, bookId, "item", `new-dialog-tab-${activeTab}`) : null, dialogReady, shortViewport);
   useEffect(() => { if (!confirmExit && exitFocus.current?.isConnected) { exitFocus.current.focus({ preventScroll: true }); exitFocus.current = null; } }, [confirmExit]);
   useEffect(() => { if (creationModal && validationMessage && activeTab === 0) document.getElementById(`${tabId}-name`)?.focus(); }, [creationModal, validationMessage, validationAttempt, activeTab, tabId]);
   function handleCancel() {
@@ -117,7 +118,7 @@ export function ItemForm({
 
   const tabs = ["Identidade", "Narrativa", "Notas"];
   const fields = (
-    <form onSubmit={handleSubmit} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel [@media(max-height:350px)]:overflow-y-auto" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
+    <form ref={creationModal && shortViewport ? contentScroll.ref as React.RefObject<HTMLFormElement> : undefined} onScroll={creationModal && shortViewport ? contentScroll.onScroll : undefined} onSubmit={handleSubmit} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel [@media(max-height:350px)]:overflow-y-auto" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
       <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)]:sr-only" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
@@ -138,7 +139,7 @@ export function ItemForm({
           event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
         }} className={`min-h-11 min-w-fit flex-1 border-b-2 px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-primary"}`}>{tab}</button>)}
       </div>}
-      <div data-catalog-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 [@media(max-height:350px)]:min-h-[12rem] [@media(max-height:350px)]:flex-none [@media(max-height:350px)]:overflow-visible" : "grid gap-4"}>
+      <div data-catalog-form-scroll={creationModal ? "" : undefined} ref={creationModal && !shortViewport ? contentScroll.ref as React.RefObject<HTMLDivElement> : undefined} onScroll={creationModal && !shortViewport ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 [@media(max-height:350px)]:min-h-[12rem] [@media(max-height:350px)]:flex-none [@media(max-height:350px)]:overflow-visible" : "grid gap-4"}>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
       <FormSection title="Dados básicos">
         <div className="grid gap-3 md:grid-cols-2">
