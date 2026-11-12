@@ -38,6 +38,6 @@ function EntryActions({ name, disabled, onDelete }: { name: string; disabled: bo
   const container = useRef<HTMLDivElement>(null);
   return <div ref={container} className="self-start" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); container.current?.querySelector("button")?.focus(); } }}>
     <Button type="button" variant="ghost" aria-label={`Ações de ${name}`} aria-expanded={open} disabled={disabled} onClick={() => setOpen(value => !value)}>⋯</Button>
-    {open && <div><Button type="button" variant="ghost" aria-label={`Excluir ${name}`} className="text-status-error-text" disabled={disabled} onClick={() => { setOpen(false); onDelete(); }}>{disabled ? "Excluindo..." : "Excluir"}</Button></div>}
+    {open && <div><Button type="button" variant="ghost" aria-label={`Excluir ${name}`} className="text-status-error-text" disabled={disabled} onClick={() => { container.current?.querySelector("button")?.focus(); setOpen(false); onDelete(); }}>{disabled ? "Excluindo..." : "Excluir"}</Button></div>}
   </div>;
 }

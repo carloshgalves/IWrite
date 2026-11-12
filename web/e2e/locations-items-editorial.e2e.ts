@@ -1,4 +1,45 @@
 import { expect, test } from "@playwright/test";
+
+for (const kind of ["locations", "items"] as const) {
+  test(`${kind} restores keyboard focus when deletion is cancelled`, async ({ page }) => {
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/auth/me") return route.fulfill({ headers, json: { draftScope: "synthetic-351-scope", user: { displayName: "Autora", email: "synthetic@example.invalid" }, activeWorkspace: { name: "Workspace", role: "OWNER" } } });
+      if (path === "/api/books/catalog-book") return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro", status: "WRITING", relationship: "OWNER", capabilities: ["READ_MANUSCRIPT"], contextualCapabilities: [] } });
+      if (path.endsWith("/outline")) return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro", status: "WRITING", wordCount: 0, sections: [] } });
+      if (path === `/api/books/catalog-book/${kind}`) return route.fulfill({ headers, json: [{ id: "synthetic-entry", bookId: "catalog-book", name: "Ficha sintética", type: null, description: null, narrativeImportance: null, createdAt: "2026-01-01", updatedAt: "2026-01-01" }] });
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto(`/books/catalog-book?tab=${kind}`);
+    const trigger = page.getByRole("button", { name: "Ações de Ficha sintética" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Excluir Ficha sintética" })).toBeFocused();
+    page.once("dialog", dialog => dialog.dismiss());
+    await page.keyboard.press("Enter");
+    await expect(trigger).toBeFocused();
+  });
+
+  test(`${kind} scrolls to the creation action with a wheel at extreme height`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 225 });
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/auth/me") return route.fulfill({ headers, json: { draftScope: "synthetic-351-scope", user: { displayName: "Autora", email: "synthetic@example.invalid" }, activeWorkspace: { name: "Workspace", role: "OWNER" } } });
+      if (path === "/api/books/catalog-book") return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro", status: "WRITING", relationship: "OWNER", capabilities: ["READ_MANUSCRIPT"], contextualCapabilities: [] } });
+      if (path.endsWith("/outline")) return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro", status: "WRITING", wordCount: 0, sections: [] } });
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto(`/books/catalog-book?tab=${kind}`);
+    await page.getByRole("button", { name: kind === "locations" ? "Nova localização" : "Novo item", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("tab", { name: "Narrativa" }).click();
+    const field = dialog.getByLabel("Descrição", { exact: true });
+    await field.hover();
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, 600);
+    await expect(dialog.getByRole("button", { name: kind === "locations" ? "Criar localização" : "Criar item" })).toBeInViewport();
+  });
+}
 const headers = { "X-IWrite-Session-Scope": "synthetic-351-scope" };
 test("item owner remains visible and is preserved when characters fail", async ({ page }) => {
   let savedOwner: unknown;
