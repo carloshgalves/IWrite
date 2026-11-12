@@ -62,3 +62,29 @@ for (const kind of ["locations", "items"] as const) for (const viewport of [{ wi
     await expect(trigger).toBeFocused();
   });
 }
+
+for (const kind of ["locations", "items"] as const) {
+  test(`${kind} keeps fields and actions reachable at an extremely short viewport`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 225 });
+    await page.route("**/api/**", async route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/auth/me") return route.fulfill({ headers, json: { draftScope: "synthetic-351-scope", user: { displayName: "Autora sintética", email: "synthetic@example.invalid" }, activeWorkspace: { name: "Workspace sintético", role: "OWNER" } } });
+      if (path === "/api/books/catalog-book") return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro sintético", status: "WRITING", relationship: "OWNER", capabilities: ["READ_MANUSCRIPT"], contextualCapabilities: [] } });
+      if (path.endsWith("/outline")) return route.fulfill({ headers, json: { id: "catalog-book", title: "Livro sintético", status: "WRITING", wordCount: 0, sections: [] } });
+      return route.fulfill({ headers, json: [] });
+    });
+    await page.goto(`/books/catalog-book?tab=${kind}`);
+    await page.getByRole("button", { name: kind === "locations" ? "Nova localização" : "Novo item", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const name = dialog.getByLabel("Nome", { exact: true });
+    await name.fill("Nome sintético");
+    expect(await name.evaluate(element => { const rect = element.getBoundingClientRect(); return rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight; })).toBe(true);
+    await dialog.getByRole("tab", { name: "Narrativa" }).click();
+    await dialog.getByLabel("Descrição", { exact: true }).fill("Descrição sintética");
+    await dialog.getByRole("tab", { name: "Identidade" }).click();
+    await expect(name).toHaveValue("Nome sintético");
+    await dialog.getByRole("button", { name: kind === "locations" ? "Criar localização" : "Criar item" }).scrollIntoViewIfNeeded();
+    await expect(dialog.getByRole("button", { name: kind === "locations" ? "Criar localização" : "Criar item" })).toBeInViewport();
+    expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  });
+}

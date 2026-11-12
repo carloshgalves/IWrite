@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -25,10 +25,19 @@ export function EditorialList<T extends Entry>({ entries, label, selectedId, del
           <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-subtle font-editorial text-accent-primary">{entry.name.trim().charAt(0).toLocaleUpperCase()}</span>
           <span className="grid min-w-0 gap-1"><span className="break-words font-editorial text-base font-semibold">{entry.name}</span><span id={`${descriptionId}-${index}`} className="grid min-w-0 gap-1"><span className="break-words text-xs text-ink-muted">{[entry.type, contextual?.(entry)].filter(Boolean).join(" · ")}</span>{entry.narrativeImportance && <span className="line-clamp-2 break-words text-xs text-ink-muted"><span>Importância:</span> {entry.narrativeImportance}</span>}{entry.description && <span className="line-clamp-2 break-words text-xs text-ink-muted"><span>Descrição:</span> {entry.description}</span>}</span></span>
         </button>
-        <div className="flex flex-wrap self-start"><Button type="button" variant="ghost" size="sm" aria-label={`Editar ${entry.name}`} disabled={deletingId === entry.id} onClick={() => onSelect(entry)}>Editar</Button><Button type="button" variant="ghost" size="sm" aria-label={`${deletingId === entry.id ? "Excluindo" : "Excluir"} ${entry.name}`} className="text-status-error-text" disabled={deletingId === entry.id} onClick={() => onDelete(entry)}>{deletingId === entry.id ? "Excluindo..." : "Excluir"}</Button></div>
+        <EntryActions name={entry.name} disabled={deletingId === entry.id} onDelete={() => onDelete(entry)} />
       </li>)}
       {!entries.length ? <li><EmptyState title={`Nenhum registro em ${label}`} description="Crie a primeira ficha deste livro." /></li> : !filtered.length ? <li><EmptyState title="Nenhum resultado encontrado" description="Ajuste a busca." /></li> : null}
     </ul>
     <p role="status" className="text-xs text-ink-muted">{filtered.length} de {entries.length} {label}</p>
   </section>;
+}
+
+function EntryActions({ name, disabled, onDelete }: { name: string; disabled: boolean; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  return <div ref={container} className="self-start" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }} onKeyDown={event => { if (event.key === "Escape" && open) { event.stopPropagation(); setOpen(false); container.current?.querySelector("button")?.focus(); } }}>
+    <Button type="button" variant="ghost" aria-label={`Ações de ${name}`} aria-expanded={open} disabled={disabled} onClick={() => setOpen(value => !value)}>⋯</Button>
+    {open && <div><Button type="button" variant="ghost" aria-label={`Excluir ${name}`} className="text-status-error-text" disabled={disabled} onClick={() => { setOpen(false); onDelete(); }}>{disabled ? "Excluindo..." : "Excluir"}</Button></div>}
+  </div>;
 }

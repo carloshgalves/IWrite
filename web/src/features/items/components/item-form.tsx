@@ -117,14 +117,14 @@ export function ItemForm({
 
   const tabs = ["Identidade", "Narrativa", "Notas"];
   const fields = (
-    <form onSubmit={handleSubmit} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
-      <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)_and_(max-width:720px)]:sr-only" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
+    <form onSubmit={handleSubmit} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel [@media(max-height:350px)]:overflow-y-auto" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
+      <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)]:sr-only" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
           <p className="text-sm text-ink-muted">Organize objetos, pistas e artefatos importantes do livro.</p>
         </div>
 
-        {!creationModal && <Button type="button" variant="ghost" onClick={handleCancel}>Cancelar</Button>}
+        {!creationModal && <div className="flex flex-wrap gap-2"><Button type="button" variant="ghost" onClick={handleCancel}>Cancelar</Button><Button type="submit" disabled={isPending || conflict}>{isPending ? "Salvando..." : isEditing ? "Salvar item" : "Criar item"}</Button></div>}
       </div>
 
       {creationModal && <div role="tablist" aria-label="Seções da ficha" className="flex shrink-0 overflow-x-auto border-b border-line-subtle px-4">
@@ -138,7 +138,7 @@ export function ItemForm({
           event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
         }} className={`min-h-11 min-w-fit flex-1 border-b-2 px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-primary"}`}>{tab}</button>)}
       </div>}
-      <div data-catalog-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5" : "grid gap-4"}>
+      <div data-catalog-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 [@media(max-height:350px)]:min-h-[12rem] [@media(max-height:350px)]:flex-none" : "grid gap-4"}>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
       <FormSection title="Dados básicos">
         <div className="grid gap-3 md:grid-cols-2">
@@ -219,7 +219,7 @@ export function ItemForm({
 
       </div>
       <DraftChoices disabled={isPending} drafts={drafts} onRecover={recoverDraft} onDiscard={discardDraft} />
-      {dirty ? <p role="status">Rascunho não salvo</p> : null}
+      {dirty && !creationModal ? <p role="status">Alterações não enviadas ao servidor</p> : null}
       {storageFailed ? <FeedbackMessage variant="error">Não foi possível guardar o rascunho neste dispositivo. Copie o conteúdo antes de sair.</FeedbackMessage> : null}
       {conflict ? <FeedbackMessage variant="error">A versão no servidor mudou. Copie suas alterações antes de cancelar e reabrir para revisar a versão atual.</FeedbackMessage> : null}
       {dirty ? <Button type="button" variant="ghost" disabled={isPending} onClick={() => { if (window.confirm("Descartar as alterações não salvas?")) discard(); }}>Descartar rascunho</Button> : null}
@@ -228,21 +228,21 @@ export function ItemForm({
 
       {!creationModal && successMessage && !dirty ? <FeedbackMessage variant="success">Alterações salvas</FeedbackMessage> : null}
       </div>
-      <div className={creationModal ? "flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle px-5 py-2" : "border-t border-line-subtle pt-4"}>
-        {creationModal && <p role="status" className="mr-auto text-xs text-ink-muted">{isPending ? "Salvando…" : errorMessage || conflict || storageFailed ? "Erro ao salvar" : dirty ? "Rascunho local" : "Novo rascunho"}</p>}
+      {creationModal && <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle px-5 py-2">
+        {creationModal && <p role="status" className="mr-auto text-xs text-ink-muted">{isPending ? "Salvando…" : errorMessage || conflict || storageFailed ? "Erro ao salvar" : dirty ? "Alterações não enviadas ao servidor" : "Novo rascunho"}</p>}
         {creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
         <Button type="submit" disabled={isPending || conflict}>
           {isPending ? "Salvando..." : isEditing ? "Salvar item" : "Criar item"}
         </Button>
-      </div>
+      </div>}
     </form>
   );
   return creationModal ? <CreationDialog titleId={titleId} onCancel={handleCancel} onVisibility={setDialogReady} confirmExit={confirmExit} storageFailed={storageFailed} onContinue={() => setConfirmExit(false)} onExit={onCancelEdit}>
     <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] [@media(min-width:900px)_and_(min-height:700px)]:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] [@media(min-width:900px)_and_(min-height:700px)]:grid-rows-1">
-      <aside className="min-w-0 border-b border-line-subtle bg-surface-subtle p-4 text-center [@media(max-height:550px)_and_(max-width:720px)]:p-1 [@media(min-width:900px)_and_(min-height:700px)]:border-b-0 [@media(min-width:900px)_and_(min-height:700px)]:border-r">
+      <aside className="min-w-0 border-b border-line-subtle bg-surface-subtle p-4 text-center [@media(max-height:550px)]:p-1 [@media(max-height:350px)]:sr-only [@media(min-width:900px)_and_(min-height:700px)]:border-b-0 [@media(min-width:900px)_and_(min-height:700px)]:border-r">
         <p className="text-xs font-semibold uppercase tracking-widest text-accent-primary">Ateliê de item</p>
-        <div aria-hidden="true" className="mx-auto mt-2 flex h-12 w-12 [@media(max-height:550px)_and_(max-width:720px)]:hidden items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary">{form.name.trim().charAt(0).toLocaleUpperCase() || "?"}</div>
-        <p className="mt-2 line-clamp-2 break-words font-editorial text-lg font-semibold [@media(max-height:550px)_and_(max-width:720px)]:mt-0">{form.name.trim() || "Nova ficha"}</p>
+        <div aria-hidden="true" className="mx-auto mt-2 flex h-12 w-12 [@media(max-height:550px)]:hidden items-center justify-center rounded-full border border-line-subtle bg-surface-panel font-editorial text-xl text-accent-primary">{form.name.trim().charAt(0).toLocaleUpperCase() || "?"}</div>
+        <p className="mt-2 line-clamp-2 break-words font-editorial text-lg font-semibold [@media(max-height:550px)]:mt-0">{form.name.trim() || "Nova ficha"}</p>
         <p className="line-clamp-1 break-words text-sm text-ink-muted">{form.type.trim() || "Tipo não informado"}</p>
         <p className="line-clamp-1 break-words text-sm text-ink-muted">{characters.find(character => character.id === form.currentOwnerCharacterId)?.name || (missingOwner ? missingOwnerName : "Sem dono atual")}</p>
       </aside>

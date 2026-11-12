@@ -15,3 +15,17 @@ it.each(["itens", "localizações"])("exposes labeled previews and context for %
   expect(within(select).getByText("Importância:")).toBeVisible();
   expect(within(select).getByText("Descrição:")).toBeVisible();
 });
+
+it("keeps deletion behind an action menu and restores focus on Escape", () => {
+  const remove = vi.fn(); const select = vi.fn();
+  render(<EditorialList label="itens" entries={[{ id: "1", name: "Ficha", type: null, description: null, narrativeImportance: null }]} selectedId={null} deletingId={null} scrollKey={null} onSelect={select} onDelete={remove} />);
+  fireEvent.click(screen.getByRole("button", { name: "Selecionar Ficha" }));
+  expect(select).toHaveBeenCalledOnce(); expect(remove).not.toHaveBeenCalled();
+  const trigger = screen.getByRole("button", { name: "Ações de Ficha" });
+  fireEvent.click(trigger); expect(trigger).toHaveAttribute("aria-expanded", "true");
+  screen.getByRole("button", { name: "Excluir Ficha" }).focus();
+  fireEvent.keyDown(screen.getByRole("button", { name: "Excluir Ficha" }), { key: "Escape" });
+  expect(trigger).toHaveFocus(); expect(trigger).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(trigger); fireEvent.click(screen.getByRole("button", { name: "Excluir Ficha" }));
+  expect(remove).toHaveBeenCalledOnce();
+});
