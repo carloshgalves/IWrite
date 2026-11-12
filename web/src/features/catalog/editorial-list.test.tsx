@@ -2,6 +2,21 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { EditorialList } from "./editorial-list";
 
+it.each(["itens", "localizações"])("searches %s ignoring accents and case while preserving numbers", label => {
+  render(<EditorialList label={label} entries={[
+    { id: "1", name: "São Paulo 10", type: null, description: null, narrativeImportance: null },
+    { id: "2", name: "São Paulo 20", type: null, description: null, narrativeImportance: null },
+    { id: "3", name: "Outra ficha", type: null, description: null, narrativeImportance: null },
+  ]} selectedId={null} deletingId={null} scrollKey={null} onSelect={vi.fn()} onDelete={vi.fn()} />);
+  const search = screen.getByRole("searchbox", { name: `Buscar ${label}` });
+  fireEvent.change(search, { target: { value: "SAO PAULO 10" } });
+  expect(screen.getByRole("button", { name: "Selecionar São Paulo 10" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Selecionar São Paulo 20" })).not.toBeInTheDocument();
+  fireEvent.change(search, { target: { value: "são paulo 20" } });
+  expect(screen.getByRole("button", { name: "Selecionar São Paulo 20" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Selecionar São Paulo 10" })).not.toBeInTheDocument();
+});
+
 it.each(["itens", "localizações"])("shows the matching description in the %s catalog", label => {
   render(<EditorialList label={label} entries={[{ id: "1", name: "Ficha", type: null, description: "Descrição sintética", narrativeImportance: null }]} selectedId={null} deletingId={null} scrollKey={null} onSelect={vi.fn()} onDelete={vi.fn()} />);
   fireEvent.change(screen.getByRole("searchbox", { name: `Buscar ${label}` }), { target: { value: "sintética" } });
