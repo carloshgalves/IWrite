@@ -117,14 +117,14 @@ export function LocationForm({
       </div>
 
       {creationModal && <div role="tablist" aria-label="Seções da ficha" className="flex shrink-0 overflow-x-auto border-b border-line-subtle px-4">
-        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} tabIndex={activeTab === index ? 0 : -1} onClick={() => setActiveTab(index)} onKeyDown={event => {
+        {tabs.map((tab, index) => <button key={tab} type="button" role="tab" id={`${tabId}-tab-${index}`} aria-controls={`${tabId}-panel-${index}`} aria-selected={activeTab === index} tabIndex={activeTab === index ? 0 : -1} onClick={() => { contentScroll.save(); setActiveTab(index); }} onKeyDown={event => {
           let next = index;
           if (event.key === "ArrowRight") next = (index + 1) % tabs.length;
           else if (event.key === "ArrowLeft") next = (index + tabs.length - 1) % tabs.length;
           else if (event.key === "Home") next = 0;
           else if (event.key === "End") next = tabs.length - 1;
           else return;
-          event.preventDefault(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
+          event.preventDefault(); contentScroll.save(); setActiveTab(next); document.getElementById(`${tabId}-tab-${next}`)?.focus();
         }} className={`min-h-11 min-w-fit flex-1 border-b-2 px-3 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${activeTab === index ? "border-accent-primary text-accent-primary" : "border-transparent text-ink-primary"}`}>{tab}</button>)}
       </div>}
       <div data-catalog-form-scroll={creationModal ? "" : undefined} ref={creationModal && !shortViewport ? contentScroll.ref as React.RefObject<HTMLDivElement> : undefined} onScroll={creationModal && !shortViewport ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 [@media(max-height:350px)]:min-h-[12rem] [@media(max-height:350px)]:flex-none [@media(max-height:350px)]:overflow-visible" : "grid gap-4"}>

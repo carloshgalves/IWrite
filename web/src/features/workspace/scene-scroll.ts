@@ -209,7 +209,10 @@ export function useScrollRestoration<T extends HTMLElement>(storageKey: string |
   }, [storageKey, ready, surface]);
 
   function onScroll(event: UIEvent<T>) {
-    if (!storageKey) return;
+    if (!storageKey || event.currentTarget !== ref.current) return;
+    // CSS can switch the scroll container before matchMedia causes React to
+    // move the ref. Ignore the old container's browser-generated reset.
+    if (surface !== undefined && getComputedStyle(event.currentTarget).overflowY === "visible") return;
     const position = event.currentTarget.scrollTop;
     if (!ready) {
       if (interruptedKey.current === storageKey) writePosition(storageKey, position);
@@ -221,7 +224,10 @@ export function useScrollRestoration<T extends HTMLElement>(storageKey: string |
     }
     writePosition(storageKey, position);
   }
-  return { ref, onScroll };
+  function save() {
+    if (storageKey && ready && ref.current) writePosition(storageKey, ref.current.scrollTop);
+  }
+  return { ref, onScroll, save };
 }
 
 export function useSceneScrollRestoration<T extends HTMLElement>(bookId: string, sceneId: string | null, surface: ScrollSurface, readyToken: string | null) {
