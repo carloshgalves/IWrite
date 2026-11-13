@@ -298,21 +298,24 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
     # Mark launch before spawning: a session that predates this attempt must
     # never be accepted as fresh proof of its model/effort.
     started_ns = time.time_ns()
-    with (log_path.open("w", encoding="utf-8") as log,
-          error_path.open("w", encoding="utf-8") as errors):
-        try:
-            proc = subprocess.run(args, cwd=worktree, input=prompt, text=True,
-                                  stdout=log, stderr=errors,
-                                  timeout=seconds, env=env)
-            exit_code = proc.returncode
-        except subprocess.TimeoutExpired:
-            timed_out = True
-    # A model flag, a transcript, stderr text, or zero exit is NOT proof.
-    # Require correlated session metadata from this invocation and workspace.
-    route = attest(log_path, Path(env.get("CODEX_HOME", str(Path.home() / ".codex"))) /
-                   "sessions", model, effort, phase, exit_code,
-                   started_ns=started_ns, cwd=worktree)
-    save_attestation(attempt / "route-attestation.json", route)
+    try:
+        with (log_path.open("w", encoding="utf-8") as log,
+              error_path.open("w", encoding="utf-8") as errors):
+            try:
+                proc = subprocess.run(args, cwd=worktree, input=prompt, text=True,
+                                      stdout=log, stderr=errors,
+                                      timeout=seconds, env=env)
+                exit_code = proc.returncode
+            except subprocess.TimeoutExpired:
+                timed_out = True
+    finally:
+        # A model flag, transcript, stderr text or zero exit is NOT proof.
+        # Even a CLI launch error / Ctrl+C keeps a local evidence receipt.
+        # Route metadata never converts an unsuccessful run into a PASS.
+        route = attest(log_path, Path(env.get("CODEX_HOME", str(Path.home() / ".codex"))) /
+                       "sessions", model, effort, phase, exit_code,
+                       started_ns=started_ns, cwd=worktree)
+        save_attestation(attempt / "route-attestation.json", route)
     if timed_out:
         raise RuntimeError(f"{phase} timed out; route status {route['status']}; "
                            f"inspect {attempt}. No automatic retry.")
