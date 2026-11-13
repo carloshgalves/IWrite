@@ -112,6 +112,7 @@ def names(issue: dict) -> set[str]:
 
 
 def linked_pr(issue_number: int, prs: list[dict]) -> dict | None:
+    matches = []
     for pr in prs:
         branch = pr.get("headRefName", "")
         # Fail closed: only a Draft implementation branch with an exact Issue
@@ -125,8 +126,13 @@ def linked_pr(issue_number: int, prs: list[dict]) -> dict | None:
             rf"|bugfix/(?:issue-)?){issue_number}(?:[-/]|$)",
             branch,
         ):
-            return pr
-    return None
+            matches.append(pr)
+    if len(matches) > 1:
+        numbers = ", ".join(str(pr.get("number", "unknown")) for pr in matches)
+        raise RuntimeError(
+            f"Ambiguous implementation Draft PRs for Issue #{issue_number}: {numbers}"
+        )
+    return matches[0] if matches else None
 
 
 def pick_issue(issues: list[dict], prs: list[dict]) -> tuple[dict, dict | None]:
