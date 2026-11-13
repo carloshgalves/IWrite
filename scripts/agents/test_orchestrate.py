@@ -369,6 +369,52 @@ class RoutingTests(unittest.TestCase):
             self.assertEqual(len(attempts), 1)
             self.assertEqual(json.loads(attempts[0].read_text())["status"], "UNVERIFIED")
 
+    def test_codex_route_mismatch_blocks_before_accepting_fresh_output(self):
+        import subprocess
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            def simulated_process(args, **kwargs):
+                output = Path(args[args.index("--output-last-message") + 1])
+                output.write_text("SYNTHETIC_SUCCESS")
+                return subprocess.CompletedProcess(args, 0)
+            with (patch.object(mod.subprocess, "run", side_effect=simulated_process) as runner,
+                  patch.object(mod, "attest", return_value={
+                      "status": "MISMATCH", "observed": {"model": "wrong"}}) as verify):
+                with self.assertRaisesRegex(RuntimeError, "route MISMATCH"):
+                    mod.codex_run("report", "synthetic", root, root)
+                self.assertIsNot(runner.call_args.kwargs["stderr"], subprocess.STDOUT)
+                self.assertEqual(verify.call_args.kwargs["cwd"], root)
+                self.assertIsInstance(verify.call_args.kwargs["started_ns"], int)
+            proofs = list(root.glob("report-*/route-attestation.json"))
+            self.assertEqual(len(proofs), 1)
+            self.assertEqual(__import__("json").loads(proofs[0].read_text())["status"],
+                             "MISMATCH")
+
+    def test_codex_verified_route_with_fresh_output_succeeds(self):
+        import subprocess
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            def simulated_process(args, **kwargs):
+                Path(args[args.index("--output-last-message") + 1]).write_text("SYNTHETIC_SUCCESS")
+                return subprocess.CompletedProcess(args, 0)
+            with (patch.object(mod.subprocess, "run", side_effect=simulated_process),
+                  patch.object(mod, "attest", return_value={
+                      "status": "VERIFIED_PROVIDER_REPORTED",
+                      "observed": {"model": "gpt-6-luna", "effort": "medium"}})):
+                self.assertIsNone(mod.codex_run("report", "synthetic", root, root))
+
+    def test_codex_timeout_persists_evidence_and_never_succeeds(self):
+        import subprocess
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (patch.object(mod.subprocess, "run",
+                               side_effect=subprocess.TimeoutExpired("codex", 180)),
+                  patch.object(mod, "attest", return_value={
+                      "status": "UNVERIFIED", "observed": None})):
+                with self.assertRaisesRegex(RuntimeError, "timed out"):
+                    mod.codex_run("report", "synthetic", root, root)
+            self.assertEqual(len(list(root.glob("report-*/route-attestation.json"))), 1)
+
     def test_prompts_prohibit_merging_and_recursive_calls(self):
         sample = issue(278, "status:ready")
         message = mod.prompt("implement", sample, None, Path("/tmp/evidence"))
