@@ -72,10 +72,33 @@ class RoutingTests(unittest.TestCase):
                 "body": "Fix the router before running --issue 350", "isDraft": True}]
         self.assertIsNone(mod.linked_pr(350, prs))
 
-    def test_explicit_implementation_reference_can_resume(self):
+    def test_implementation_claim_without_matching_branch_is_not_resumable(self):
         prs = [{"number": 367, "headRefName": "character-catalog",
                 "body": "Implements #350", "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+
+    def test_draft_docs_ci_and_tooling_must_not_steal_issue_even_if_body_closes_it(self):
+        prs = [
+            {"number": 364, "headRefName": "docs/issue-350-references",
+             "body": "Fixes #350", "isDraft": True},
+            {"number": 288, "headRefName": "ci/236-freellmapi",
+             "body": "Implements #236", "isDraft": True},
+            {"number": 366, "headRefName": "fix/orchestrate-350-doc-pr",
+             "body": "Closes #350", "isDraft": True},
+        ]
+        self.assertIsNone(mod.linked_pr(350, prs))
+        self.assertIsNone(mod.linked_pr(236, prs))
+
+    def test_only_issue_identifiable_implementation_branch_can_resume(self):
+        prs = [
+            {"number": 367, "headRefName": "feat/issue-350-editorial-character",
+             "body": "Refs #350", "isDraft": True},
+            {"number": 369, "headRefName": "agent/fleet/issue-350-writing",
+             "body": "", "isDraft": True},
+        ]
         self.assertEqual(mod.linked_pr(350, prs)["number"], 367)
+        self.assertIsNone(mod.linked_pr(35, prs))
+        self.assertIsNone(mod.linked_pr(3500, prs))
 
     def test_sensitive_paths_refused_before_stage(self):
         with TemporaryDirectory() as directory:
