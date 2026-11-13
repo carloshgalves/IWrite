@@ -4,7 +4,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from route_attestation import attest, save_attestation
+from route_attestation import MAX_EVIDENCE_BYTES, attest, save_attestation
 
 
 class RouteAttestationTests(unittest.TestCase):
@@ -208,6 +208,25 @@ class RouteAttestationTests(unittest.TestCase):
                 file.write(json.dumps({"type": "session_meta", "payload": {
                     "id": "019ab123-12ab-7def-8abc-000000000002",
                     "cwd": str(root)}}) + "\n")
+            self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
+                                        "review")["status"], "UNVERIFIED")
+
+    def test_oversize_session_fails_closed_without_parsing_it(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root)
+            path = next(sessions.glob("*.jsonl"))
+            with path.open("ab") as stream:
+                stream.truncate(MAX_EVIDENCE_BYTES + 1)
+            self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
+                                        "review")["status"], "UNVERIFIED")
+
+    def test_oversize_json_stdout_fails_closed_without_parsing_it(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root)
+            with log.open("ab") as stream:
+                stream.truncate(MAX_EVIDENCE_BYTES + 1)
             self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
                                         "review")["status"], "UNVERIFIED")
 
