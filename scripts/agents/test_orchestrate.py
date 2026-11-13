@@ -117,6 +117,26 @@ class RoutingTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "Ambiguous implementation"):
                     mod.pick_issue([issue(350, "status:ready")], candidates)
 
+    def test_ambiguous_drafts_on_blocked_or_epic_do_not_poison_ready_queue(self):
+        prs = [
+            {"number": 380, "headRefName": "feat/350-blocked-one", "isDraft": True},
+            {"number": 381, "headRefName": "fix/issue-350-blocked-two", "isDraft": True},
+            {"number": 382, "headRefName": "feat/352-epic-one", "isDraft": True},
+            {"number": 383, "headRefName": "feat/352-epic-two", "isDraft": True},
+        ]
+        picked, selected_pr = mod.pick_issue([
+            issue(350, "status:blocked", "priority:P0"),
+            issue(352, "type:epic", "status:ready", "priority:P0"),
+            issue(351, "status:ready", "priority:P1"),
+        ], prs)
+        self.assertEqual(picked["number"], 351)
+        self.assertIsNone(selected_pr)
+
+    def test_null_pr_branch_is_ignored_without_crashing(self):
+        prs = [{"number": 384, "headRefName": None,
+                "body": "Fixes #350", "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+
     def test_sensitive_paths_refused_before_stage(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -428,8 +448,80 @@ class RoutingTests(unittest.TestCase):
             }))
             with patch.object(mod.subprocess, "run",
                               return_value=subprocess.CompletedProcess(["codex"], 0)):
-                with self.assertRaisesRegex(RuntimeError, "no fresh output"):
+                with self.assertRaisesRegex(RuntimeError, "route UNVERIFIED"):
                     mod.codex_run("tests", "synthetic", root, root, schema=mod.TESTS_SCHEMA)
+            attempts = list(root.glob("tests-*/route-attestation.json"))
+            self.assertEqual(len(attempts), 1)
+            self.assertEqual(json.loads(attempts[0].read_text())["status"], "UNVERIFIED")
+
+    def test_codex_route_mismatch_blocks_before_accepting_fresh_output(self):
+        import subprocess
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            def simulated_process(args, **kwargs):
+                output = Path(args[args.index("--output-last-message") + 1])
+                output.write_text("SYNTHETIC_SUCCESS")
+                return subprocess.CompletedProcess(args, 0)
+            with (patch.object(mod.subprocess, "run", side_effect=simulated_process) as runner,
+                  patch.object(mod, "attest", return_value={
+                      "status": "MISMATCH", "observed": {"model": "wrong"}}) as verify):
+                with self.assertRaisesRegex(RuntimeError, "route MISMATCH"):
+                    mod.codex_run("report", "synthetic", root, root)
+                self.assertIsNot(runner.call_args.kwargs["stderr"], subprocess.STDOUT)
+                self.assertEqual(verify.call_args.kwargs["cwd"], root)
+                self.assertIsInstance(verify.call_args.kwargs["started_ns"], int)
+            proofs = list(root.glob("report-*/route-attestation.json"))
+            self.assertEqual(len(proofs), 1)
+            self.assertEqual(__import__("json").loads(proofs[0].read_text())["status"],
+                             "MISMATCH")
+
+    def test_codex_verified_route_with_fresh_output_succeeds(self):
+        import subprocess
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            def simulated_process(args, **kwargs):
+                Path(args[args.index("--output-last-message") + 1]).write_text("SYNTHETIC_SUCCESS")
+                return subprocess.CompletedProcess(args, 0)
+            with (patch.object(mod.subprocess, "run", side_effect=simulated_process),
+                  patch.object(mod, "attest", return_value={
+                      "status": "VERIFIED_PROVIDER_REPORTED",
+                      "observed": {"model": "gpt-6-luna", "effort": "medium"}})):
+                self.assertIsNone(mod.codex_run("report", "synthetic", root, root))
+
+    def test_codex_timeout_persists_evidence_and_never_succeeds(self):
+        import subprocess
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with (patch.object(mod.subprocess, "run",
+                               side_effect=subprocess.TimeoutExpired("codex", 180)),
+                  patch.object(mod, "attest", return_value={
+                      "status": "UNVERIFIED", "observed": None})):
+                with self.assertRaisesRegex(RuntimeError, "timed out"):
+                    mod.codex_run("report", "synthetic", root, root)
+            self.assertEqual(len(list(root.glob("report-*/route-attestation.json"))), 1)
+
+    def test_codex_launcher_error_still_persists_unverified_receipt(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(mod.subprocess, "run",
+                              side_effect=FileNotFoundError("codex not available")):
+                with self.assertRaises(FileNotFoundError):
+                    mod.codex_run("report", "synthetic", root, root)
+            receipts = list(root.glob("report-*/route-attestation.json"))
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(__import__("json").loads(receipts[0].read_text())["status"],
+                             "UNVERIFIED")
+
+    def test_codex_interrupt_preserves_receipt_and_propagates(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(mod.subprocess, "run", side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    mod.codex_run("report", "synthetic", root, root)
+            receipts = list(root.glob("report-*/route-attestation.json"))
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(__import__("json").loads(receipts[0].read_text())["status"],
+                             "UNVERIFIED")
 
     def test_prompts_prohibit_merging_and_recursive_calls(self):
         sample = issue(278, "status:ready")
