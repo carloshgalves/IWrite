@@ -230,6 +230,30 @@ class RouteAttestationTests(unittest.TestCase):
             self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
                                         "review")["status"], "UNVERIFIED")
 
+    def test_malformed_collaboration_metadata_is_not_ignored(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root, include_context=False)
+            session = next(sessions.glob("*.jsonl"))
+            with session.open("a") as file:
+                file.write(json.dumps({"type": "turn_context", "payload": {
+                    "model": "gpt-6.1-sol", "effort": "high",
+                    "collaboration_mode": "not-a-dict"}}) + "\n")
+            self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
+                                        "review")["status"], "UNVERIFIED")
+
+    def test_malformed_nested_settings_is_not_ignored(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root, include_context=False)
+            session = next(sessions.glob("*.jsonl"))
+            with session.open("a") as file:
+                file.write(json.dumps({"type": "turn_context", "payload": {
+                    "model": "gpt-6.1-sol", "effort": "high",
+                    "collaboration_mode": {"settings": ["invalid"]}}}) + "\n")
+            self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
+                                        "review")["status"], "UNVERIFIED")
+
     def test_adversarial_assistant_text_cannot_fake_route(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
