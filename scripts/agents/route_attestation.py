@@ -59,6 +59,9 @@ def _effective(session_root: Path, thread_id: str):
             collaboration = payload.get("collaboration_mode")
             if not effort and isinstance(collaboration, dict):
                 effort = collaboration.get("reasoning_effort")
+                settings = collaboration.get("settings")
+                if not effort and isinstance(settings, dict):
+                    effort = settings.get("reasoning_effort")
             if isinstance(model, str) and isinstance(effort, str):
                 observed.append((model, effort))
         if observed:
