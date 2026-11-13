@@ -35,7 +35,7 @@ def _thread_id(log: Path) -> str | None:
                     if not isinstance(candidate, str) or not UUID.fullmatch(candidate):
                         return None
                     ids.add(candidate)
-    except (OSError, UnicodeError, ValueError):
+    except (OSError, UnicodeError, ValueError, RuntimeError):
         return None
     return next(iter(ids)) if len(ids) == 1 else None
 
@@ -104,7 +104,7 @@ def _session_identity(path: Path, thread_id: str, cwd: Path) -> tuple[bool, tupl
                     if len(identities) > 1:
                         return True, None
             return True, next(iter(identities)) if len(identities) == 1 else None
-    except (OSError, UnicodeError, ValueError):
+    except (OSError, UnicodeError, ValueError, RuntimeError):
         # Any partial/corrupt candidate is inconclusive, never affirmative.
         return True, None
 
@@ -128,7 +128,7 @@ def _effective(session_root: Path, thread_id: str, *, started_ns: int,
             is_session, identity = _session_identity(path, thread_id, cwd)
             if is_session:
                 matched.append(identity)
-    except (OSError, UnicodeError, ValueError):
+    except (OSError, UnicodeError, ValueError, RuntimeError):
         return None
     return matched[0] if len(matched) == 1 else None
 
