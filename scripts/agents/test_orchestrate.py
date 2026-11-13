@@ -415,6 +415,29 @@ class RoutingTests(unittest.TestCase):
                     mod.codex_run("report", "synthetic", root, root)
             self.assertEqual(len(list(root.glob("report-*/route-attestation.json"))), 1)
 
+    def test_codex_launcher_error_still_persists_unverified_receipt(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(mod.subprocess, "run",
+                              side_effect=FileNotFoundError("codex not available")):
+                with self.assertRaises(FileNotFoundError):
+                    mod.codex_run("report", "synthetic", root, root)
+            receipts = list(root.glob("report-*/route-attestation.json"))
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(__import__("json").loads(receipts[0].read_text())["status"],
+                             "UNVERIFIED")
+
+    def test_codex_interrupt_preserves_receipt_and_propagates(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(mod.subprocess, "run", side_effect=KeyboardInterrupt):
+                with self.assertRaises(KeyboardInterrupt):
+                    mod.codex_run("report", "synthetic", root, root)
+            receipts = list(root.glob("report-*/route-attestation.json"))
+            self.assertEqual(len(receipts), 1)
+            self.assertEqual(__import__("json").loads(receipts[0].read_text())["status"],
+                             "UNVERIFIED")
+
     def test_prompts_prohibit_merging_and_recursive_calls(self):
         sample = issue(278, "status:ready")
         message = mod.prompt("implement", sample, None, Path("/tmp/evidence"))
