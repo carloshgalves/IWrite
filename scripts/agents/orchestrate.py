@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from route_attestation import attest, save_attestation
 
@@ -279,7 +280,8 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
     attempt = Path(tempfile.mkdtemp(prefix=f"{phase}-", dir=evidence))
     schema_path = attempt / "schema.json"
     output_path = attempt / ("final.json" if schema else "final.txt")
-    log_path = attempt / "agent.log"
+    log_path = attempt / "agent.log"  # ONLY Codex --json stdout (no stderr)
+    error_path = attempt / "agent.stderr.log"
     (evidence / f"{phase}-last-attempt.txt").write_text(str(attempt) + "\n", encoding="utf-8")
     if schema:
         schema_path.write_text(json.dumps(schema), encoding="utf-8")
@@ -293,19 +295,23 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
     print(f"[orchestrate] {phase}: {model} / {effort} / max {seconds}s", flush=True)
     exit_code = None
     timed_out = False
-    with log_path.open("w", encoding="utf-8") as log:
+    # Mark launch before spawning: a session that predates this attempt must
+    # never be accepted as fresh proof of its model/effort.
+    started_ns = time.time_ns()
+    with (log_path.open("w", encoding="utf-8") as log,
+          error_path.open("w", encoding="utf-8") as errors):
         try:
             proc = subprocess.run(args, cwd=worktree, input=prompt, text=True,
-                                  stdout=log, stderr=subprocess.STDOUT,
+                                  stdout=log, stderr=errors,
                                   timeout=seconds, env=env)
             exit_code = proc.returncode
         except subprocess.TimeoutExpired:
             timed_out = True
-    # A model flag or zero exit is NOT proof of the effective model.
-    # Fail closed when local Codex telemetry is absent, contradictory or
-    # reports a substituted model/effort. Preserve evidence even on failure.
+    # A model flag, a transcript, stderr text, or zero exit is NOT proof.
+    # Require correlated session metadata from this invocation and workspace.
     route = attest(log_path, Path(env.get("CODEX_HOME", str(Path.home() / ".codex"))) /
-                   "sessions", model, effort, phase, exit_code)
+                   "sessions", model, effort, phase, exit_code,
+                   started_ns=started_ns, cwd=worktree)
     save_attestation(attempt / "route-attestation.json", route)
     if timed_out:
         raise RuntimeError(f"{phase} timed out; route status {route['status']}; "
