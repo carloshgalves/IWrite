@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import type { Scene } from "@/features/scenes/types";
 import { BookSessionMenu } from "@/features/auth/components/book-session-menu";
+import { SceneSaveStatus } from "@/features/scenes/components/scene-save-status";
 
 export type ContentSaveStatus = "saved" | "editing" | "saving" | "error";
 
@@ -30,20 +31,6 @@ type SceneEditorHeaderProps = {
   onDeleteScene: (sceneTitle: string) => void;
 };
 
-const saveStatusLabels: Record<ContentSaveStatus, string> = {
-  saved: "Salvo",
-  editing: "Digitando...",
-  saving: "Salvando...",
-  error: "Erro ao salvar",
-};
-
-const saveStatusClasses: Record<ContentSaveStatus, string> = {
-  saved: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  editing: "border-amber-200 bg-amber-50 text-amber-700",
-  saving: "border-zinc-200 bg-zinc-50 text-zinc-600",
-  error: "border-red-200 bg-red-50 text-red-700",
-};
-
 export function SceneEditorHeader({
   scene,
   metadataFormId,
@@ -66,27 +53,25 @@ export function SceneEditorHeader({
   onDeleteScene,
 }: SceneEditorHeaderProps) {
   return (
-    <header className="border-b border-zinc-200 bg-white px-4 py-4 md:px-7">
+    <header className="border-b border-line-subtle bg-surface-panel px-4 py-4 md:px-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-zinc-500">Cena</p>
-          <h1 className="mt-1 truncate text-lg font-semibold text-zinc-950 md:text-xl">{scene.title}</h1>
+          <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Cena</p>
+          <h1 className="mt-1 break-words font-editorial text-lg font-semibold text-ink-primary md:text-xl">{scene.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Badge>{scene.status}</Badge>
             <Badge variant="outline">{scene.wordCount} palavras</Badge>
             {canEditContent ? (
-              <span className={`rounded-full border px-2.5 py-1 text-xs font-medium ${saveStatusClasses[contentSaveStatus]}`}>
-                {saveStatusLabels[contentSaveStatus]}
-              </span>
+              <SceneSaveStatus status={contentSaveStatus} />
             ) : (
-              <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-xs font-medium text-zinc-600">
+              <span className="rounded-editorial-pill border border-line-subtle bg-surface-subtle px-2.5 py-1 text-xs font-medium text-ink-muted">
                 Somente leitura
               </span>
             )}
           </div>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5 rounded-md border border-zinc-200 bg-zinc-50/70 p-1">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-editorial-control bg-surface-subtle p-1">
           {isFocusMode ? (
             <>
               {isFullscreenAvailable ? (
@@ -128,7 +113,7 @@ export function SceneEditorHeader({
               type="button"
               variant="ghost"
               size="sm"
-              className="text-red-600 hover:bg-red-50"
+              className="text-status-error-text hover:bg-status-error-surface"
               onClick={() => onDeleteScene(scene.title)}
               disabled={deletePending}
             >

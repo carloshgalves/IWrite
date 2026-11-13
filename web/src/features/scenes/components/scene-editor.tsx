@@ -941,12 +941,12 @@ export function SceneEditor({
         : contentSyncState;
 
   return (
-    <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain bg-zinc-100/70 ${isFocusMode ? "p-2 md:p-4 lg:p-6" : "p-4 md:p-6 lg:p-8"}`}>
+    <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain bg-surface-canvas ${isFocusMode ? "p-2 md:p-4 lg:p-6" : "p-4 md:p-6 lg:p-8"}`}>
       <Card
-        className={`mx-auto grid min-h-full border-zinc-200 bg-white ${
+        className={`mx-auto grid min-h-full min-w-0 border-line-subtle bg-surface-panel ${
           isFocusMode
-            ? "max-w-6xl grid-rows-[auto_auto_auto] shadow-sm shadow-zinc-200/70"
-            : "max-w-7xl grid-rows-[auto_auto_auto_auto_auto] shadow-xl shadow-zinc-200/70"
+            ? "max-w-6xl grid-rows-[auto_auto_auto] shadow-editorial-panel"
+            : "max-w-7xl grid-rows-[auto_auto_auto_auto_auto] shadow-editorial-raised"
         }`}
       >
         <SceneEditorHeader
@@ -1050,7 +1050,7 @@ export function SceneEditor({
           />}</AiAvailability> : null}
         </div>
 
-        <div className="min-w-0 bg-white">
+        <div className="min-w-0 bg-surface-panel">
           {canEditContent ? <DraftRecoveryPanel
             drafts={recoverableDrafts}
             localText={contentText}

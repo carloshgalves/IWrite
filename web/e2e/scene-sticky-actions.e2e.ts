@@ -62,7 +62,7 @@ test("formatting and saving stay reachable in a long scene without a viewport ju
 
   // Mouse selection is preserved by preventDefault on toolbar mousedown, while TipTap receives
   // focus without scrolling into view. Formatting must not return the user to scene metadata.
-  await page.getByRole("button", { name: "B", exact: true }).click();
+  await page.getByRole("button", { name: "Negrito", exact: true }).click();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("Paragraph");
   await expect.poll(() => scrollport.evaluate((el) => el.scrollTop)).toBeGreaterThan(initialScroll - 12);
   await expect.poll(() => scrollport.evaluate((el) => el.scrollTop)).toBeLessThan(initialScroll + 12);
