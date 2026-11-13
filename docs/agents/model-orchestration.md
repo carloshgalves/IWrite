@@ -155,7 +155,10 @@ public PRs or expose authentication data. Historic successful phases are not
 retroactively attested.
 
 **Compatibility caveat:** Codex CLI versions may change session telemetry
-formats, and restricted environments may not expose session logs. In that
+formats. Some newer versions no longer emit `turn_context` in local rollouts;
+`session_meta` provenance may supply model identification without the
+required effort evidence. Such sessions intentionally remain `UNVERIFIED`.
+Restricted environments may also not expose session logs. In that
 case, the gate returns `UNVERIFIED` and requires a supervised investigation;
 do not loosen the gate or claim verification on the strength of a printed
 model name. Before rollout, run the synthetic unit tests and a low-risk,
