@@ -39,18 +39,24 @@ def _context_identity(payload: object) -> tuple[str, str] | None:
     if not isinstance(payload, dict):
         return None
     model = payload.get("model")
-    effort = payload.get("effort") or payload.get("model_reasoning_effort")
     collaboration = payload.get("collaboration_mode")
-    if not effort and isinstance(collaboration, dict):
-        effort = collaboration.get("reasoning_effort")
+    effort_fields = [payload.get("effort"), payload.get("model_reasoning_effort")]
+    if isinstance(collaboration, dict):
+        effort_fields.append(collaboration.get("reasoning_effort"))
         settings = collaboration.get("settings")
-        if not effort and isinstance(settings, dict):
-            effort = settings.get("reasoning_effort")
+        if isinstance(settings, dict):
+            effort_fields.append(settings.get("reasoning_effort"))
+    # Do not silently prefer one telemetry field over a contradictory one.
     if not isinstance(model, str) or not model.strip():
         return None
-    if not isinstance(effort, str) or not effort.strip():
+    if any(value is not None and
+           (not isinstance(value, str) or not value.strip())
+           for value in effort_fields):
         return None
-    return model, effort
+    values = {value for value in effort_fields if value is not None}
+    if len(values) != 1:
+        return None
+    return model, next(iter(values))
 
 
 def _session_identity(path: Path, thread_id: str, cwd: Path) -> tuple[bool, tuple[str, str] | None]:
@@ -79,6 +85,8 @@ def _session_identity(path: Path, thread_id: str, cwd: Path) -> tuple[bool, tupl
                 event = json.loads(line)
                 if not isinstance(event, dict):
                     return True, None
+                if event.get("type") == "session_meta":
+                    return True, None  # Multiple headers invalidate provenance.
                 if event.get("type") == "turn_context":
                     identity = _context_identity(event.get("payload"))
                     if identity is None:
