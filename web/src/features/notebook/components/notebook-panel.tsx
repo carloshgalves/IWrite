@@ -280,7 +280,7 @@ export function NotebookPanel({ bookId, canExport = false }: NotebookPanelProps)
         {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
 
         {categoriesQuery.data ? (
-          <div className="grid min-h-[calc(100vh-180px)] gap-4 lg:grid-cols-[390px_minmax(0,1fr)]">
+          <div className="grid items-start gap-4 lg:grid-cols-[390px_minmax(0,1fr)]">
             <aside className="grid min-h-0 min-w-0 content-start gap-3" aria-label="Navegação do caderno">
               <NotebookNavigation
                 categories={orderedCategories}
@@ -305,7 +305,7 @@ export function NotebookPanel({ bookId, canExport = false }: NotebookPanelProps)
 
             <main className="min-h-0 min-w-0" aria-label="Editor do caderno">
               {detailMode === "empty" ? (
-                <EmptyState title="Selecione uma nota para visualizar ou editar." className="h-full" />
+                <EmptyState title="Selecione uma nota para visualizar ou editar." description="Escolha uma nota na lista ou crie uma nova para começar." />
               ) : (
                 <NotebookNoteForm
                   note={detailMode === "edit" ? selectedNote : null}

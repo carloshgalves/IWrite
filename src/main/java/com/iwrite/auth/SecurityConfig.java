@@ -8,6 +8,8 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.ObjectPostProcessor;
+import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -50,6 +52,15 @@ public class SecurityConfig {
                 .addFilterAfter(new SessionScopeHeaderFilter(), AnonymousAuthenticationFilter.class)
                 // Reuses the CORS mapping already declared in WebConfig via the MVC introspector,
                 // so the cross-origin setup keeps working until the same-origin proxy is proven.
+                // Write security headers before downstream code can commit a response.
+                // See CVE-2026-22732; cache header overrides are covered by HTTP tests.
+                .headers(headers -> headers.addObjectPostProcessor(new ObjectPostProcessor<HeaderWriterFilter>() {
+                    @Override
+                    public <O extends HeaderWriterFilter> O postProcess(O filter) {
+                        filter.setShouldWriteHeadersEagerly(true);
+                        return filter;
+                    }
+                }))
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> {
                     csrf.csrfTokenRepository(csrfCookies)
