@@ -16,6 +16,8 @@ import subprocess
 import sys
 import tempfile
 
+from route_attestation import attest, save_attestation
+
 from validation_gate import (
     assert_retry_allowed, blocked_checkpoint, preflight_decision, validation_decision,
 )
@@ -286,19 +288,35 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
             "--sandbox", sandbox, "--output-last-message", str(output_path)]
     if schema:
         args += ["--output-schema", str(schema_path)]
-    args.append("-")
+    args += ["--json", "-"]
     env = dict(os.environ, IWRITE_ORCHESTRATOR_CHILD="1")
     print(f"[orchestrate] {phase}: {model} / {effort} / max {seconds}s", flush=True)
+    exit_code = None
+    timed_out = False
     with log_path.open("w", encoding="utf-8") as log:
         try:
             proc = subprocess.run(args, cwd=worktree, input=prompt, text=True,
                                   stdout=log, stderr=subprocess.STDOUT,
                                   timeout=seconds, env=env)
+            exit_code = proc.returncode
         except subprocess.TimeoutExpired:
-            raise RuntimeError(f"{phase} timed out; inspect {log_path}. No automatic retry.")
-    if proc.returncode:
-        raise RuntimeError(f"{phase} exited {proc.returncode}; inspect {log_path}. "
-                           "No automatic retry or model downgrade.")
+            timed_out = True
+    # A model flag or zero exit is NOT proof of the effective model.
+    # Fail closed when local Codex telemetry is absent, contradictory or
+    # reports a substituted model/effort. Preserve evidence even on failure.
+    route = attest(log_path, Path(env.get("CODEX_HOME", str(Path.home() / ".codex"))) /
+                   "sessions", model, effort, phase, exit_code)
+    save_attestation(attempt / "route-attestation.json", route)
+    if timed_out:
+        raise RuntimeError(f"{phase} timed out; route status {route['status']}; "
+                           f"inspect {attempt}. No automatic retry.")
+    if exit_code:
+        raise RuntimeError(f"{phase} exited {exit_code}; route status {route['status']}; "
+                           f"inspect {attempt}. No automatic retry or model downgrade.")
+    if route["status"] != "VERIFIED_PROVIDER_REPORTED":
+        raise RuntimeError(f"{phase} route {route['status']}; inspect "
+                           f"{attempt / 'route-attestation.json'}. "
+                           "Model/effort not confirmed; no automatic continuation.")
     if not output_path.is_file() or output_path.stat().st_size == 0:
         raise RuntimeError(f"{phase} reported success but produced no fresh output at {output_path}")
     if schema:
