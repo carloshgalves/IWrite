@@ -114,19 +114,17 @@ def names(issue: dict) -> set[str]:
 def linked_pr(issue_number: int, prs: list[dict]) -> dict | None:
     for pr in prs:
         branch = pr.get("headRefName", "")
-        body = pr.get("body") or ""
-        # Only an implementation Draft PR is a resumable checkpoint. A broad
-        # Issue mention also appears in design and orchestrator tooling PRs.
+        # Fail closed: only a Draft implementation branch with an exact Issue
+        # identity is resumable. A body such as "Fixes #350" is not proof:
+        # CI/docs/tooling PRs may legitimately mention or close that Issue.
         if not pr.get("isDraft"):
             continue
-        branch_matches = re.search(
-            rf"^(?:agent/orchestrate/issue-|feat/(?:issue-)?|feature/(?:issue-)?|fix/(?:issue-)?){issue_number}(?:[-/]|$)",
+        if re.match(
+            rf"^(?:agent/orchestrate/issue-|agent/fleet/issue-|agent/issue-"
+            rf"|feat/(?:issue-)?|feature/(?:issue-)?|fix/(?:issue-)?"
+            rf"|bugfix/(?:issue-)?){issue_number}(?:[-/]|$)",
             branch,
-        )
-        body_matches = re.search(
-            rf"(?:closes|fixes|resolves|implements)\s+#?{issue_number}(?!\d)", body, re.I
-        )
-        if branch_matches or body_matches:
+        ):
             return pr
     return None
 
