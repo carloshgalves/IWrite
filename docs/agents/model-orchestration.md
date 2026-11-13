@@ -123,3 +123,48 @@ HEAD and another independent review:
 A successful local unit-test suite and a current independent review remain
 required. This mechanism does not grant Docker permissions or accept absent
 integration checks as successful. No merge/deploy authority changes.
+
+
+## Effective Codex routing attestation (experimental gate)
+
+The requested `-m` and `model_reasoning_effort` flags alone do **not** prove
+the model used by a Codex subprocess. The Codex CLI executor now launches
+each phase with `codex exec --json`, extracts the thread ID from the
+machine-readable event stream, and correlates it with a local Codex
+`session_meta` record and `turn_context` model/effort metadata.
+Correlated metadata is provider/CLI-reported evidence, not a cryptographic
+attestation of the server-side inference engine.
+
+Each new attempt persists `route-attestation.json` alongside `agent.log`
+and its final artifact in the private `target/model-orchestration/issue-N/`
+evidence directory. The record contains phase, requested model/effort,
+observed model/effort (or null), thread ID, process exit code, and status:
+
+- `VERIFIED_PROVIDER_REPORTED`: a uniquely correlated session reports the
+  requested model and effort.
+- `MISMATCH`: a uniquely correlated session reports different values.
+- `UNVERIFIED`: metadata is missing, ambiguous, conflicting or cannot be
+  correlated. This is not PASS.
+
+All states other than `VERIFIED_PROVIDER_REPORTED` stop the pipeline before
+using the agent result, even if the subprocess exited 0 or wrote a plausible
+JSON result. Timeout/nonzero exit remains a failure even with a matched route.
+No automatic downgrade, repeated billing, merge or deployment follows.
+The evidence folder can contain sensitive logs; never attach it wholesale to
+public PRs or expose authentication data. Historic successful phases are not
+retroactively attested.
+
+**Compatibility caveat:** Codex CLI versions may change session telemetry
+formats, and restricted environments may not expose session logs. In that
+case, the gate returns `UNVERIFIED` and requires a supervised investigation;
+do not loosen the gate or claim verification on the strength of a printed
+model name. Before rollout, run the synthetic unit tests and a low-risk,
+supervised real Codex CLI pilot:
+
+```bash
+python3 -m unittest discover -s scripts/agents -p 'test_route_attestation.py'
+python3 -m unittest discover -s scripts/agents -p 'test_orchestrate.py'
+python3 -m unittest discover -s scripts/agents -p 'test_claude_orchestrate.py'
+node .agents/validate-skills.mjs
+git diff --check
+```
