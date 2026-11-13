@@ -82,6 +82,25 @@ class RouteAttestationTests(unittest.TestCase):
             self.assertEqual(attest(log, sessions, "gpt-6.1-sol", "high",
                                     "implement", 0)["status"], "UNVERIFIED")
 
+    def test_nested_collaboration_effort_is_supported(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root, include_context=False)
+            session = next(sessions.glob("*.jsonl"))
+            with session.open("a") as f:
+                f.write(json.dumps({"type": "turn_context", "payload": {
+                    "model": "gpt-6.1-sol", "collaboration_mode": {
+                        "settings": {"reasoning_effort": "high"}}}}) + "\n")
+            self.assertEqual(attest(log, sessions, "gpt-6.1-sol", "high",
+                                    "review", 0)["status"], "VERIFIED_PROVIDER_REPORTED")
+
+    def test_session_without_turn_context_remains_unverified(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root, include_context=False)
+            self.assertEqual(attest(log, sessions, "gpt-6.1-sol", "high",
+                                    "review", 0)["status"], "UNVERIFIED")
+
     def test_adversarial_assistant_text_cannot_fake_route(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
