@@ -10,6 +10,9 @@ import json
 from pathlib import Path
 import re
 
+# A bounded phase must not spend unbounded time parsing runaway local logs.
+MAX_EVIDENCE_BYTES = 128 * 1024 * 1024
+
 UUID = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE,
@@ -20,6 +23,8 @@ def _thread_id(log: Path) -> str | None:
     """Read only Codex --json stdout; corrupt/ambiguous event streams fail closed."""
     ids = set()
     try:
+        if log.stat().st_size > MAX_EVIDENCE_BYTES:
+            return None
         with log.open(encoding="utf-8") as events:
             for line in events:
                 item = json.loads(line)
@@ -110,7 +115,10 @@ def _effective(session_root: Path, thread_id: str, *, started_ns: int,
             if (path.is_symlink() or not path.is_file() or
                     not path.resolve().is_relative_to(root)):
                 return None
-            if path.stat().st_mtime_ns < started_ns:
+            session_stat = path.stat()
+            if session_stat.st_size > MAX_EVIDENCE_BYTES:
+                return None
+            if session_stat.st_mtime_ns < started_ns:
                 # A stale file with this identifier is not evidence of this run.
                 return None
             is_session, identity = _session_identity(path, thread_id, cwd)
