@@ -186,6 +186,31 @@ class RouteAttestationTests(unittest.TestCase):
             self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
                                         "report")["status"], "UNVERIFIED")
 
+    def test_conflicting_effort_sources_do_not_claim_a_route(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root, include_context=False)
+            session = next(sessions.glob("*.jsonl"))
+            with session.open("a") as file:
+                file.write(json.dumps({"type": "turn_context", "payload": {
+                    "model": "gpt-6.1-sol", "effort": "high",
+                    "collaboration_mode": {"settings": {
+                        "reasoning_effort": "low"}}}}) + "\n")
+            self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
+                                        "review")["status"], "UNVERIFIED")
+
+    def test_second_session_header_invalidates_provenance(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root)
+            session = next(sessions.glob("*.jsonl"))
+            with session.open("a") as file:
+                file.write(json.dumps({"type": "session_meta", "payload": {
+                    "id": "019ab123-12ab-7def-8abc-000000000002",
+                    "cwd": str(root)}}) + "\n")
+            self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
+                                        "review")["status"], "UNVERIFIED")
+
     def test_adversarial_assistant_text_cannot_fake_route(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
