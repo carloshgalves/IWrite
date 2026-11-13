@@ -45,10 +45,14 @@ def _context_identity(payload: object) -> tuple[str, str] | None:
         return None
     model = payload.get("model")
     collaboration = payload.get("collaboration_mode")
+    if collaboration is not None and not isinstance(collaboration, dict):
+        return None
     effort_fields = [payload.get("effort"), payload.get("model_reasoning_effort")]
     if isinstance(collaboration, dict):
         effort_fields.append(collaboration.get("reasoning_effort"))
         settings = collaboration.get("settings")
+        if settings is not None and not isinstance(settings, dict):
+            return None
         if isinstance(settings, dict):
             effort_fields.append(settings.get("reasoning_effort"))
     # Do not silently prefer one telemetry field over a contradictory one.
