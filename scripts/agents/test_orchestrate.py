@@ -179,8 +179,10 @@ class RoutingTests(unittest.TestCase):
             if args[:2] == ["pr", "list"]:
                 return [pr]
             raise AssertionError(args)
-        with patch.object(mod, "repo_root", return_value=Path("/tmp")), \\
-             patch.object(mod, "gh_json", side_effect=fake_gh):
+        with (
+            patch.object(mod, "repo_root", return_value=Path("/tmp")),
+            patch.object(mod, "gh_json", side_effect=fake_gh),
+        ):
             with self.assertRaisesRegex(RuntimeError, "non-Draft implementation"):
                 mod.run(Namespace(issue=350, execute=False))
 
