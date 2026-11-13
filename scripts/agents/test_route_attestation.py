@@ -254,6 +254,19 @@ class RouteAttestationTests(unittest.TestCase):
             self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
                                         "review")["status"], "UNVERIFIED")
 
+    def test_recursive_cwd_symlink_cannot_crash_receipt_generation(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            log, sessions = self.fixture(root)
+            loop = root / "loop"
+            loop.symlink_to("loop")
+            session = next(sessions.glob("*.jsonl"))
+            rows = [json.loads(line) for line in session.read_text().splitlines()]
+            rows[0]["payload"]["cwd"] = str(loop)
+            session.write_text("".join(json.dumps(row) + "\n" for row in rows))
+            self.assertEqual(self.check(log, sessions, "gpt-6.1-sol", "high",
+                                        "report")["status"], "UNVERIFIED")
+
     def test_adversarial_assistant_text_cannot_fake_route(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
