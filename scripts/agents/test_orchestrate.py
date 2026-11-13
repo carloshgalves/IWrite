@@ -96,9 +96,26 @@ class RoutingTests(unittest.TestCase):
             {"number": 369, "headRefName": "agent/fleet/issue-350-writing",
              "body": "", "isDraft": True},
         ]
-        self.assertEqual(mod.linked_pr(350, prs)["number"], 367)
+        self.assertEqual(mod.linked_pr(350, prs[:1])["number"], 367)
+        self.assertEqual(mod.linked_pr(350, prs[1:])["number"], 369)
         self.assertIsNone(mod.linked_pr(35, prs))
         self.assertIsNone(mod.linked_pr(3500, prs))
+
+    def test_multiple_implementation_drafts_for_one_issue_fail_closed_in_any_order(self):
+        prs = [
+            {"number": 367, "headRefName": "feat/issue-350-editorial-character",
+             "body": "", "isDraft": True},
+            {"number": 369, "headRefName": "agent/fleet/issue-350-writing",
+             "body": "Implements #350", "isDraft": True},
+        ]
+        for candidates in (prs, list(reversed(prs))):
+            with self.subTest(order=[pr["number"] for pr in candidates]):
+                with self.assertRaisesRegex(
+                    RuntimeError, "Ambiguous implementation Draft PRs for Issue #350"
+                ):
+                    mod.linked_pr(350, candidates)
+                with self.assertRaisesRegex(RuntimeError, "Ambiguous implementation"):
+                    mod.pick_issue([issue(350, "status:ready")], candidates)
 
     def test_sensitive_paths_refused_before_stage(self):
         with TemporaryDirectory() as directory:
