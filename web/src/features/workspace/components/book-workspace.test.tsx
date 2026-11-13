@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import React from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { BookWorkspace } from "@/features/workspace/components/book-workspace";
@@ -7,6 +7,11 @@ import type { BookOutline } from "@/features/outline/types";
 import { sceneForPlanning } from "@/test/fixtures";
 import { renderWithClient } from "@/test/test-utils";
 import { queryKeys } from "@/lib/query/keys";
+import { SessionPresentation } from "@/features/auth/components/session-presentation";
+
+vi.mock("@/features/scenes/components/ai-availability", () => ({
+  AiAvailability: ({ children }: { children: (confirmed: boolean, canSubmit: () => boolean) => React.ReactNode }) => children(true, () => true),
+}));
 
 const outline: BookOutline = {
   id: "book-1",
@@ -322,6 +327,26 @@ describe("BookWorkspace focus mode", () => {
     expect(screen.getByRole("button", { name: "Modo foco" })).toBeInTheDocument();
   });
 
+  test("conta e logout continuam acessiveis no foco sem remontar o editor", async () => {
+    renderWithClient(
+      <SessionPresentation.Provider value={{ draftScope: "synthetic-scope", user: { displayName: "Autora", email: "synthetic@example.invalid" }, activeWorkspace: { name: "Pessoal", role: "OWNER" } }}>
+        <BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />
+      </SessionPresentation.Provider>
+    );
+    const editor = await screen.findByRole("textbox", { name: "Editor de conteúdo" });
+    expect(screen.getByLabelText("Conta de Autora no workspace Pessoal")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    const account = screen.getByLabelText("Conta de Autora no workspace Pessoal");
+    fireEvent.click(account);
+    expect(screen.getByRole("button", { name: "Sair", exact: true })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar conta" }));
+    expect(account.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByRole("textbox", { name: "Editor de conteúdo" })).toBe(editor);
+    fireEvent.click(screen.getByRole("button", { name: "Sair do foco" }));
+    expect(screen.getByLabelText("Conta de Autora no workspace Pessoal")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Editor de conteúdo" })).toBe(editor);
+  });
+
   test("restaura foco via localStorage apenas depois que uma cena e selecionada", async () => {
     window.localStorage.setItem("iwrite.focusMode.enabled", "true");
     renderWithClient(<BookWorkspace bookId="book-1" />);
@@ -427,6 +452,94 @@ describe("BookWorkspace initial scene selection", () => {
     mocks.updateScene.mockResolvedValue(sceneForPlanning);
     mocks.updateSceneContent.mockResolvedValue(sceneForPlanning);
     mocks.deleteScene.mockResolvedValue(undefined);
+  });
+
+  test("mostra oito destinos no shell com item ativo acessivel e preserva parametros", async () => {
+    mocks.searchParams = new URLSearchParams("sceneId=scene-1&source=library");
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+
+    const navigation = screen.getByRole("navigation", { name: "Navegação do livro" });
+    const labels = ["Visão geral", "Storyboard", "Kanban", "Cenas", "Personagens", "Localizações", "Itens", "Caderno"];
+    expect(Array.from(navigation.querySelectorAll("button")).map((button) => button.textContent?.trim())).toEqual(labels);
+    expect(screen.getByRole("button", { name: "Cenas" })).toHaveAttribute("aria-current", "page");
+
+    fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
+    expect(screen.getByRole("button", { name: "Personagens" })).toHaveAttribute("aria-current", "page");
+    expect(mocks.routerPush).toHaveBeenCalledWith("/books/book-1?sceneId=scene-1&source=library&tab=characters", { scroll: false });
+  });
+
+  test("reserva o contador e so mostra titulo e total depois do outline autorizado", async () => {
+    let resolveOutline!: (value: BookOutline) => void;
+    mocks.getOutline.mockReturnValue(new Promise<BookOutline>((resolve) => { resolveOutline = resolve; }));
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+
+    const count = screen.getByTestId("book-word-count");
+    expect(count).toHaveTextContent("— palavras");
+    expect(count).toHaveClass("tabular-nums");
+    expect(screen.queryByText("Livro de teste")).not.toBeInTheDocument();
+
+    await act(async () => { resolveOutline({ ...outline, wordCount: 1000000 }); });
+    await waitFor(() => expect(count).toHaveTextContent("1.000.000 palavras"));
+    expect(within(screen.getByRole("banner")).getByRole("heading", { name: "Livro de teste" })).toBeInTheDocument();
+  });
+
+  test("na falha de revalidacao oculta contexto antigo e nao afirma zero palavras", async () => {
+    const { queryClient } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    expect(await within(screen.getByRole("banner")).findByRole("heading", { name: "Livro de teste" })).toBeInTheDocument();
+    expect(screen.getByTestId("book-word-count")).toHaveTextContent("1.200 palavras");
+
+    mocks.getOutline.mockRejectedValue(new Error("network down"));
+    await act(async () => { await queryClient.refetchQueries({ queryKey: queryKeys.outline("book-1") }); });
+
+    await waitFor(() => expect(within(screen.getByRole("banner")).queryByRole("heading", { name: "Livro de teste" })).not.toBeInTheDocument());
+    expect(screen.getByTestId("book-word-count")).toHaveTextContent("— palavras");
+  });
+
+  test("zero confirmado e atualizacao de contagem preservam shell, editor e selecao durante refetch", async () => {
+    mocks.getOutline.mockResolvedValue({ ...outline, wordCount: 0 });
+    const { queryClient } = renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    const editor = await screen.findByRole("textbox", { name: "Editor de conteúdo" });
+    const header = screen.getByRole("navigation", { name: "Navegação do livro" }).closest("header");
+    const count = screen.getByTestId("book-word-count");
+    expect(count).toHaveTextContent("0 palavras");
+    editor.focus();
+    (editor as HTMLTextAreaElement).setSelectionRange(1, 3);
+
+    let resolveRefresh!: (value: BookOutline) => void;
+    mocks.getOutline.mockReturnValue(new Promise<BookOutline>(resolve => { resolveRefresh = resolve; }));
+    await act(async () => { void queryClient.refetchQueries({ queryKey: queryKeys.outline("book-1") }); });
+
+    expect(count).toHaveTextContent("0 palavras");
+    expect(screen.getByRole("navigation", { name: "Navegação do livro" }).closest("header")).toBe(header);
+    expect(screen.getByRole("textbox", { name: "Editor de conteúdo" })).toBe(editor);
+    expect(editor).toHaveFocus();
+
+    await act(async () => resolveRefresh({ ...outline, wordCount: 1000000 }));
+    await waitFor(() => expect(count).toHaveTextContent("1.000.000 palavras"));
+    expect(screen.getByRole("navigation", { name: "Navegação do livro" }).closest("header")).toBe(header);
+    expect(screen.getByRole("textbox", { name: "Editor de conteúdo" })).toBe(editor);
+    expect(editor).toHaveFocus();
+    expect((editor as HTMLTextAreaElement).selectionStart).toBe(1);
+    expect((editor as HTMLTextAreaElement).selectionEnd).toBe(3);
+  });
+
+  test("breadcrumb so recebe o titulo do outline confirmado e exportacao depende da capability", async () => {
+    let resolveBook!: (value: Book) => void;
+    mocks.getBook.mockReturnValue(new Promise<Book>(resolve => { resolveBook = resolve; }));
+    const { queryClient } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    const breadcrumb = screen.getByRole("navigation", { name: "Localização no workspace" });
+    expect(await within(breadcrumb).findByRole("heading", { name: "Livro de teste" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Exportar manuscrito" })).not.toBeInTheDocument();
+
+    await act(async () => resolveBook({ ...editorBook, capabilities: ["READ_MANUSCRIPT", "EXPORT_MANUSCRIPT"] }));
+    expect(await screen.findByRole("button", { name: "Exportar manuscrito" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Exportar manuscrito" }));
+    expect(screen.getByRole("button", { name: "Baixar manuscrito" })).toBeInTheDocument();
+
+    mocks.getBook.mockRejectedValue(new Error("access no longer confirmed"));
+    await act(async () => { await queryClient.refetchQueries({ queryKey: queryKeys.book("book-1") }); });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Exportar manuscrito" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Baixar manuscrito" })).not.toBeInTheDocument();
   });
 
   test("carrega a cena inicial sem clicar no outline", async () => {
@@ -762,7 +875,7 @@ describe("BookWorkspace initial scene selection", () => {
     renderWithClient(<BookWorkspace bookId="book-1" />);
     expect(screen.getByRole("complementary", { name: "Esboço do livro" })).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("button", { name: "Caderno" })).toBeEnabled();
-    expect(screen.getByRole("link", { name: "Voltar" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Workspace" })).toHaveAttribute("href", "/library");
 
     fireEvent.click(screen.getByRole("button", { name: "Caderno" }));
     expect(await screen.findByRole("heading", { name: "Caderno" })).toBeInTheDocument();

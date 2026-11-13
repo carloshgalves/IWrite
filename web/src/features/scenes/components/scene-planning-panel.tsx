@@ -1,8 +1,9 @@
 "use client";
 
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Textarea } from "@/components/ui/textarea";
+import { Select } from "@/components/ui/select";
 import { useCharacters } from "@/features/characters/api/characters-hooks";
 import { useItems } from "@/features/items/api/items-hooks";
 import { useLocations } from "@/features/locations/api/locations-hooks";
@@ -35,6 +36,8 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
   const [itemIds, setItemIds] = useState<string[]>([]);
   const [itemSearch, setItemSearch] = useState("");
   const [itemsExpanded, setItemsExpanded] = useState(false);
+  const acceptedRef = useRef<{ id: string; goal: string; conflict: string; outcome: string; notes: string;
+    pov: string; location: string; participants: string[]; items: string[] } | null>(null);
   const sceneParticipantIds = useMemo(
     () => scene.participantCharacters.map((character) => character.id),
     [scene.participantCharacters]
@@ -46,18 +49,24 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
   }, [resetPlanningMutation, scene.id]);
 
   useEffect(() => {
-    setGoal(scene.goal ?? "");
-    setConflict(scene.conflict ?? "");
-    setOutcome(scene.outcome ?? "");
-    setPlanningNotes(scene.planningNotes ?? "");
-    setPovCharacterId(scene.povCharacter?.id ?? "");
-    setMainLocationId(scene.mainLocation?.id ?? "");
-    setParticipantCharacterIds(sceneParticipantIds);
-    setParticipantSearch("");
-    setParticipantsExpanded(false);
-    setItemIds(sceneItemIds);
-    setItemSearch("");
-    setItemsExpanded(false);
+    const previous = acceptedRef.current?.id === scene.id ? acceptedRef.current : null;
+    const next = { id: scene.id, goal: scene.goal ?? "", conflict: scene.conflict ?? "",
+      outcome: scene.outcome ?? "", notes: scene.planningNotes ?? "", pov: scene.povCharacter?.id ?? "",
+      location: scene.mainLocation?.id ?? "", participants: sceneParticipantIds, items: sceneItemIds };
+    const sameIds = (left: string[], right: string[]) => left.length === right.length && left.every((id, index) => id === right[index]);
+    setGoal(value => !previous || value === previous.goal ? next.goal : value);
+    setConflict(value => !previous || value === previous.conflict ? next.conflict : value);
+    setOutcome(value => !previous || value === previous.outcome ? next.outcome : value);
+    setPlanningNotes(value => !previous || value === previous.notes ? next.notes : value);
+    setPovCharacterId(value => !previous || value === previous.pov ? next.pov : value);
+    setMainLocationId(value => !previous || value === previous.location ? next.location : value);
+    setParticipantCharacterIds(value => !previous || sameIds(value, previous.participants) ? next.participants : value);
+    setItemIds(value => !previous || sameIds(value, previous.items) ? next.items : value);
+    if (!previous) {
+      setParticipantSearch(""); setParticipantsExpanded(false);
+      setItemSearch(""); setItemsExpanded(false);
+    }
+    acceptedRef.current = next;
   }, [
     scene.id,
     scene.goal,
@@ -150,13 +159,13 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
           <div className="grid gap-3">
             <label className="grid gap-1 text-xs">
               <span className="font-medium text-zinc-600">Ponto de vista</span>
-              <select
+              <Select
                 value={povCharacterId}
                 onChange={(event) => {
                   planningMutation.reset();
                   setPovCharacterId(event.target.value);
                 }}
-                className="min-h-9 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-800 focus:ring-2 focus:ring-zinc-200"
+                className="text-sm"
               >
                 <option value="">Nenhum</option>
                 {charactersQuery.data?.map((character) => (
@@ -164,7 +173,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
                     {character.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <PlanningListState
               isLoading={charactersQuery.isLoading}
@@ -175,13 +184,13 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
 
             <label className="grid gap-1 text-xs">
               <span className="font-medium text-zinc-600">Localizacao principal</span>
-              <select
+              <Select
                 value={mainLocationId}
                 onChange={(event) => {
                   planningMutation.reset();
                   setMainLocationId(event.target.value);
                 }}
-                className="min-h-9 rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-800 focus:ring-2 focus:ring-zinc-200"
+                className="text-sm"
               >
                 <option value="">Nenhuma</option>
                 {locationsQuery.data?.map((location) => (
@@ -189,7 +198,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
                     {location.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
             <PlanningListState
               isLoading={locationsQuery.isLoading}

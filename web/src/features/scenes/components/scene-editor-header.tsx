@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import type { Scene } from "@/features/scenes/types";
+import { BookSessionMenu } from "@/features/auth/components/book-session-menu";
 
 export type ContentSaveStatus = "saved" | "editing" | "saving" | "error";
 
@@ -96,6 +97,7 @@ export function SceneEditorHeader({
               <Button type="button" variant="primary" size="sm" onClick={onExitFocusMode}>
                 Sair do foco
               </Button>
+              <BookSessionMenu />
             </>
           ) : (
             <Button type="button" variant="secondary" size="sm" onClick={onEnterFocusMode}>

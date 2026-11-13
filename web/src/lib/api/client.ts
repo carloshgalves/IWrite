@@ -2,6 +2,8 @@
 // rewrites it to the backend (see next.config.mjs). The browser therefore never makes a cross-site
 // request, which is what lets the SameSite=Lax session cookie ride along and lets the CSRF
 // double-submit read its own cookie.
+import { assertSessionValidated, assertValidationResponseScope, validationRequestScope } from "@/features/auth/session-validation";
+
 const CSRF_COOKIE = "XSRF-TOKEN";
 const CSRF_HEADER = "X-XSRF-TOKEN";
 const CSRF_PATH = "/api/auth/csrf";
@@ -25,13 +27,17 @@ type RequestOptions = {
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
   const headers: Record<string, string> = {};
+  const expectedScope = method === "GET" && !path.startsWith("/api/auth/") ? validationRequestScope() : undefined;
 
   if (options.body) {
     headers["Content-Type"] = "application/json";
   }
 
   if (method !== "GET") {
+    if (!path.startsWith("/api/auth/")) assertSessionValidated();
     headers[CSRF_HEADER] = await requireCsrfToken();
+    // A focus event can arrive while fetching the CSRF token.
+    if (!path.startsWith("/api/auth/")) assertSessionValidated();
   }
 
   const response = await fetch(path, {
@@ -41,6 +47,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     signal: options.signal,
     credentials: "same-origin",
   });
+
+  if (expectedScope) assertValidationResponseScope(expectedScope, response.headers.get("X-IWrite-Session-Scope"), response.status);
 
   if (!response.ok) {
     const message = await readErrorMessage(response);

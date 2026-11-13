@@ -2,6 +2,22 @@
 
 Esta página descreve **o backlog versionado/rastreado no GitHub**, não substitui decisões estratégicas discutidas fora do repositório.
 
+## Linha canônica de prioridades — auditada em 06/11/2026
+
+Esta Wiki já tinha páginas históricas e uma roadmap de identidade/colaboração. **A ordem corrente de trabalho não é mais determinada apenas pela #142.** Usar:
+- [#274](https://github.com/carloshgalves/IWrite/issues/274) para go/no-go do **beta fechado de dez autores individuais** (não confundir com a epic ampla #118);
+- [#343](https://github.com/carloshgalves/IWrite/issues/343) como **especificação única do redesign Editorial aprovado**, antes de iniciar trabalho de UI; tickets derivados via `.agents/skills/to-tickets/SKILL.md`;
+- [#338](https://github.com/carloshgalves/IWrite/issues/338) para auditoria/QA visual do redesign; [#344](https://github.com/carloshgalves/IWrite/issues/344) para **opção futura** de temas, não quatro implementações agora;
+- [#142](https://github.com/carloshgalves/IWrite/issues/142) para identidade/colaboração plena (roadmap de prazo maior), preservando suas dependências de domínio.
+
+**Correções integradas/homologadas:** #337/PR #340 (rascunhos, formulários e rolagem) e #341/PR #342 (não desmontar workspace sob revalidação de sessão). As duas issues foram encerradas. A concorrência atômica #339 **não** foi implementada por essas PRs. O chip de palavras/layout global segue no redesign #343.
+
+**Offline:** #300 (24h), #301 e #302 foram encerradas como históricos absorvidos pelas #304/#305, pois a decisão humana passou para **72h** de autorização, com retenção de rascunhos separada de **7 dias**. PR #307 entregou parcela Owner; o escopo multiusuário e editorial é #308, e evidências adicionais de revogação/suspensão estão em #314/#315. Não declarar toda a #111 concluída.
+
+**Segurança e operação:** #254/PR #330 e #80/PR #334 continuam pendentes (a #334 não constitui gate confiável); #279 HTTPS/hospedagem, #85 backup off-host, #114 privacidade e #276 QA de produção continuam sem evidência suficiente para declarar beta liberado.
+
+A lista abaixo mantém fundações históricas e a sequência estratégica de colaboração. Não transformar seus checkboxes em um segundo checklist de release.
+
 ## Fundações concluídas
 
 ### Produto de escrita
@@ -48,7 +64,7 @@ Esta página descreve **o backlog versionado/rastreado no GitHub**, não substit
 - healthcheck database-aware;
 - CI/E2E e gate de cobertura frontend.
 
-## Frente ativa principal — identidade e colaboração
+## Frente estratégica — identidade e colaboração
 
 Roadmap canônica: #142.
 
@@ -63,8 +79,8 @@ Estado:
   - [ ] #208 — separar capabilities de exportação, Scene AI e MCP — **ready**;
   - [ ] #209 — aplicar capabilities ao Canonical Planning e Notebook — **ready**;
   - [ ] #210 — restringir consulta e restauração de Scene Versions — **ready**;
-  - [ ] #211 — entregar Book Contributor Progress quantitativo e privado — **ready**;
-  - [ ] #212 — garantir revogação imediata sob concorrência e reconciliar caches — bloqueada por #208–#211;
+  - [x] #211 — Book Contributor Progress quantitativo/privado concluído;
+  - [ ] #212 — garantir revogação imediata sob concorrência e reconciliar caches — bloqueada por #208–#210; #211 concluída.
   - [ ] #213 — concluir cutover de grants e convites role-aware — bloqueada por #212;
 - [ ] #146 — múltiplos workspaces e troca segura;
 - [ ] #147 — aceite de convites e biblioteca compartilhada;

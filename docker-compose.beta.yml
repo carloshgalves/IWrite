@@ -1,0 +1,51 @@
+# Preparation only: TLS termination and host isolation must be configured and verified separately.
+name: iwrite-beta-${IWRITE_BETA_INSTANCE:?Set a unique beta instance name}
+services:
+  db:
+    labels:
+      com.iwrite.beta.deployment: iwrite-beta-${IWRITE_BETA_INSTANCE:?Required}
+    image: postgres:16@sha256:9e2cf6287f25c3151f4c9421ccce2b17f3e60061c111a29165e0d2cdd9ff0a97
+    environment:
+      POSTGRES_DB: ${IWRITE_BETA_DB_NAME:?Required}
+      POSTGRES_USER: ${IWRITE_BETA_DB_USER:?Required}
+      POSTGRES_PASSWORD: ${IWRITE_BETA_DB_PASSWORD:?Required}
+    volumes:
+      - beta_data:/var/lib/postgresql/data
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  app:
+    labels:
+      com.iwrite.beta.deployment: iwrite-beta-${IWRITE_BETA_INSTANCE:?Required}
+    image: ${IWRITE_BETA_IMAGE:?Set an immutable application image reference}
+    environment:
+      SPRING_PROFILES_ACTIVE: beta
+      SERVER_ADDRESS: 127.0.0.1
+      DB_URL: jdbc:postgresql://db:5432/${IWRITE_BETA_DB_NAME:?Required}
+      DB_USERNAME: ${IWRITE_BETA_DB_USER:?Required}
+      DB_PASSWORD: ${IWRITE_BETA_DB_PASSWORD:?Required}
+      APP_CORS_ALLOWED_ORIGINS: ${IWRITE_BETA_ORIGIN:?Set the approved HTTPS origin}
+    ports:
+      - "127.0.0.1:${IWRITE_BETA_APP_PORT:?Set a dedicated host port}:8080"
+    networks:
+      - private
+      - edge
+    depends_on:
+      db:
+        condition: service_healthy
+networks:
+  edge:
+    labels:
+      com.iwrite.beta.deployment: iwrite-beta-${IWRITE_BETA_INSTANCE:?Required}
+  private:
+    labels:
+      com.iwrite.beta.deployment: iwrite-beta-${IWRITE_BETA_INSTANCE:?Required}
+    internal: true
+volumes:
+  beta_data:
+    labels:
+      com.iwrite.beta.deployment: iwrite-beta-${IWRITE_BETA_INSTANCE:?Required}

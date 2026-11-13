@@ -1,14 +1,17 @@
 import { offlineRuntime } from "@/test/offline-runtime";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { act, render, screen, waitFor } from "@testing-library/react";
-import { useEffect } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
+import { CharactersPanel } from "@/features/characters/components/characters-panel";
 import { SessionGuard } from "@/features/auth/components/session-guard";
 import { adoptDraftScope, listDrafts, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
 import { adoptOfflineScope, beginOfflineValidation, saveOfflineScene, openOfflineScene } from "@/features/offline/working-set";
 import { webcrypto } from "node:crypto";
 import { announceSessionChanged } from "@/features/auth/session-sync";
+import { ApiError } from "@/lib/api/client";
+import { UnboundSessionResponseError } from "@/features/auth/session-validation";
 
 const SYNC_KEY = "iwrite-session-sync";
 
@@ -53,6 +56,7 @@ function simulateOtherTabAnnouncement() {
 
 const authApi = vi.hoisted(() => ({ login: vi.fn(), fetchSession: vi.fn(), logout: vi.fn() }));
 const booksApi = vi.hoisted(() => ({ fetchBooks: vi.fn() }));
+const authorityApi = vi.hoisted(() => ({ fetchBook: vi.fn() }));
 const navigation = vi.hoisted(() => ({ replace: vi.fn(), pathname: "/library" }));
 
 vi.mock("@/features/auth/api/auth-api", () => authApi);
@@ -60,6 +64,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: navigation.replace }),
   usePathname: () => navigation.pathname,
 }));
+
+const catalogHooks = vi.hoisted(() => ({
+  useCharacters: vi.fn(() => ({ data: [], isLoading: false, isError: false, isFetching: false })),
+  useCreateCharacter: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), error: null, isPending: false })),
+  useUpdateCharacter: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), error: null, isPending: false })),
+  useDeleteCharacter: vi.fn(() => ({ mutate: vi.fn(), reset: vi.fn(), error: null, isPending: false })),
+}));
+vi.mock("@/features/characters/api/characters-hooks", () => catalogHooks);
 
 const sessionA = {
   draftScope: "synthetic-scope-a",
@@ -76,6 +88,12 @@ const sessionB = {
 function Library() {
   const { data } = useQuery<string[]>({ queryKey: ["books"], queryFn: () => booksApi.fetchBooks() });
   return <ul>{(data ?? []).map((title) => <li key={title}>{title}</li>)}</ul>;
+}
+
+function BookAuthority({ onUnmount }: { onUnmount: () => void }) {
+  const { data } = useQuery({ queryKey: ["books", "book-1"], queryFn: () => authorityApi.fetchBook(), retry: false });
+  useEffect(() => onUnmount, [onUnmount]);
+  return <p>{data?.capabilities?.includes("READ_MANUSCRIPT") ? "Conteúdo sintético autorizado" : "Acesso indisponível"}</p>;
 }
 
 /** A write in flight when reconciliation lands - e.g. saving a scene - resolved by the test whenever
@@ -132,10 +150,14 @@ describe("sincronização de sessão entre abas", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // jsdom does not implement the native dialog methods used by CharactersPanel.
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
     window.localStorage.clear();
     navigation.pathname = "/library";
     authApi.fetchSession.mockResolvedValue(sessionA);
     booksApi.fetchBooks.mockResolvedValue(["Livro do Autor A"]);
+    authorityApi.fetchBook.mockResolvedValue({ id: "book-1", role: "AUTHOR", capabilities: ["READ_MANUSCRIPT"] });
     originalBroadcastChannel = window.BroadcastChannel;
   });
 
@@ -143,6 +165,199 @@ describe("sincronização de sessão entre abas", () => {
     if (originalBroadcastChannel) {
       vi.stubGlobal("BroadcastChannel", originalBroadcastChannel);
     }
+  });
+
+  test("focus keeps the mounted form while hiding it until session and access are revalidated", async () => {
+    let mounts = 0;
+    let unmounts = 0;
+    let releaseSession!: (value: typeof sessionA) => void;
+    function Form() {
+      useEffect(() => {
+        mounts += 1;
+        return () => { unmounts += 1; };
+      }, []);
+      return <input aria-label="Rascunho" defaultValue="texto sintético" />;
+    }
+
+    renderTab(<Form />);
+    const form = await screen.findByLabelText("Rascunho");
+    fireEvent.change(form, { target: { value: "edição sintética" } });
+    authApi.fetchSession.mockImplementationOnce(() => new Promise((resolve) => { releaseSession = resolve; }));
+    fireEvent.focus(window);
+    await waitFor(() => expect(authApi.fetchSession).toHaveBeenCalledTimes(2));
+    expect(form).not.toBeVisible();
+    expect(unmounts).toBe(0);
+    await act(async () => { releaseSession(sessionA); });
+    await waitFor(() => expect(form).toBeVisible());
+    expect(form).toHaveValue("edição sintética");
+    expect(mounts).toBe(1);
+    expect(unmounts).toBe(0);
+  });
+
+  test("same session retains cached data until active access has been revalidated", async () => {
+    const { getClient } = renderTab();
+    const book = await screen.findByText("Livro do Autor A");
+    let finishSession!: (value: typeof sessionA) => void;
+    let finishBooks!: (value: string[]) => void;
+    authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { finishSession = resolve; }));
+    booksApi.fetchBooks.mockImplementationOnce(() => new Promise(resolve => { finishBooks = resolve; }));
+    fireEvent.focus(window);
+    await waitFor(() => expect(authApi.fetchSession).toHaveBeenCalledTimes(2));
+    expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor A"]);
+    expect(book).not.toBeVisible();
+    await act(async () => { finishSession(sessionA); });
+    await waitFor(() => expect(booksApi.fetchBooks).toHaveBeenCalledTimes(2));
+    expect(book).not.toBeVisible();
+    await act(async () => { finishBooks(["Livro do Autor A"]); });
+    await waitFor(() => expect(book).toBeVisible());
+    expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor A"]);
+  });
+
+  test("blur shields the protected tree synchronously before the tab can return", async () => {
+    renderTab();
+    const book = await screen.findByText("Livro do Autor A");
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+      expect(document.documentElement).toHaveClass("session-shield");
+      expect(book.closest("[data-session-protected]")).toHaveAttribute("inert");
+      expect(book.closest("[data-session-protected]")).toHaveAttribute("aria-hidden", "true");
+    });
+    fireEvent.focus(window);
+    await waitFor(() => expect(book).toBeVisible());
+    expect(document.documentElement).not.toHaveClass("session-shield");
+  });
+
+  test("an old 401 during the mutation barrier cannot erase the new account's drafts", async () => {
+    const { getClient } = renderTab();
+    await screen.findByText("Livro do Autor A");
+    let rejectOld!: (error: Error) => void;
+    const old = getClient().getMutationCache().build(getClient(), {
+      mutationFn: () => new Promise<void>((_resolve, reject) => { rejectOld = reject; }),
+    });
+    const pending = old.execute(undefined).catch(() => undefined);
+    await waitFor(() => expect(rejectOld).toBeDefined());
+    authApi.fetchSession.mockResolvedValue(sessionB);
+    booksApi.fetchBooks.mockResolvedValue(["Livro do Autor B"]);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(screen.getByText("Livro do Autor A")).not.toBeVisible());
+    adoptDraftScope(sessionB.draftScope);
+    const draft: LocalDraft = { id: "synthetic-b", scope: sessionB.draftScope, bookId: "b", sceneId: "s",
+      contentJson: "{}", contentText: "synthetic", baseRevision: 1, updatedAt: Date.now(), pending: null };
+    writeDraft(draft);
+    await act(async () => { rejectOld(new ApiError("expired", 401)); await pending; });
+    await screen.findByText("Livro do Autor B");
+    expect(listDrafts(sessionB.draftScope, "b", "s")).toEqual([draft]);
+  });
+
+  test("permission changes discard the old mounted state even when the session is unchanged", async () => {
+    const onUnmount = vi.fn();
+    renderTab(<BookAuthority onUnmount={onUnmount} />);
+    const oldContent = await screen.findByText("Conteúdo sintético autorizado");
+    authorityApi.fetchBook.mockResolvedValue({ id: "book-1", role: "READER", capabilities: [] });
+    fireEvent.focus(window);
+    await screen.findByText("Acesso indisponível");
+    expect(oldContent.isConnected).toBe(false);
+    expect(onUnmount).toHaveBeenCalledTimes(1);
+  });
+
+  test("failed authorization stays blocked through retry until the book is confirmed", async () => {
+    renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    let rejectRetry!: (error: Error) => void;
+    authorityApi.fetchBook.mockRejectedValueOnce(new Error("synthetic authorization failure"))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectRetry = reject; }));
+    fireEvent.focus(window);
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await waitFor(() => expect(authorityApi.fetchBook).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
+    await act(async () => { rejectRetry(new Error("synthetic authorization failure")); });
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
+  });
+
+  test("after leaving a revoked book, retry can validate the library instead", async () => {
+    navigation.pathname = "/books/book-1";
+    const { rerender } = renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    authorityApi.fetchBook.mockRejectedValue(new Error("revoked"));
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    navigation.pathname = "/library";
+    rerender(<QueryProvider><ClientProbe onClient={() => undefined} /><App /></QueryProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+    await screen.findByText("Livro do Autor A");
+    expect(authorityApi.fetchBook).toHaveBeenCalledTimes(2);
+  });
+
+  test("leaving a book while its authorization is pending does not trap library retry", async () => {
+    navigation.pathname = "/books/book-1";
+    const { rerender } = renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    let rejectBook!: (error: Error) => void;
+    authorityApi.fetchBook.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectBook = reject; }));
+    fireEvent.focus(window);
+    await waitFor(() => expect(authorityApi.fetchBook).toHaveBeenCalledTimes(2));
+    navigation.pathname = "/library";
+    rerender(<QueryProvider><ClientProbe onClient={() => undefined} /><App /></QueryProvider>);
+    await act(async () => { rejectBook(new Error("revoked")); });
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+    await screen.findByText("Livro do Autor A");
+    expect(authorityApi.fetchBook).toHaveBeenCalledTimes(2);
+  });
+
+  test("an unbound 401 is rechecked and redirects only when the server confirms logout", async () => {
+    renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    authApi.fetchSession.mockResolvedValueOnce(sessionA).mockResolvedValueOnce(null);
+    authorityApi.fetchBook.mockRejectedValueOnce(new UnboundSessionResponseError(401, sessionA.draftScope));
+    fireEvent.focus(window);
+    await waitFor(() => expect(navigation.replace).toHaveBeenCalledWith("/login?reason=expired"));
+    expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
+  });
+
+  test("book activated by history during validation is checked before the shield lifts", async () => {
+    let switchBook!: (bookId: string) => void;
+    function HistorySurface() {
+      const [id, setId] = useState("book-1");
+      switchBook = setId;
+      const query = useQuery({ queryKey: ["books", id], retry: false,
+        queryFn: () => id === "book-1" ? authorityApi.fetchBook() : Promise.reject(new ApiError("denied", 403)) });
+      return <p>{query.data?.title ?? "Sem livro"}</p>;
+    }
+    authorityApi.fetchBook.mockResolvedValue({ id: "book-1", title: "Livro autorizado", capabilities: ["READ_MANUSCRIPT"] });
+    const { getClient } = renderTab(<HistorySurface />);
+    await screen.findByText("Livro autorizado");
+    getClient().setQueryData(["books", "book-2"], { id: "book-2", title: "Livro revogado", capabilities: ["READ_MANUSCRIPT"] });
+    let finishSession!: (session: typeof sessionA) => void;
+    authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { finishSession = resolve; }));
+    fireEvent.focus(window);
+    await waitFor(() => expect(screen.getByText("Livro autorizado")).not.toBeVisible());
+    act(() => switchBook("book-2"));
+    expect(screen.queryByText("Livro revogado")).not.toBeInTheDocument();
+    await act(async () => { finishSession(sessionA); });
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(screen.queryByText("Livro revogado")).not.toBeInTheDocument();
+  });
+
+  test("account change during book validation discards the old tree before revealing data", async () => {
+    let unmounts = 0;
+    function LocalState() {
+      useEffect(() => () => { unmounts += 1; }, []);
+      return <p>Estado sintético da conta A</p>;
+    }
+    renderTab(<LocalState />);
+    const local = await screen.findByText("Estado sintético da conta A");
+    let finishBooks!: (books: string[]) => void;
+    booksApi.fetchBooks.mockImplementationOnce(() => new Promise(resolve => { finishBooks = resolve; }))
+      .mockResolvedValue(["Livro do Autor B"]);
+    authApi.fetchSession.mockResolvedValueOnce(sessionA).mockResolvedValue(sessionB);
+    fireEvent.focus(window);
+    await waitFor(() => expect(booksApi.fetchBooks).toHaveBeenCalledTimes(2));
+    expect(local).not.toBeVisible();
+    await act(async () => { finishBooks(["Livro do Autor B"]); });
+    await screen.findByText("Livro do Autor B");
+    expect(unmounts).toBe(1);
+    expect(local.isConnected).toBe(false);
   });
 
   test("backend unreachable on focus preserves ciphertext and deadline while blocking online UI and late preparation", async () => {
@@ -172,6 +387,27 @@ describe("sincronização de sessão entre abas", () => {
     vi.unstubAllGlobals();
   });
 
+  test("a failed authority check preserves the offline lease while blocking the online view", async () => {
+    offlineRuntime();
+    vi.stubGlobal("crypto", webcrypto);
+    renderTab(<BookAuthority onUnmount={() => undefined} />);
+    await screen.findByText("Conteúdo sintético autorizado");
+    adoptOfflineScope(sessionA.draftScope);
+    const now = Date.now();
+    const grant = { scope: sessionA.draftScope, bookId: "book", sceneId: "scene", title: "SYNTHETIC TITLE",
+      contentText: "SYNTHETIC OFFLINE CANARY", contentRevision: 1, capabilities: ["READ_MANUSCRIPT"],
+      validatedAt: new Date(now).toISOString(), expiresAt: new Date(now + 259200000).toISOString() };
+    expect(await saveOfflineScene(grant, beginOfflineValidation(grant.scope), "synthetic local password")).toBe(true);
+    const ciphertext = localStorage.getItem("iwrite.offline.v2");
+    authorityApi.fetchBook.mockRejectedValueOnce(new TypeError("synthetic network failure"));
+    fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    expect(localStorage.getItem("iwrite.offline.v2")).toBe(ciphertext);
+    expect((await openOfflineScene("synthetic local password")).scene?.expiresAt).toBe(grant.expiresAt);
+    expect(screen.queryByText("Conteúdo sintético autorizado")).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   test("a late reconciliation answer cannot erase the new identity working set", async () => {
     offlineRuntime(); vi.stubGlobal("crypto", webcrypto);
     renderTab(); await screen.findByText("Livro do Autor A");
@@ -179,7 +415,7 @@ describe("sincronização de sessão entre abas", () => {
     authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     booksApi.fetchBooks.mockResolvedValue(["Livro do Autor B"]);
     act(() => window.dispatchEvent(new Event("focus")));
-    await screen.findByText("Verificando sessão…");
+    await waitFor(() => expect(screen.getByText("Livro do Autor A")).not.toBeVisible());
     // Another tab has already accepted B and prepared its own current authorized projection.
     adoptOfflineScope(sessionB.draftScope);
     const now = Date.now();
@@ -228,11 +464,11 @@ describe("sincronização de sessão entre abas", () => {
     writeDraft(bDraft);
     act(() => simulateOtherTabAnnouncement());
 
-    // Mid-flight: the broadcast is opaque, so the cache is purged before /api/auth/me even answers.
-    await screen.findByText("Verificando sessão…");
-    expect(getClient().getQueryData(["books"])).toBeUndefined();
+    // An opaque broadcast blocks the old tree until the server has verified the new identity.
+    await waitFor(() => expect(screen.getByText("Livro do Autor A")).not.toBeVisible());
+    expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor A"]);
     expect(listDrafts(sessionB.draftScope, "b-book", "b-scene")).toEqual([bDraft]);
-    expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
+    expect(screen.getByText("Livro do Autor A")).not.toBeVisible();
 
     resolveFetchSession(sessionB);
 
@@ -262,10 +498,9 @@ describe("sincronização de sessão entre abas", () => {
 
     act(() => window.dispatchEvent(new Event("focus")));
 
-    // Purged before /api/auth/me even answers — there is no identity comparison left to fool.
-    await screen.findByText("Verificando sessão…");
-    expect(getClient().getQueryData(["books"])).toBeUndefined();
-    expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
+    // The old projection remains inaccessible until the server resolves the new scope.
+    await waitFor(() => expect(screen.getByText("Livro do Autor A")).not.toBeVisible());
+    expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor A"]);
 
     resolveFetchSession(sessionOtherTenantSameWorkspaceName);
 
@@ -273,7 +508,26 @@ describe("sincronização de sessão entre abas", () => {
     expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
   });
 
-  test("4. sessão e tenant inalterados: o foco ainda purga conservadoramente e recarrega as queries ativas", async () => {
+  test("focus e visibility revalidam a sessão e restauram formulário e posição de rolagem", async () => {
+    sessionStorage.clear();
+    renderTab(<CharactersPanel bookId="book-scroll" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Novo personagem" }));
+    fireEvent.change(screen.getByLabelText("Nome"), { target: { value: "Nome sintético" } });
+    const port = screen.getByRole("heading", { name: "Personagens" }).closest("section")!;
+    port.scrollTop = 360;
+    fireEvent.scroll(port);
+    let resolveSession!: (value: typeof sessionA) => void;
+    authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { resolveSession = resolve; }));
+    act(() => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); });
+    await waitFor(() => expect(screen.getByLabelText("Nome")).not.toBeVisible());
+    // The browser can reset the obscured scrollport during the session shield.
+    port.scrollTop = 0;
+    await act(async () => { resolveSession({ ...sessionA }); });
+    await waitFor(() => expect(screen.getByLabelText("Nome")).toHaveValue("Nome sintético"));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Personagens" }).closest("section")!.scrollTop).toBe(360));
+  });
+
+  test("4. sessão e tenant inalterados: o foco conserva o cache e revalida as consultas de acesso", async () => {
     const { getClient } = renderTab();
     expect(await screen.findByText("Livro do Autor A")).toBeInTheDocument();
 
@@ -285,11 +539,8 @@ describe("sincronização de sessão entre abas", () => {
 
     act(() => window.dispatchEvent(new Event("focus")));
 
-    // Blocked while in flight, exactly like any other reconciliation — never a cheaper "nothing
-    // changed" path, since there is nothing safe left to compare that could tell it apart.
-    await screen.findByText("Verificando sessão…");
-    expect(getClient().getQueryData(["books"])).toBeUndefined();
-    expect(screen.queryByText("Livro do Autor A")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Livro do Autor A")).not.toBeVisible());
+    expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor A"]);
 
     resolveFetchSession({ ...sessionA });
 
@@ -340,7 +591,7 @@ describe("sincronização de sessão entre abas", () => {
     expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor B"]);
   });
 
-  test("foco: mutation antiga em voo é identificada como obsoleta pela geração e purgada", async () => {
+  test("foco: aguarda callbacks da mutation antes de aceitar a nova identidade", async () => {
     const resolveRef: { current: (() => void) | null } = { current: null };
     const { getClient } = renderTab(<DelayedMutation resolveRef={resolveRef} />);
     expect(await screen.findByText("Livro do Autor A")).toBeInTheDocument();
@@ -349,13 +600,27 @@ describe("sincronização de sessão entre abas", () => {
     authApi.fetchSession.mockResolvedValueOnce(sessionB);
     booksApi.fetchBooks.mockResolvedValueOnce(["Livro do Autor B"]);
     act(() => window.dispatchEvent(new Event("focus")));
-    await screen.findByText("Livro do Autor B");
-
-    // Only now does A's stale write land — after B's identity has already been accepted.
+    await waitFor(() => expect(screen.getByText("Livro do Autor A")).not.toBeVisible());
+    expect(authApi.fetchSession).toHaveBeenCalledTimes(1);
+    // Resolve the old write while the protected tree remains blocked.
     act(() => resolveRef.current!());
-
+    await screen.findByText("Livro do Autor B");
     await waitFor(() => expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor B"]));
     expect(screen.queryByText("Rascunho não salvo do Autor A")).not.toBeInTheDocument();
+  });
+
+  test("a pending successful mutation does not remount a still-authorized workspace", async () => {
+    const resolveRef: { current: (() => void) | null } = { current: null };
+    const onUnmount = vi.fn();
+    renderTab(<><DelayedMutation resolveRef={resolveRef} /><BookAuthority onUnmount={onUnmount} /></>);
+    const content = await screen.findByText("Conteúdo sintético autorizado");
+    await waitFor(() => expect(resolveRef.current).not.toBeNull());
+    fireEvent.focus(window);
+    await waitFor(() => expect(content).not.toBeVisible());
+    await act(async () => { resolveRef.current!(); });
+    await waitFor(() => expect(content).toBeVisible());
+    expect(onUnmount).not.toHaveBeenCalled();
+    expect(content.isConnected).toBe(true);
   });
 
   test("foco: focus e visibilitychange disparados juntos produzem uma única reconciliação efetiva", async () => {
@@ -371,11 +636,11 @@ describe("sincronização de sessão entre abas", () => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
 
-    await waitFor(() => expect(authApi.fetchSession.mock.calls.length).toBe(callsBefore + 1));
+    await waitFor(() => expect(authApi.fetchSession.mock.calls.length).toBe(callsBefore + 2));
     // Gives an accidental second trigger time to have fired (past the dedupe window), then confirms
     // it never did.
     await new Promise((resolve) => setTimeout(resolve, 350));
-    expect(authApi.fetchSession.mock.calls.length).toBe(callsBefore + 1);
+    expect(authApi.fetchSession.mock.calls.length).toBe(callsBefore + 2);
   });
 
   test("foco: 401 durante a reconciliação mantém o cache vazio, redireciona, e não refaz nenhuma query de domínio", async () => {
@@ -402,11 +667,9 @@ describe("sincronização de sessão entre abas", () => {
     authApi.fetchSession.mockResolvedValue(sessionB);
     booksApi.fetchBooks.mockResolvedValue(["Livro do Autor B"]);
     act(() => simulateOtherTabAnnouncement());
-    await screen.findByText("Livro do Autor B");
-
-    // Only now does A's stale write land - after B's identity has already been accepted.
+    await waitFor(() => expect(screen.getByText("Livro do Autor A")).not.toBeVisible());
     act(() => resolveRef.current!());
-
+    await screen.findByText("Livro do Autor B");
     await waitFor(() => expect(getClient().getQueryData(["books"])).toEqual(["Livro do Autor B"]));
     expect(screen.queryByText("Rascunho não salvo do Autor A")).not.toBeInTheDocument();
   });

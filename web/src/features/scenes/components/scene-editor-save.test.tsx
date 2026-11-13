@@ -7,8 +7,16 @@ import { renderWithClient } from "@/test/test-utils";
 import { queryKeys } from "@/lib/query/keys";
 import type { Scene } from "@/features/scenes/types";
 import type { QueryClient } from "@tanstack/react-query";
+import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
+
+vi.mock("@/features/scenes/components/ai-availability", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/features/scenes/components/ai-availability")>();
+  return { AiAvailability: ({ children }: { children: (confirmed: boolean, canSubmit: () => boolean) => React.ReactNode }) =>
+    mocks.realAvailability ? <actual.AiAvailability>{children}</actual.AiAvailability> : children(true, () => true) };
+});
 
 const mocks = vi.hoisted(() => ({
+  realAvailability: false,
   getScene: vi.fn(),
   updateScene: vi.fn(),
   updateSceneContent: vi.fn(),
@@ -87,6 +95,7 @@ const analysisResult = {
 describe("SceneEditor content save contract", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.realAvailability = false;
     mocks.getScene.mockReset();
     mocks.updateSceneContent.mockReset();
     mocks.randomUUID.mockReset().mockReturnValue("operation-id");
@@ -104,6 +113,29 @@ describe("SceneEditor content save contract", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  test("the real editor hides AI when server availability is disabled", async () => {
+    mocks.realAvailability = true;
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ sceneAnalysis: false }) });
+    vi.stubGlobal("fetch", fetchMock);
+    const { queryClient } = renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    await waitFor(() => expect(queryClient.getQueryData(["scene-analysis-availability"])).toEqual({ sceneAnalysis: false }));
+    expect(fetchMock).toHaveBeenCalledWith("/api/capabilities/scene-analysis", expect.anything());
+    expect(screen.queryByRole("button", { name: "Expandir análise com IA" })).not.toBeInTheDocument();
+  });
+
+  test("a revalidated scene does not overwrite unsaved metadata", async () => {
+    const { queryClient } = renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Título sintético não salvo" } });
+    await act(async () => {
+      queryClient.setQueryData(queryKeys.scene(sceneForPlanning.id), {
+        ...sceneForPlanning, title: "Título remoto", contentRevision: 4,
+      });
+    });
+    expect(screen.getByLabelText("Título")).toHaveValue("Título sintético não salvo");
   });
 
   test("without the analysis capability the editor offers no AI control", async () => {
@@ -193,6 +225,44 @@ describe("SceneEditor content save contract", () => {
         operationId: "operation-autosave",
       });
     });
+  });
+
+  test("autosave waits for session validation and resumes with the same draft", async () => {
+    renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole("button", { name: "Alterar conteudo" }));
+    let token!: symbol;
+    act(() => { token = beginSessionValidation(); });
+    try {
+      await act(async () => { await vi.advanceTimersByTimeAsync(2400); });
+      expect(mocks.updateSceneContent).not.toHaveBeenCalled();
+      act(() => endSessionValidation(token));
+      await act(async () => { await vi.advanceTimersByTimeAsync(1200); });
+      expect(mocks.updateSceneContent).toHaveBeenCalledWith(sceneForPlanning.id, expect.objectContaining({
+        contentText: "Novo texto", source: "AUTO_SAVE", expectedContentRevision: 3,
+      }));
+    } finally { endSessionValidation(token); }
+  });
+
+  test("a save response that crosses a session transition cannot project its old data", async () => {
+    const deferredSave = createDeferred<Scene>();
+    mocks.updateSceneContent.mockReturnValueOnce(deferredSave.promise);
+    const { queryClient } = renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Alterar conteudo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar agora (fixture)" }));
+    await waitFor(() => expect(mocks.updateSceneContent).toHaveBeenCalledTimes(1));
+    let token!: symbol;
+    act(() => { token = beginSessionValidation(); });
+    try {
+      await act(async () => {
+        deferredSave.resolve({ ...sceneForPlanning, contentText: "Synthetic stale response", contentRevision: 4 });
+        await deferredSave.promise;
+      });
+      expect(queryClient.getQueryData<Scene>(queryKeys.scene(sceneForPlanning.id))?.contentText)
+        .not.toBe("Synthetic stale response");
+    } finally { act(() => endSessionValidation(token)); }
   });
 
   test("manual save sends expectedContentRevision operationId and MANUAL_SAVE", async () => {

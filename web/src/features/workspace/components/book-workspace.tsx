@@ -1,17 +1,16 @@
 "use client";
 
+import { isSessionValidationPending } from "@/features/auth/session-validation";
+
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { getBook } from "@/features/books/api/books-api";
 import { CharactersPanel } from "@/features/characters/components/characters-panel";
 import type { DashboardWorkspaceTab } from "@/features/dashboard/components/dashboard-detail-modal";
 import { BookDashboard } from "@/features/dashboard/components/book-dashboard";
-import { ExportManuscriptButton } from "@/features/export/components/export-manuscript-button";
 import { ItemsPanel } from "@/features/items/components/items-panel";
 import { SceneKanbanPanel } from "@/features/kanban/components/scene-kanban-panel";
 import { LocationsPanel } from "@/features/locations/components/locations-panel";
@@ -23,6 +22,7 @@ import { SceneEditor, type PlanningPanelOpenIntent } from "@/features/scenes/com
 import { SceneStoryboardPanel } from "@/features/storyboard/components/scene-storyboard-panel";
 import { queryKeys } from "@/lib/query/keys";
 import { parseWorkspaceMode, workspaceHref, type WorkspaceMode } from "@/features/workspace/workspace-navigation";
+import { BookWorkspaceHeader } from "@/features/workspace/components/book-workspace-header";
 
 const FOCUS_MODE_STORAGE_KEY = "iwrite.focusMode.enabled";
 
@@ -81,6 +81,12 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   const lastClearedInvalidSceneRef = useRef<string | null>(null);
   const [selectedSceneId, setSelectedSceneId] = useState<string | null>(initialSceneId ?? null);
   const [mode, setMode] = useState<WorkspaceMode>(() => parseWorkspaceMode(searchParams.get("tab")));
+  const [visitedCatalogs, setVisitedCatalogs] = useState<Set<WorkspaceMode>>(() => new Set());
+  useEffect(() => {
+    if (mode === "characters" || mode === "items" || mode === "locations") {
+      setVisitedCatalogs(previous => previous.has(mode) ? previous : new Set([...previous, mode]));
+    }
+  }, [mode]);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [isFullscreenAvailable, setIsFullscreenAvailable] = useState(false);
   const [isFullscreenActive, setIsFullscreenActive] = useState(false);
@@ -304,6 +310,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (isSessionValidationPending()) return;
       const isFocusShortcut =
         event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === "f";
 
@@ -326,91 +333,21 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   }, [handleExitFocusMode, handleToggleFocusMode, isScenesFocusMode]);
 
   return (
-    <main className={`grid h-screen overflow-hidden bg-zinc-50 text-zinc-950 ${isScenesFocusMode ? "grid-rows-[1fr]" : "grid-rows-[64px_1fr]"}`}>
+    <main className={`grid min-h-0 flex-1 overflow-hidden bg-zinc-50 text-zinc-950 ${
+      isScenesFocusMode
+        ? capabilitiesUnavailable ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]"
+        : capabilitiesUnavailable ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"
+    }`}>
       {isScenesFocusMode ? null : (
-      <header className="flex min-w-0 items-center justify-between gap-4 border-b border-zinc-200 bg-white px-4 shadow-sm shadow-zinc-200/60 md:px-6">
-        <div className="flex min-w-0 items-center gap-4">
-          <Link
-            href="/library"
-            className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 hover:text-zinc-950"
-          >
-            Voltar
-          </Link>
-
-          <div className="min-w-0">
-            <p className="text-xs font-medium uppercase text-zinc-500">Workspace</p>
-            <h1 className="truncate text-base font-semibold text-zinc-950 md:text-lg">
-              {outline?.title ?? (outlineQuery.isError ? "Livro indisponível" : "Carregando livro...")}
-            </h1>
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="flex rounded-md border border-zinc-200 bg-zinc-50 p-1">
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "overview" ? "primary" : "ghost"}
-              onClick={() => handleModeChange("overview")}
-            >
-              Visão geral
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "storyboard" ? "primary" : "ghost"}
-              onClick={() => handleModeChange("storyboard")}
-            >
-              Storyboard
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "kanban" ? "primary" : "ghost"}
-              onClick={() => handleModeChange("kanban")}
-            >
-              Kanban
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "scenes" ? "primary" : "ghost"}
-              onClick={() => handleModeChange("scenes")}
-            >
-              Cenas
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "characters" ? "primary" : "ghost"}
-              onClick={() => handleModeChange("characters")}
-            >
-              Personagens
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "locations" ? "primary" : "ghost"}
-              onClick={() => handleModeChange("locations")}
-            >
-              Localizações
-            </Button>
-            <Button type="button" size="sm" variant={mode === "items" ? "primary" : "ghost"} onClick={() => handleModeChange("items")}>
-              Itens
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={mode === "notebook" ? "primary" : "ghost"}
-              onClick={() => handleModeChange("notebook")}
-            >
-              Caderno
-            </Button>
-          </div>
-          {typeof outline?.wordCount === "number" ? <Badge>{outline.wordCount} palavras</Badge> : null}
-          {canExportManuscript ? <ExportManuscriptButton bookId={bookId} /> : null}
-        </div>
-      </header>
+        <BookWorkspaceHeader
+          bookId={bookId}
+          title={outline?.title}
+          wordCount={outline?.wordCount}
+          isOutlineError={outlineQuery.isError}
+          canExportManuscript={canExportManuscript}
+          mode={mode}
+          onModeChange={handleModeChange}
+        />
       )}
 
       {capabilitiesUnavailable ? (
@@ -476,15 +413,12 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
               onSceneDeleted={handleSceneDeleted}
               planningPanelOpenIntent={planningPanelOpenIntent}
             />
-          ) : mode === "characters" ? (
-            <CharactersPanel bookId={bookId} />
-          ) : mode === "locations" ? (
-            <LocationsPanel bookId={bookId} />
-          ) : mode === "items" ? (
-            <ItemsPanel bookId={bookId} />
-          ) : (
+          ) : mode === "notebook" ? (
             <NotebookPanel bookId={bookId} canExport={canExportNotebook} />
-          )}
+          ) : null}
+          {(mode === "characters" || visitedCatalogs.has("characters")) && <div hidden={mode !== "characters"} className="h-full"><CharactersPanel bookId={bookId} /></div>}
+          {(mode === "locations" || visitedCatalogs.has("locations")) && <div hidden={mode !== "locations"} className="h-full"><LocationsPanel bookId={bookId} /></div>}
+          {(mode === "items" || visitedCatalogs.has("items")) && <div hidden={mode !== "items"} className="h-full"><ItemsPanel bookId={bookId} /></div>}
         </div>
       </div>
     </main>

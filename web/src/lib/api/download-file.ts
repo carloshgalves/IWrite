@@ -1,4 +1,5 @@
 import { ApiError, readErrorMessage } from "@/lib/api/client";
+import { assertSessionValidated, isSessionValidationCurrent, sessionValidationGeneration } from "@/features/auth/session-validation";
 
 type DownloadFileOptions = {
   path: string;
@@ -6,6 +7,8 @@ type DownloadFileOptions = {
 };
 
 export async function downloadFile({ path, fallbackFileName }: DownloadFileOptions) {
+  assertSessionValidated();
+  const generation = sessionValidationGeneration();
   // Same-origin relative path, so the session cookie is sent with the download too.
   const response = await fetch(path, { credentials: "same-origin" });
 
@@ -17,6 +20,9 @@ export async function downloadFile({ path, fallbackFileName }: DownloadFileOptio
   }
 
   const blob = await response.blob();
+  if (!isSessionValidationCurrent(generation)) {
+    throw new Error("A sessão mudou durante a exportação. Tente novamente.");
+  }
   const fileName = getFileNameFromContentDisposition(response.headers.get("content-disposition")) ?? fallbackFileName;
   const url = window.URL.createObjectURL(blob);
   const anchor = document.createElement("a");

@@ -5,6 +5,7 @@ import { type FormEvent, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { deleteBook, updateBook } from "@/features/books/api/books-api";
 import type { Book, BookStatus } from "@/features/books/types";
@@ -106,17 +107,16 @@ export function BookCard({ book }: { book: Book }) {
         </label>
         <label className="grid gap-1 text-sm">
           <span className="font-medium text-zinc-700">Status</span>
-          <select
+          <Select
             value={status}
             onChange={(event) => setStatus(event.target.value as BookStatus)}
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 py-2 outline-none focus:border-zinc-800"
           >
             {bookStatuses.map((bookStatus) => (
               <option key={bookStatus} value={bookStatus}>
                 {statusLabels[bookStatus]}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label className="grid gap-1 text-sm">
           <span className="font-medium text-zinc-700">Descrição</span>

@@ -3,6 +3,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
@@ -279,7 +280,7 @@ export function NotebookPanel({ bookId, canExport = false }: NotebookPanelProps)
         {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
 
         {categoriesQuery.data ? (
-          <div className="grid min-h-[calc(100vh-180px)] gap-4 lg:grid-cols-[390px_minmax(0,1fr)]">
+          <div className="grid items-start gap-4 lg:grid-cols-[390px_minmax(0,1fr)]">
             <aside className="grid min-h-0 min-w-0 content-start gap-3" aria-label="Navegação do caderno">
               <NotebookNavigation
                 categories={orderedCategories}
@@ -304,7 +305,7 @@ export function NotebookPanel({ bookId, canExport = false }: NotebookPanelProps)
 
             <main className="min-h-0 min-w-0" aria-label="Editor do caderno">
               {detailMode === "empty" ? (
-                <EmptyState title="Selecione uma nota para visualizar ou editar." className="h-full" />
+                <EmptyState title="Selecione uma nota para visualizar ou editar." description="Escolha uma nota na lista ou crie uma nova para começar." />
               ) : (
                 <NotebookNoteForm
                   note={detailMode === "edit" ? selectedNote : null}
@@ -785,11 +786,11 @@ function NotebookNoteForm({
       <div className="grid gap-3 md:grid-cols-2">
         <label className="grid gap-1 text-sm">
           <span className="font-medium text-zinc-700">Categoria</span>
-          <select
+          <Select
             value={form.categoryId}
             onChange={(event) => updateField("categoryId", event.target.value)}
             disabled={isPending}
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 shadow-sm outline-none transition focus:border-zinc-950 focus:ring-2 focus:ring-zinc-200 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500"
+            className="text-sm"
           >
             <option value="">Sem categoria</option>
             {categories.map((category) => (
@@ -797,20 +798,20 @@ function NotebookNoteForm({
                 {category.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
 
         <label className="grid gap-1 text-sm">
           <span className="font-medium text-zinc-700">Status</span>
-          <select
+          <Select
             value={form.status}
             onChange={(event) => updateField("status", event.target.value)}
             disabled={isPending}
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-950 shadow-sm outline-none transition focus:border-zinc-950 focus:ring-2 focus:ring-zinc-200 disabled:cursor-not-allowed disabled:bg-zinc-100 disabled:text-zinc-500"
+            className="text-sm"
           >
             <option value="OPEN">Aberta</option>
             <option value="RESOLVED">Resolvida</option>
-          </select>
+          </Select>
         </label>
       </div>
 

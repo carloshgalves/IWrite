@@ -9,6 +9,7 @@ import { ApiError } from "@/lib/api/client";
 import { clearDrafts } from "@/features/scenes/drafts/draft-store";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
 import { invalidateOfflineWorkingSet } from "@/features/offline/working-set";
+import { isSessionValidationPending } from "@/features/auth/session-validation";
 
 export function QueryProvider({ children }: { children: React.ReactNode }) {
   const [queryClient] = useState(() => {
@@ -84,7 +85,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
           const client = created.client;
           // A rejected old write has no successful projection to purge. Resetting the new
           // session's active queries here would strand its UI after the stale 401 was ignored.
-          if (!error && client && isStaleMutation(client, mutation)) {
+          if (!error && client && isStaleMutation(client, mutation) && !isSessionValidationPending()) {
             // Remove the old mutation's projections without revoking a snapshot that
             // the current identity may already have authorized since reconciliation.
             purgeAuthenticatedCaches(client, true);

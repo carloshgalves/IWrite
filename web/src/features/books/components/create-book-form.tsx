@@ -48,7 +48,7 @@ export function CreateBookForm() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="grid gap-4 rounded-lg border border-zinc-200 bg-white p-5 shadow-sm shadow-zinc-200/60"
+      className="grid gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-5 shadow-editorial-panel"
     >
       <TextField
         label="Título do livro"

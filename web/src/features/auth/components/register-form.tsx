@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { useRegister } from "@/features/auth/session";
 import { ApiError } from "@/lib/api/client";
 
@@ -175,10 +176,9 @@ export function RegisterForm() {
         <label className="font-medium text-zinc-700" htmlFor="primaryPersona">
           Perfil principal
         </label>
-        <select
+        <Select
           id="primaryPersona"
           name="primaryPersona"
-          className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 py-2 outline-none transition focus:border-zinc-700"
           value={primaryPersona}
           onChange={(event) => setPrimaryPersona(event.target.value)}
         >
@@ -187,7 +187,7 @@ export function RegisterForm() {
               {persona.label}
             </option>
           ))}
-        </select>
+        </Select>
       </div>
 
       {errorMessage ? <FeedbackMessage variant="error">{errorMessage}</FeedbackMessage> : null}

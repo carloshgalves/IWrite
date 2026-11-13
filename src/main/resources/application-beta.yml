@@ -1,0 +1,18 @@
+spring:
+  datasource:
+    url: ${DB_URL:}
+    username: ${DB_USERNAME:}
+    password: ${DB_PASSWORD:}
+  ai:
+    model:
+      chat: none
+server:
+  address: 127.0.0.1
+  forward-headers-strategy: none
+  servlet:
+    session:
+      cookie:
+        secure: true
+app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:}

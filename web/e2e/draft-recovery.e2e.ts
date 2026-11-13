@@ -96,6 +96,9 @@ test("account replacement cleans local manuscript and returning to A cannot resu
   await page.goto(url);
   // A hidden editor can still mean session restoration is pending. Cleanup follows
   // the confirmed identity, so wait for B before checking its local storage.
+  const account = page.getByLabel(/^Conta de Autor B no workspace /);
+  await expect(account).toBeVisible();
+  await account.click();
   await expect(page.getByText("Autor B", { exact: true })).toBeVisible();
   await expect(page.getByTestId("scene-content-editor")).toBeHidden();
   await expect(page.getByRole("button", { name: "Recuperar rascunho" })).toBeHidden();

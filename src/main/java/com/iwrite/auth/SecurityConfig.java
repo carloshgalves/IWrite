@@ -8,12 +8,15 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.ObjectPostProcessor;
+import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -33,7 +36,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             RestAuthenticationEntryPoint authenticationEntryPoint,
-            @Value("${spring.ai.mcp.server.enabled:false}") boolean mcpServerEnabled
+            @Value("${spring.ai.mcp.server.enabled:false}") boolean mcpServerEnabled,
+            @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies
     ) throws Exception {
         // Spring Security 6 defaults to the BREACH-protecting handler, which defers token
         // resolution and breaks the plain double-submit contract the SPA relies on. Clearing the
@@ -41,12 +45,25 @@ public class SecurityConfig {
         CsrfTokenRequestAttributeHandler csrfTokenRequestHandler = new CsrfTokenRequestAttributeHandler();
         csrfTokenRequestHandler.setCsrfRequestAttributeName(null);
 
+        var csrfCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        if (secureCookies) csrfCookies.setSecure(true);
+
         return http
+                .addFilterAfter(new SessionScopeHeaderFilter(), AnonymousAuthenticationFilter.class)
                 // Reuses the CORS mapping already declared in WebConfig via the MVC introspector,
                 // so the cross-origin setup keeps working until the same-origin proxy is proven.
+                // Write security headers before downstream code can commit a response.
+                // See CVE-2026-22732; cache header overrides are covered by HTTP tests.
+                .headers(headers -> headers.addObjectPostProcessor(new ObjectPostProcessor<HeaderWriterFilter>() {
+                    @Override
+                    public <O extends HeaderWriterFilter> O postProcess(O filter) {
+                        filter.setShouldWriteHeadersEagerly(true);
+                        return filter;
+                    }
+                }))
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> {
-                    csrf.csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                    csrf.csrfTokenRepository(csrfCookies)
                             .csrfTokenRequestHandler(csrfTokenRequestHandler);
                     if (mcpServerEnabled) {
                         // No MCP client performs the double-submit handshake, so CSRF can only ever be

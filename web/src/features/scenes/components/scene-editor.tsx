@@ -1,6 +1,7 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { isSessionValidationCurrent, isSessionValidationPending, sessionValidationGeneration, subscribeSessionValidation } from "@/features/auth/session-validation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import {
   SceneAiAnalysisPanel,
   type SceneContentSyncState,
 } from "@/features/scenes/components/scene-ai-analysis-panel";
+import { AiAvailability } from "@/features/scenes/components/ai-availability";
 import { SceneContentEditor } from "@/features/scenes/components/scene-content-editor";
 import { SceneEditorHeader, type ContentSaveStatus } from "@/features/scenes/components/scene-editor-header";
 import { SceneEmptyState } from "@/features/scenes/components/scene-empty-state";
@@ -109,6 +111,13 @@ export function SceneEditor({
   const activeSceneIdRef = useRef<string | null>(sceneId);
   const loadedSceneIdRef = useRef<string | null>(null);
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const validationPending = useSyncExternalStore(subscribeSessionValidation, isSessionValidationPending, () => false);
+  const wasValidationPending = useRef(false);
+  const resumeAutosaveRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    if (wasValidationPending.current && !validationPending) resumeAutosaveRef.current();
+    wasValidationPending.current = validationPending;
+  }, [validationPending]);
   const autosaveGenerationRef = useRef(0);
   const contentSavePendingRef = useRef(false);
   const contentSavePromiseRef = useRef<Promise<Scene | null> | null>(null);
@@ -122,6 +131,7 @@ export function SceneEditor({
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [status, setStatus] = useState<SceneStatus>("IDEA");
+  const acceptedMetadataRef = useRef<{ title: string; summary: string; status: SceneStatus } | null>(null);
   const [contentJson, setContentJson] = useState("");
   const [contentText, setContentText] = useState("");
   const [lastSavedContentJson, setLastSavedContentJson] = useState("");
@@ -430,6 +440,7 @@ export function SceneEditor({
     setTitle("");
     setSummary("");
     setStatus("IDEA");
+    acceptedMetadataRef.current = null;
     setContentJson("");
     setContentText("");
     setLastSavedContentJson("");
@@ -447,9 +458,14 @@ export function SceneEditor({
       return;
     }
 
-    setTitle(queriedScene.title);
-    setSummary(queriedScene.summary ?? "");
-    setStatus(queriedScene.status);
+    const previousMetadata = acceptedMetadataRef.current;
+    const nextMetadata = { title: queriedScene.title, summary: queriedScene.summary ?? "", status: queriedScene.status };
+    // A refetch of content or authority must not overwrite unsaved metadata fields. Clean fields
+    // still follow the server, and each field is reconciled independently.
+    setTitle(previous => !previousMetadata || previous === previousMetadata.title ? nextMetadata.title : previous);
+    setSummary(previous => !previousMetadata || previous === previousMetadata.summary ? nextMetadata.summary : previous);
+    setStatus(previous => !previousMetadata || previous === previousMetadata.status ? nextMetadata.status : previous);
+    acceptedMetadataRef.current = nextMetadata;
 
     const incomingSnapshot: PersistedContentSnapshot = {
       sceneId: queriedScene.id,
@@ -549,11 +565,13 @@ export function SceneEditor({
   }
 
   async function handleRebaseDraft() {
+    const sessionGeneration = sessionValidationGeneration();
+    if (!isSessionValidationCurrent(sessionGeneration)) return;
     const targetSceneId = activeSceneIdRef.current;
     cancelQueuedAutosaves();
     // Revalidate access and revision at the explicit conflict resolution action too.
     const result = await sceneQuery.refetch();
-    if (!result.isSuccess || result.data.id !== targetSceneId || activeSceneIdRef.current !== targetSceneId || !result.data.canEditContent || draftEpochRef.current !== draftEpoch()) return;
+    if (!isSessionValidationCurrent(sessionGeneration) || !result.isSuccess || result.data.id !== targetSceneId || activeSceneIdRef.current !== targetSceneId || !result.data.canEditContent || draftEpochRef.current !== draftEpoch()) return;
     acceptContentRevision(result.data.contentRevision);
     lastSavedContentJsonRef.current = result.data.contentJson ?? "";
     lastSavedContentTextRef.current = result.data.contentText ?? "";
@@ -579,6 +597,7 @@ export function SceneEditor({
     nextContentText: string,
     source: SceneVersionSource
   ): Promise<Scene | null> {
+    if (!isSessionValidationCurrent(sessionValidationGeneration())) return null;
     if (!targetSceneId || targetSceneId !== activeSceneIdRef.current) {
       return null;
     }
@@ -592,6 +611,7 @@ export function SceneEditor({
     };
     persistLocalDraft(currentContentJsonRef.current, currentContentTextRef.current, request);
     const requestEpoch = draftEpochRef.current;
+    const sessionGeneration = sessionValidationGeneration();
     const savePromise = contentMutation.mutateAsync({ targetSceneId, ...request,
       contentJson: request.contentJson ?? "", contentText: request.contentText ?? "", source: request.source ?? source,
     });
@@ -599,7 +619,7 @@ export function SceneEditor({
 
     try {
       const savedScene = await savePromise;
-      if (requestEpoch !== draftEpoch()) return null;
+      if (requestEpoch !== draftEpoch() || !isSessionValidationCurrent(sessionGeneration)) return null;
       trackEvent({ name: "scene_saved", data: { source: request.source === "AUTO_SAVE" ? "AUTO_SAVE" : "MANUAL_SAVE" } });
       applyMutationResponse(savedScene);
       void queryClient.invalidateQueries({ queryKey: queryKeys.outline(bookId) });
@@ -648,7 +668,7 @@ export function SceneEditor({
     } catch (error) {
       // Logout/relogin may already have created a new draft in this same account and scene.
       // A denial of the old request must not delete that copy or refetch under the new session.
-      if (requestEpoch !== draftEpoch()) return null;
+      if (requestEpoch !== draftEpoch() || !isSessionValidationCurrent(sessionGeneration)) return null;
       if (error instanceof ApiError && [401, 403, 404].includes(error.status) && draftScope) {
         clearSceneDrafts(draftScope, bookId, targetSceneId);
         if (activeSceneIdRef.current === targetSceneId) {
@@ -665,7 +685,7 @@ export function SceneEditor({
       if (contentSavePromiseRef.current === savePromise) {
         contentSavePromiseRef.current = null;
       }
-      if (requestEpoch === draftEpoch()) reconcilePendingRemoteContent();
+      if (requestEpoch === draftEpoch() && isSessionValidationCurrent(sessionGeneration)) reconcilePendingRemoteContent();
     }
   }
 
@@ -710,6 +730,8 @@ export function SceneEditor({
     autosaveTimerRef.current = setTimeout(() => {
       autosaveTimerRef.current = null;
 
+      if (isSessionValidationPending()) return;
+
       if (scheduledGeneration !== autosaveGenerationRef.current) {
         return;
       }
@@ -740,6 +762,13 @@ export function SceneEditor({
     }, CONTENT_AUTOSAVE_DELAY_MS);
   }
 
+  resumeAutosaveRef.current = () => {
+    const activeSceneId = activeSceneIdRef.current;
+    if (activeSceneId && hasCurrentContentAuthority(activeSceneId)) {
+      scheduleAutosave(activeSceneId, currentContentJsonRef.current, currentContentTextRef.current);
+    }
+  };
+
   async function awaitInFlightContentSave() {
     const savePromise = contentSavePromiseRef.current;
     if (!savePromise) {
@@ -751,6 +780,8 @@ export function SceneEditor({
   }
 
   async function handleRestoreVersion(versionId: string, mode: SceneVersionRestoreMode) {
+    const sessionGeneration = sessionValidationGeneration();
+    if (!isSessionValidationCurrent(sessionGeneration)) return;
     const targetSceneId = activeSceneIdRef.current;
     if (!targetSceneId) {
       return;
@@ -768,7 +799,7 @@ export function SceneEditor({
 
     try {
       const inFlightSaveSucceeded = await awaitInFlightContentSave();
-      if (!inFlightSaveSucceeded || activeSceneIdRef.current !== targetSceneId) {
+      if (!isSessionValidationCurrent(sessionGeneration) || !inFlightSaveSucceeded || activeSceneIdRef.current !== targetSceneId) {
         setRestoreError("Nao foi possivel confirmar o conteudo atual. Recarregue a cena e tente novamente.");
         return;
       }
@@ -781,7 +812,7 @@ export function SceneEditor({
           currentContentTextRef.current,
           "MANUAL_SAVE"
         );
-        if (!savedScene || activeSceneIdRef.current !== targetSceneId ||
+        if (!isSessionValidationCurrent(sessionGeneration) || !savedScene || activeSceneIdRef.current !== targetSceneId ||
             currentContentJsonRef.current !== (savedScene.contentJson ?? "") ||
             currentContentTextRef.current !== (savedScene.contentText ?? "")) {
           setRestoreError("Nao foi possivel salvar as alteracoes locais antes de restaurar.");
@@ -796,6 +827,7 @@ export function SceneEditor({
         expectedContentRevision,
         operationId: crypto.randomUUID(),
       });
+      if (!isSessionValidationCurrent(sessionGeneration)) return;
       handleVersionRestored(restoredScene);
     } catch {
       setRestoreError("Nao foi possivel restaurar. Recarregue a cena e tente novamente.");
@@ -1009,11 +1041,13 @@ export function SceneEditor({
         </section>
 
         <div className={isFocusMode ? "hidden" : ""}>
-          {canRequestAnalysis ? <SceneAiAnalysisPanel
+          {canRequestAnalysis ? <AiAvailability>{(confirmed, canSubmit) => <SceneAiAnalysisPanel
             sceneId={scene.id}
             contentRevision={acceptedContentRevision}
             contentSyncState={contentSyncState}
-          /> : null}
+            capabilityConfirmed={confirmed}
+            canSubmitAnalysis={canSubmit}
+          />}</AiAvailability> : null}
         </div>
 
         <div className="min-w-0 bg-white">
