@@ -1,8 +1,8 @@
-"""Conservative, local Codex route attestation.
+"""Conservative, local evidence for a Codex CLI routing decision.
 
-Codex CLI flags are requests, not evidence of the effective model. Only
-correlated Codex session telemetry may establish provider-reported identity.
-No model is ever inferred from assistant prose, filenames alone, or exit code.
+Only Codex machine-readable stdout and a uniquely correlated, fresh, local
+session rollout can establish *CLI-reported* model and reasoning effort.
+This is not a cryptographic attestation of the remote inference service.
 """
 from __future__ import annotations
 
@@ -10,81 +10,125 @@ import json
 from pathlib import Path
 import re
 
-VALID_ID = re.compile(r"^[0-9a-fA-F-]{20,80}$")
-
-
-def _records(path: Path):
-    try:
-        with path.open(encoding="utf-8") as handle:
-            for line in handle:
-                try:
-                    value = json.loads(line)
-                except (ValueError, UnicodeError):
-                    continue
-                if isinstance(value, dict):
-                    yield value
-    except (OSError, UnicodeError):
-        return
+UUID = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
 
 
 def _thread_id(log: Path) -> str | None:
-    ids = {event.get("thread_id") for event in _records(log)
-           if event.get("type") == "thread.started" and
-           isinstance(event.get("thread_id"), str)}
-    return next(iter(ids)) if len(ids) == 1 and VALID_ID.fullmatch(next(iter(ids))) else None
-
-
-def _effective(session_root: Path, thread_id: str):
-    # Identity must be established by a session_meta payload, not path naming.
-    # Search only session files with matching thread identifier in their names.
-    matches = []
-    for path in session_root.glob(f"**/*{thread_id}*.jsonl"):
-        if not path.is_file() or path.is_symlink():
-            continue
-        records = _records(path)
-        header = next(records, None)
-        if (not header or header.get("type") != "session_meta" or
-            not isinstance(header.get("payload"), dict) or
-            header["payload"].get("id") != thread_id):
-            continue
-        observed = []
-        for event in records:
-            if event.get("type") != "turn_context":
-                continue
-            payload = event.get("payload")
-            if not isinstance(payload, dict):
-                continue
-            model = payload.get("model")
-            effort = payload.get("effort") or payload.get("model_reasoning_effort")
-            collaboration = payload.get("collaboration_mode")
-            if not effort and isinstance(collaboration, dict):
-                effort = collaboration.get("reasoning_effort")
-                settings = collaboration.get("settings")
-                if not effort and isinstance(settings, dict):
-                    effort = settings.get("reasoning_effort")
-            if isinstance(model, str) and isinstance(effort, str):
-                observed.append((model, effort))
-        if observed:
-            matches.append((path, observed))
-    # An ambiguous or conflicting telemetry set is never a confirmation.
-    if len(matches) != 1 or len(set(matches[0][1])) != 1:
+    """Read only Codex --json stdout; corrupt/ambiguous event streams fail closed."""
+    ids = set()
+    try:
+        with log.open(encoding="utf-8") as events:
+            for line in events:
+                item = json.loads(line)
+                if not isinstance(item, dict):
+                    return None
+                if item.get("type") == "thread.started":
+                    candidate = item.get("thread_id")
+                    if not isinstance(candidate, str) or not UUID.fullmatch(candidate):
+                        return None
+                    ids.add(candidate)
+    except (OSError, UnicodeError, ValueError):
         return None
-    return matches[0][1][0]
+    return next(iter(ids)) if len(ids) == 1 else None
+
+
+def _context_identity(payload: object) -> tuple[str, str] | None:
+    if not isinstance(payload, dict):
+        return None
+    model = payload.get("model")
+    effort = payload.get("effort") or payload.get("model_reasoning_effort")
+    collaboration = payload.get("collaboration_mode")
+    if not effort and isinstance(collaboration, dict):
+        effort = collaboration.get("reasoning_effort")
+        settings = collaboration.get("settings")
+        if not effort and isinstance(settings, dict):
+            effort = settings.get("reasoning_effort")
+    if not isinstance(model, str) or not model.strip():
+        return None
+    if not isinstance(effort, str) or not effort.strip():
+        return None
+    return model, effort
+
+
+def _session_identity(path: Path, thread_id: str, cwd: Path) -> tuple[bool, tuple[str, str] | None]:
+    """Return whether header matches this session and its complete, unique route.
+
+    Once a header matches, any malformed/incomplete/conflicting turn context
+    invalidates the whole session rather than being silently discarded.
+    """
+    try:
+        with path.open(encoding="utf-8") as events:
+            first_line = next(events, None)
+            if first_line is None:
+                return False, None
+            header = json.loads(first_line)
+            if not isinstance(header, dict) or header.get("type") != "session_meta":
+                return False, None
+            payload = header.get("payload")
+            if not isinstance(payload, dict) or payload.get("id") != thread_id:
+                return False, None
+            reported_cwd = payload.get("cwd")
+            if (not isinstance(reported_cwd, str) or not Path(reported_cwd).is_absolute()
+                    or Path(reported_cwd).resolve() != cwd.resolve()):
+                return True, None
+            identities = set()
+            for line in events:
+                event = json.loads(line)
+                if not isinstance(event, dict):
+                    return True, None
+                if event.get("type") == "turn_context":
+                    identity = _context_identity(event.get("payload"))
+                    if identity is None:
+                        return True, None
+                    identities.add(identity)
+                    if len(identities) > 1:
+                        return True, None
+            return True, next(iter(identities)) if len(identities) == 1 else None
+    except (OSError, UnicodeError, ValueError):
+        # Any partial/corrupt candidate is inconclusive, never affirmative.
+        return True, None
+
+
+def _effective(session_root: Path, thread_id: str, *, started_ns: int,
+               cwd: Path) -> tuple[str, str] | None:
+    """Require one non-symlinked, fresh session, with matching id and cwd."""
+    matched = []
+    try:
+        root = session_root.resolve()
+        for path in session_root.glob(f"**/*{thread_id}*.jsonl"):
+            if (path.is_symlink() or not path.is_file() or
+                    not path.resolve().is_relative_to(root)):
+                return None
+            if path.stat().st_mtime_ns < started_ns:
+                # A stale file with this identifier is not evidence of this run.
+                return None
+            is_session, identity = _session_identity(path, thread_id, cwd)
+            if is_session:
+                matched.append(identity)
+    except (OSError, UnicodeError, ValueError):
+        return None
+    return matched[0] if len(matched) == 1 else None
 
 
 def attest(log: Path, session_root: Path, model: str, effort: str,
-           phase: str, exit_code: int | None) -> dict:
+           phase: str, exit_code: int | None, *, started_ns: int,
+           cwd: Path) -> dict:
+    """Return conservative status; callers must gate continuation on it."""
     thread_id = _thread_id(log)
     record = {
-        "schema_version": 1, "phase": phase,
+        "schema_version": 2, "phase": phase,
         "requested": {"model": model, "effort": effort},
         "observed": None, "status": "UNVERIFIED",
-        "source": "codex_session_turn_context",
+        "source": "codex_json_stdout+session_turn_context",
         "thread_id": thread_id, "exit_code": exit_code,
     }
     if thread_id:
-        observed = _effective(session_root, thread_id)
-        if observed:
+        observed = _effective(session_root, thread_id,
+                              started_ns=started_ns, cwd=cwd)
+        if observed is not None:
             record["observed"] = {"model": observed[0], "effort": observed[1]}
             record["status"] = ("VERIFIED_PROVIDER_REPORTED" if
                                 observed == (model, effort) else "MISMATCH")
@@ -92,7 +136,7 @@ def attest(log: Path, session_root: Path, model: str, effort: str,
 
 
 def save_attestation(path: Path, value: dict) -> None:
-    # Local evidence directory is outside the commit/push allowlist.
+    """Atomically replace only the current attempt's attestation receipt."""
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
