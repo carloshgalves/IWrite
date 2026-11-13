@@ -45,7 +45,13 @@ class ClaudeRoutes(unittest.TestCase):
             self.assertIn(term, body)
     def test_ci_fallback_referenced_by_all_skills(self):
         skills = list((ROOT / ".agents/skills").glob("*/SKILL.md"))
-        self.assertEqual(len(skills), 25)
+        # Skill inventory may grow; CI fallback applies to EVERY current skill.
+        # The separate skill validator enforces the 25 required names.
+        names = {path.parent.name for path in skills}
+        self.assertTrue(names, "No canonical skills were discovered")
+        bridge_names = {path.parent.name for path in
+                        (ROOT / ".claude/skills").glob("*/SKILL.md")}
+        self.assertEqual(names, bridge_names, "Canonical skill/bridge inventory differs")
         for path in skills:
             with self.subTest(skill=str(path)):
                 self.assertIn("docs/agents/ci-billing-fallback.md", path.read_text(encoding="utf-8"))
