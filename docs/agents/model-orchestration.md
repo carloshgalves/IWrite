@@ -160,6 +160,9 @@ public PRs or expose authentication data. Historic successful phases are not
 retroactively attested. The freshness check uses the local filesystem mtime;
 it is not an anti-tampering signature and cannot defend against a malicious
 actor already controlling the Codex CLI or the machine's session files.
+The parser refuses stdout JSONL or matching session rollouts larger than 128 MiB.
+Receipt persistence also covers launch errors and interruptions; a verified
+route does not imply that the subprocess itself completed successfully.
 
 **Compatibility caveat:** Codex CLI versions may change session telemetry
 formats. Some newer versions no longer emit `turn_context` in local rollouts;
