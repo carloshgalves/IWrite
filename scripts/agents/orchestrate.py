@@ -15,6 +15,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
+
+from route_attestation import attest, save_attestation
 
 from validation_gate import (
     assert_retry_allowed, blocked_checkpoint, preflight_decision, validation_decision,
@@ -277,7 +280,8 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
     attempt = Path(tempfile.mkdtemp(prefix=f"{phase}-", dir=evidence))
     schema_path = attempt / "schema.json"
     output_path = attempt / ("final.json" if schema else "final.txt")
-    log_path = attempt / "agent.log"
+    log_path = attempt / "agent.log"  # ONLY Codex --json stdout (no stderr)
+    error_path = attempt / "agent.stderr.log"
     (evidence / f"{phase}-last-attempt.txt").write_text(str(attempt) + "\n", encoding="utf-8")
     if schema:
         schema_path.write_text(json.dumps(schema), encoding="utf-8")
@@ -286,19 +290,42 @@ def codex_run(phase: str, prompt: str, worktree: Path, evidence: Path,
             "--sandbox", sandbox, "--output-last-message", str(output_path)]
     if schema:
         args += ["--output-schema", str(schema_path)]
-    args.append("-")
+    args += ["--json", "-"]
     env = dict(os.environ, IWRITE_ORCHESTRATOR_CHILD="1")
     print(f"[orchestrate] {phase}: {model} / {effort} / max {seconds}s", flush=True)
-    with log_path.open("w", encoding="utf-8") as log:
-        try:
-            proc = subprocess.run(args, cwd=worktree, input=prompt, text=True,
-                                  stdout=log, stderr=subprocess.STDOUT,
-                                  timeout=seconds, env=env)
-        except subprocess.TimeoutExpired:
-            raise RuntimeError(f"{phase} timed out; inspect {log_path}. No automatic retry.")
-    if proc.returncode:
-        raise RuntimeError(f"{phase} exited {proc.returncode}; inspect {log_path}. "
-                           "No automatic retry or model downgrade.")
+    exit_code = None
+    timed_out = False
+    # Mark launch before spawning: a session that predates this attempt must
+    # never be accepted as fresh proof of its model/effort.
+    started_ns = time.time_ns()
+    try:
+        with (log_path.open("w", encoding="utf-8") as log,
+              error_path.open("w", encoding="utf-8") as errors):
+            try:
+                proc = subprocess.run(args, cwd=worktree, input=prompt, text=True,
+                                      stdout=log, stderr=errors,
+                                      timeout=seconds, env=env)
+                exit_code = proc.returncode
+            except subprocess.TimeoutExpired:
+                timed_out = True
+    finally:
+        # A model flag, transcript, stderr text or zero exit is NOT proof.
+        # Even a CLI launch error / Ctrl+C keeps a local evidence receipt.
+        # Route metadata never converts an unsuccessful run into a PASS.
+        route = attest(log_path, Path(env.get("CODEX_HOME", str(Path.home() / ".codex"))) /
+                       "sessions", model, effort, phase, exit_code,
+                       started_ns=started_ns, cwd=worktree)
+        save_attestation(attempt / "route-attestation.json", route)
+    if timed_out:
+        raise RuntimeError(f"{phase} timed out; route status {route['status']}; "
+                           f"inspect {attempt}. No automatic retry.")
+    if exit_code:
+        raise RuntimeError(f"{phase} exited {exit_code}; route status {route['status']}; "
+                           f"inspect {attempt}. No automatic retry or model downgrade.")
+    if route["status"] != "VERIFIED_PROVIDER_REPORTED":
+        raise RuntimeError(f"{phase} route {route['status']}; inspect "
+                           f"{attempt / 'route-attestation.json'}. "
+                           "Model/effort not confirmed; no automatic continuation.")
     if not output_path.is_file() or output_path.stat().st_size == 0:
         raise RuntimeError(f"{phase} reported success but produced no fresh output at {output_path}")
     if schema:

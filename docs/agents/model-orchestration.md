@@ -123,3 +123,61 @@ HEAD and another independent review:
 A successful local unit-test suite and a current independent review remain
 required. This mechanism does not grant Docker permissions or accept absent
 integration checks as successful. No merge/deploy authority changes.
+
+
+## Effective Codex routing attestation (experimental gate)
+
+The requested `-m` and `model_reasoning_effort` flags alone do **not** prove
+the model used by a Codex subprocess. The Codex CLI executor now launches
+each phase with `codex exec --json`, extracts the thread ID from its
+**stdout-only** machine-readable event stream (stderr is stored separately in
+`agent.stderr.log`), and correlates it with a unique local Codex
+`session_meta` record and `turn_context` model/effort metadata. Session
+evidence must have been updated **after the current invocation began** and
+its recorded working directory must equal the phase's worktree. Malformed
+JSONL, incomplete turn contexts, duplicate headers, conflicting effort fields
+or ambiguous matching files invalidate the attestation.
+Correlated metadata is provider/CLI-reported evidence, not a cryptographic
+attestation of the server-side inference engine.
+
+Each new attempt persists `route-attestation.json` alongside `agent.log`
+and its final artifact in the private `target/model-orchestration/issue-N/`
+evidence directory. The versioned receipt (schema v2) contains phase, requested model/effort,
+observed model/effort (or null), thread ID, process exit code, and status:
+
+- `VERIFIED_PROVIDER_REPORTED`: a uniquely correlated session reports the
+  requested model and effort.
+- `MISMATCH`: a uniquely correlated session reports different values.
+- `UNVERIFIED`: metadata is missing, ambiguous, conflicting or cannot be
+  correlated. This is not PASS.
+
+All states other than `VERIFIED_PROVIDER_REPORTED` stop the pipeline before
+using the agent result, even if the subprocess exited 0 or wrote a plausible
+JSON result. Timeout/nonzero exit remains a failure even with a matched route.
+No automatic downgrade, repeated billing, merge or deployment follows.
+The evidence folder can contain sensitive logs; never attach it wholesale to
+public PRs or expose authentication data. Historic successful phases are not
+retroactively attested. The freshness check uses the local filesystem mtime;
+it is not an anti-tampering signature and cannot defend against a malicious
+actor already controlling the Codex CLI or the machine's session files.
+The parser refuses stdout JSONL or matching session rollouts larger than 128 MiB.
+Receipt persistence also covers launch errors and interruptions; a verified
+route does not imply that the subprocess itself completed successfully.
+
+**Compatibility caveat:** Codex CLI versions may change session telemetry
+formats. Some newer versions no longer emit `turn_context` in local rollouts;
+`session_meta` provenance may supply model identification without the
+required effort evidence. Such sessions intentionally remain `UNVERIFIED`.
+Restricted environments may also not expose session logs. In that
+case, the gate returns `UNVERIFIED` and requires a supervised investigation;
+do not loosen the gate or claim verification on the strength of a printed
+model name. Before rollout, run the synthetic unit tests and a low-risk,
+supervised real Codex CLI pilot:
+
+```bash
+python3 -m unittest discover -s scripts/agents -p 'test_route_attestation.py'
+python3 -m unittest discover -s scripts/agents -p 'test_orchestrate.py'
+python3 -m unittest discover -s scripts/agents -p 'test_claude_orchestrate.py'
+node .agents/validate-skills.mjs
+git diff --check
+```
