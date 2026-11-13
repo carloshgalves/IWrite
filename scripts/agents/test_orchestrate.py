@@ -363,8 +363,11 @@ class RoutingTests(unittest.TestCase):
             }))
             with patch.object(mod.subprocess, "run",
                               return_value=subprocess.CompletedProcess(["codex"], 0)):
-                with self.assertRaisesRegex(RuntimeError, "no fresh output"):
+                with self.assertRaisesRegex(RuntimeError, "route UNVERIFIED"):
                     mod.codex_run("tests", "synthetic", root, root, schema=mod.TESTS_SCHEMA)
+            attempts = list(root.glob("tests-*/route-attestation.json"))
+            self.assertEqual(len(attempts), 1)
+            self.assertEqual(json.loads(attempts[0].read_text())["status"], "UNVERIFIED")
 
     def test_prompts_prohibit_merging_and_recursive_calls(self):
         sample = issue(278, "status:ready")
