@@ -55,11 +55,10 @@ def _effective(session_root: Path, thread_id: str):
             if not isinstance(payload, dict):
                 continue
             model = payload.get("model")
-            effort = (payload.get("effort") or
-                      (payload.get("model_reasoning_effort")) or
-                      (payload.get("collaboration_mode") or {}).get("reasoning_effort")
-                      if isinstance(payload.get("collaboration_mode"), dict)
-                      else payload.get("effort") or payload.get("model_reasoning_effort"))
+            effort = payload.get("effort") or payload.get("model_reasoning_effort")
+            collaboration = payload.get("collaboration_mode")
+            if not effort and isinstance(collaboration, dict):
+                effort = collaboration.get("reasoning_effort")
             if isinstance(model, str) and isinstance(effort, str):
                 observed.append((model, effort))
         if observed:
