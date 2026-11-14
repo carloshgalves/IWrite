@@ -5,6 +5,7 @@ import { SceneEditor } from "@/features/scenes/components/scene-editor";
 import type { SceneVersionRestoreMode } from "@/features/scenes/components/scene-version-history-panel";
 import { sceneForPlanning } from "@/test/fixtures";
 import { renderWithClient } from "@/test/test-utils";
+import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
 
 const mocks = vi.hoisted(() => ({
   getScene: vi.fn(),
@@ -52,14 +53,17 @@ vi.mock("@/features/scenes/components/scene-version-history-panel", () => ({
   SceneVersionHistoryPanel: ({
     onRestoreVersion,
     contentSaveInFlight,
+    restorePending,
   }: {
     contentSaveInFlight: boolean;
+    restorePending: boolean;
     onRestoreVersion: (versionId: string, mode: SceneVersionRestoreMode) => Promise<void>;
   }) => (
     <div>
-      <button type="button" onClick={() => void onRestoreVersion("version-1", "RESTORE")}>
+      <button type="button" disabled={restorePending} onClick={() => void onRestoreVersion("version-1", "RESTORE")}>
         Restore clean
       </button>
+      <button type="button" disabled={restorePending}>Close history</button>
       <button type="button" onClick={() => void onRestoreVersion("version-1", "SAVE_AND_RESTORE")}>
         Save and restore
       </button>
@@ -100,6 +104,65 @@ describe("SceneEditor restore orchestration", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  test.each(["before", "after"])("same-account reconciliation %s restore settles releases its history controls without applying the obsolete response", async timing => {
+    const restoring = createDeferred<typeof sceneForPlanning>();
+    mocks.restoreSceneVersion.mockReturnValueOnce(restoring.promise);
+    renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Restore clean" }));
+    await waitFor(() => expect(mocks.restoreSceneVersion).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Close history" })).toBeDisabled();
+
+    let token!: symbol;
+    act(() => { token = beginSessionValidation(); });
+    try {
+      if (timing === "before") act(() => endSessionValidation(token));
+      await act(async () => {
+        restoring.resolve({ ...sceneForPlanning, contentText: "Obsolete synthetic restore", contentRevision: 8 });
+        await restoring.promise;
+      });
+    } finally {
+      act(() => endSessionValidation(token));
+    }
+
+    expect(screen.getByTestId("editor-content")).toHaveTextContent(sceneForPlanning.contentText!);
+    expect(screen.queryByText("Obsolete synthetic restore")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Close history" })).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Restore clean" })).toBeEnabled();
+  });
+
+  test("an old restore cannot release a newer workflow after switching away and back to the same scene", async () => {
+    const oldRestore = createDeferred<typeof sceneForPlanning>();
+    const currentRestore = createDeferred<typeof sceneForPlanning>();
+    mocks.restoreSceneVersion.mockReturnValueOnce(oldRestore.promise).mockReturnValueOnce(currentRestore.promise);
+    const view = renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Restore clean" }));
+    await waitFor(() => expect(mocks.restoreSceneVersion).toHaveBeenCalledTimes(1));
+
+    view.rerender(<SceneEditor bookId="book-1" sceneId={null} canMutateStructure onSceneDeleted={vi.fn()} />);
+    view.rerender(<SceneEditor bookId="book-1" sceneId={sceneForPlanning.id} canMutateStructure onSceneDeleted={vi.fn()} />);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Restore clean" }));
+    await waitFor(() => expect(mocks.restoreSceneVersion).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      oldRestore.resolve({ ...sceneForPlanning, contentText: "Obsolete synthetic restore", contentRevision: 8 });
+      await oldRestore.promise;
+    });
+    expect(screen.getByTestId("editor-content")).toHaveTextContent(sceneForPlanning.contentText!);
+    expect(screen.getByRole("button", { name: "Close history" })).toBeDisabled();
+    await act(async () => {
+      currentRestore.resolve({ ...sceneForPlanning, contentText: "Current synthetic restore", contentRevision: 9 });
+      await currentRestore.promise;
+    });
+    expect(screen.getByTestId("editor-content")).toHaveTextContent("Current synthetic restore");
+    expect(screen.queryByRole("button", { name: "Close history" })).not.toBeInTheDocument();
   });
 
   test("save and restore preserves text typed while its save is in flight", async () => {
@@ -216,7 +279,7 @@ function openHistory() {
 }
 
 function renderEditor() {
-  renderWithClient(
+  return renderWithClient(
     <SceneEditor
       bookId="book-1"
       sceneId={sceneForPlanning.id}

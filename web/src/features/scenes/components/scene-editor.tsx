@@ -157,6 +157,7 @@ export function SceneEditor({
   const [editorContentVersion, setEditorContentVersion] = useState(0);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreWorkflowPending, setRestoreWorkflowPending] = useState(false);
+  const restoreWorkflowRef = useRef<symbol | null>(null);
   const shellScroll = useSceneScrollRestoration<HTMLElement>(
     bookId,
     sceneId,
@@ -449,6 +450,7 @@ export function SceneEditor({
     resetContentMutation();
     resetRestoreMutation();
     setRestoreError(null);
+    restoreWorkflowRef.current = null;
     setRestoreWorkflowPending(false);
     setTitle("");
     setSummary("");
@@ -807,12 +809,17 @@ export function SceneEditor({
       return;
     }
 
+    const workflow = Symbol("restore-workflow");
+    restoreWorkflowRef.current = workflow;
+    const ownsWorkflow = () => restoreWorkflowRef.current === workflow && activeSceneIdRef.current === targetSceneId;
+    const canApplyWorkflow = () => ownsWorkflow() && isSessionValidationCurrent(sessionGeneration);
     setRestoreWorkflowPending(true);
     cancelQueuedAutosaves();
 
     try {
       const inFlightSaveSucceeded = await awaitInFlightContentSave();
-      if (!isSessionValidationCurrent(sessionGeneration) || !inFlightSaveSucceeded || activeSceneIdRef.current !== targetSceneId) {
+      if (!canApplyWorkflow()) return;
+      if (!inFlightSaveSucceeded) {
         setRestoreError("Nao foi possivel confirmar o conteudo atual. Recarregue a cena e tente novamente.");
         return;
       }
@@ -825,7 +832,8 @@ export function SceneEditor({
           currentContentTextRef.current,
           "MANUAL_SAVE"
         );
-        if (!isSessionValidationCurrent(sessionGeneration) || !savedScene || activeSceneIdRef.current !== targetSceneId ||
+        if (!canApplyWorkflow()) return;
+        if (!savedScene ||
             currentContentJsonRef.current !== (savedScene.contentJson ?? "") ||
             currentContentTextRef.current !== (savedScene.contentText ?? "")) {
           setRestoreError("Nao foi possivel salvar as alteracoes locais antes de restaurar.");
@@ -842,7 +850,7 @@ export function SceneEditor({
         expectedContentRevision,
         operationId: crypto.randomUUID(),
       });
-      if (!isSessionValidationCurrent(sessionGeneration) || activeSceneIdRef.current !== targetSceneId) return;
+      if (!canApplyWorkflow()) return;
       if (currentContentJsonRef.current !== contentBeforeRestore || currentContentTextRef.current !== textBeforeRestore) {
         setRestoreError("O conteudo local mudou durante a restauracao. Ele foi preservado; compare com a cena no servidor antes de continuar.");
         return;
@@ -853,11 +861,16 @@ export function SceneEditor({
       }
       handleVersionRestored(restoredScene);
     } catch {
-      if (isSessionValidationCurrent(sessionGeneration) && activeSceneIdRef.current === targetSceneId) {
+      if (canApplyWorkflow()) {
         setRestoreError("Nao foi possivel restaurar. Recarregue a cena e tente novamente.");
       }
     } finally {
-      if (isSessionValidationCurrent(sessionGeneration) && activeSceneIdRef.current === targetSceneId) setRestoreWorkflowPending(false);
+      // Reconciliation can preserve this mounted scene while invalidating the response.
+      // Release only this operation's busy state, independently of session generation.
+      if (ownsWorkflow()) {
+        restoreWorkflowRef.current = null;
+        setRestoreWorkflowPending(false);
+      }
     }
   }
 

@@ -1,10 +1,11 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { getSceneVersion, listSceneVersions } from "@/features/scenes/api/scenes-api";
 import type { SceneVersionSource } from "@/features/scenes/types";
+import { ApiError } from "@/lib/api/client";
 import { queryKeys } from "@/lib/query/keys";
 
 export type SceneVersionRestoreMode = "RESTORE" | "SAVE_AND_RESTORE" | "DISCARD_AND_RESTORE";
@@ -27,6 +28,11 @@ const sourceLabels: Record<SceneVersionSource, string> = {
   DELETE_SAFETY: "Antes da exclusao",
 };
 
+function isAuthorizationFailure(error: unknown) {
+  // Inaccessible scenes and books use 404 to keep access non-enumerable.
+  return error instanceof ApiError && (error.status === 401 || error.status === 403 || error.status === 404);
+}
+
 export function SceneVersionHistoryPanel({
   sceneId,
   hasUnsavedContent,
@@ -37,8 +43,16 @@ export function SceneVersionHistoryPanel({
   onClose,
   onRestoreVersion,
 }: SceneVersionHistoryPanelProps) {
+  const defaultRetry = useQueryClient().getDefaultOptions().queries?.retry ?? 3;
+  function retryHistoryQuery(failureCount: number, error: Error) {
+    // Surface denial immediately, preserving the client's other retry behavior.
+    if (isAuthorizationFailure(error)) return false;
+    if (typeof defaultRetry === "function") return defaultRetry(failureCount, error);
+    return defaultRetry === true || failureCount < (defaultRetry === false ? 0 : defaultRetry);
+  }
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [dirtyRestorePromptOpen, setDirtyRestorePromptOpen] = useState(false);
+  const [historyDenied, setHistoryDenied] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -84,14 +98,30 @@ export function SceneVersionHistoryPanel({
     queryFn: ({ pageParam }) => listSceneVersions(sceneId, pageParam),
     initialPageParam: 0,
     getNextPageParam: (lastPage) => (lastPage.hasNext ? lastPage.page + 1 : undefined),
+    refetchOnMount: "always",
+    retry: retryHistoryQuery,
   });
-  const versions = useMemo(() => versionsQuery.data?.pages.flatMap((page) => page.items) ?? [], [versionsQuery.data]);
   const detailQuery = useQuery({
     queryKey: selectedVersionId ? queryKeys.sceneVersion(sceneId, selectedVersionId) : ["scenes", sceneId, "versions", "empty"],
     queryFn: () => getSceneVersion(sceneId, selectedVersionId as string),
     enabled: Boolean(selectedVersionId),
+    staleTime: 0,
+    refetchOnMount: "always",
+    retry: retryHistoryQuery,
   });
-  const canRestore = Boolean(selectedVersionId && detailQuery.isSuccess && detailQuery.data?.id === selectedVersionId &&
+  const authorizationFailed = [versionsQuery, detailQuery].some(
+    query => query.isFetchedAfterMount && isAuthorizationFailure(query.error)
+  );
+  // A denial applies to this whole history session, including other cached keys.
+  // Only closing/reopening and completing fresh requests can recover access.
+  const historyBlocked = historyDenied || authorizationFailed;
+  useEffect(() => {
+    if (authorizationFailed) setHistoryDenied(true);
+  }, [authorizationFailed]);
+  const canList = !historyBlocked && versionsQuery.isSuccess && versionsQuery.isFetchedAfterMount;
+  const versions = useMemo(() => canList && versionsQuery.data ? versionsQuery.data.pages.flatMap((page) => page.items) : [], [versionsQuery.data, canList]);
+  const canPreview = canList && detailQuery.isSuccess && detailQuery.isFetchedAfterMount && detailQuery.data?.id === selectedVersionId;
+  const canRestore = Boolean(selectedVersionId && canPreview &&
     !restoreDisabled && !restorePending);
 
   useEffect(() => {
@@ -171,9 +201,10 @@ export function SceneVersionHistoryPanel({
 
         <div className="grid min-h-0 min-w-0 gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:p-5">
           <div role="region" aria-label="Versões da cena" tabIndex={0} className="max-h-64 min-h-0 min-w-0 overflow-y-auto rounded-editorial-control border border-line-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:max-h-none">
-            {versionsQuery.isLoading ? <LoadingState label="Carregando historico..." /> : null}
-            {versionsQuery.isError ? <ErrorState message="Nao foi possivel carregar o historico." /> : null}
-            {versions.length === 0 && versionsQuery.isSuccess ? (
+            {!historyBlocked && versionsQuery.isFetching && !canList ? <LoadingState label="Carregando historico..." /> : null}
+            {versionsQuery.isError || historyBlocked ? <ErrorState message="Nao foi possivel carregar o historico." /> : null}
+            {historyBlocked ? <p className="p-4 text-sm text-ink-muted">Feche e abra o histórico para verificar o acesso novamente.</p> : null}
+            {versions.length === 0 && canList ? (
               <p className="p-4 text-sm text-ink-muted">Nenhuma versao salva ainda.</p>
             ) : null}
             {versions.map((version) => (
@@ -198,7 +229,7 @@ export function SceneVersionHistoryPanel({
                 </p>
               </button>
             ))}
-            {versionsQuery.hasNextPage ? (
+            {canList && versionsQuery.hasNextPage ? (
               <div className="border-t border-line-subtle p-3">
                 <Button
                   type="button"
@@ -220,9 +251,9 @@ export function SceneVersionHistoryPanel({
               <p className="text-xs text-ink-muted">A restauracao substitui o conteudo atual da cena.</p>
             </div>
             <div role="region" aria-label="Prévia da versão" tabIndex={0} aria-busy={detailQuery.isFetching} className="max-h-80 min-h-[16rem] min-w-0 overflow-y-auto whitespace-pre-wrap rounded-editorial-control border border-line-subtle bg-surface-canvas p-4 text-sm leading-7 text-ink-primary [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:max-h-none md:min-h-0">
-              {detailQuery.isLoading ? "Carregando previa..." : null}
+              {!historyBlocked && detailQuery.isFetching && !canPreview ? "Carregando previa..." : null}
               {detailQuery.isError ? "Nao foi possivel carregar esta versao." : null}
-              {detailQuery.data ? detailQuery.data.contentText || "Esta versao nao tem texto plain text." : null}
+              {canPreview ? detailQuery.data.contentText || "Esta versao nao tem texto plain text." : null}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-h-6 min-w-0 break-words">
@@ -245,7 +276,7 @@ export function SceneVersionHistoryPanel({
                   Escolha como tratar o conteudo atual antes de restaurar a versao selecionada.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button type="button" size="sm" onClick={() => handleDirtyRestore("SAVE_AND_RESTORE")} disabled={restorePending}>
+                  <Button type="button" size="sm" onClick={() => handleDirtyRestore("SAVE_AND_RESTORE")} disabled={!canRestore}>
                     Salvar alterações e restaurar
                   </Button>
                   <Button
@@ -254,7 +285,7 @@ export function SceneVersionHistoryPanel({
                     variant="secondary"
                     className="border-status-error-border text-status-error-text hover:bg-status-error-surface"
                     onClick={() => handleDirtyRestore("DISCARD_AND_RESTORE")}
-                    disabled={restorePending || contentSaveInFlight}
+                    disabled={!canRestore || contentSaveInFlight}
                     title={
                       contentSaveInFlight
                         ? "Ha um salvamento em andamento. Aguarde a conclusao antes de descartar alteracoes locais."

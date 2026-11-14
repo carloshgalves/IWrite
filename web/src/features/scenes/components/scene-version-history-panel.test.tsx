@@ -1,6 +1,12 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { SceneVersionHistoryPanel } from "@/features/scenes/components/scene-version-history-panel";
+import { SceneEditor } from "@/features/scenes/components/scene-editor";
+import { useQueryClient } from "@tanstack/react-query";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import { listDrafts } from "@/features/scenes/drafts/draft-store";
+import { ApiError } from "@/lib/api/client";
+import { queryKeys } from "@/lib/query/keys";
 import type { SceneVersionPage } from "@/features/scenes/types";
 import { sceneForPlanning } from "@/test/fixtures";
 import { renderWithClient } from "@/test/test-utils";
@@ -8,17 +14,114 @@ import { renderWithClient } from "@/test/test-utils";
 const apiMocks = vi.hoisted(() => ({
   listSceneVersions: vi.fn(),
   getSceneVersion: vi.fn(),
+  getScene: vi.fn(),
+  updateScene: vi.fn(),
+  updateSceneContent: vi.fn(),
+  restoreSceneVersion: vi.fn(),
+  deleteScene: vi.fn(),
 }));
 
 vi.mock("@/features/scenes/api/scenes-api", () => apiMocks);
+vi.mock("@/features/scenes/components/scene-ai-analysis-panel", () => ({ SceneAiAnalysisPanel: () => null }));
+vi.mock("@/features/scenes/components/scene-content-editor", () => ({
+  SceneContentEditor: ({ contentText, readOnly, sourceSceneId, onContentChange }: {
+    contentText: string; readOnly: boolean; sourceSceneId: string;
+    onContentChange: (id: string, json: string, text: string) => void;
+  }) => <textarea aria-label="Editor sintético" value={contentText} readOnly={readOnly}
+    onChange={event => onContentChange(sourceSceneId, JSON.stringify({ type: "doc", text: event.target.value }), event.target.value)} />,
+}));
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  localStorage.clear();
   apiMocks.listSceneVersions.mockReset();
   apiMocks.getSceneVersion.mockReset();
   apiMocks.getSceneVersion.mockResolvedValue(versionDetail("version-1", "Texto antigo completo"));
+  apiMocks.getScene.mockResolvedValue(sceneForPlanning);
+  apiMocks.updateSceneContent.mockRejectedValue(new ApiError("Synthetic unavailable", 500));
+  apiMocks.restoreSceneVersion.mockReset();
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+});
+
+test.each([
+  ["list", 401], ["list", 403], ["list", 404], ["detail", 401], ["detail", 403], ["detail", 404],
+] as const)("a successful %s followed by a %s refetch hides cached history and blocks restore", async (target, status) => {
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Synthetic cached list text", true, 0));
+  const onRestoreVersion = vi.fn();
+  const view = renderPanel({ hasUnsavedContent: true, onRestoreVersion });
+  await screen.findByText("Texto antigo completo");
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  const queryKey = target === "list" ? queryKeys.sceneVersions(sceneForPlanning.id) : queryKeys.sceneVersion(sceneForPlanning.id, "version-1");
+  const cached = view.queryClient.getQueryData(queryKey);
+  const api = target === "list" ? apiMocks.listSceneVersions : apiMocks.getSceneVersion;
+  api.mockRejectedValue(new ApiError("Synthetic denied", status));
+
+  await act(async () => { await view.queryClient.refetchQueries({ queryKey, exact: true }); });
+  await screen.findByText(target === "list" ? /Nao foi possivel carregar o historico\./ : /Nao foi possivel carregar esta versao\./);
+  // TanStack retains data after refetch errors. Exercise that real cache behavior.
+  expect(view.queryClient.getQueryData(queryKey)).toEqual(cached);
+  expect(screen.getByRole("region", { name: "Prévia da versão" })).not.toHaveTextContent("Texto antigo completo");
+  expect(screen.queryByText("Synthetic cached list text")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Carregar versoes anteriores" })).not.toBeInTheDocument();
+  const restore = screen.getByRole("button", { name: "Restaurar versao" });
+  const saveAndRestore = screen.getByRole("button", { name: "Salvar alterações e restaurar" });
+  const discardAndRestore = screen.getByRole("button", { name: "Descartar alterações locais e restaurar" });
+  for (const button of [restore, saveAndRestore, discardAndRestore]) {
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+  }
+  expect(onRestoreVersion).not.toHaveBeenCalled();
+});
+
+test.each([
+  ["list", 403], ["detail", 403], ["list", 404], ["detail", 404],
+] as const)("explicitly reopening history recovers from a denied %s refetch (%s) while retaining the editor draft", async (target, status) => {
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Synthetic cached list text", false, 0));
+  function EditorWithSession() {
+    const client = useQueryClient();
+    client.setQueryData(SESSION_QUERY_KEY, { draftScope: "synthetic-history-scope" });
+    return <SceneEditor bookId={sceneForPlanning.bookId} sceneId={sceneForPlanning.id} canMutateStructure onSceneDeleted={vi.fn()} />;
+  }
+  const view = renderWithClient(<EditorWithSession />);
+  const editor = await screen.findByRole("textbox", { name: "Editor sintético" });
+  fireEvent.change(editor, { target: { value: "Synthetic local draft retained" } });
+  const drafts = () => listDrafts("synthetic-history-scope", sceneForPlanning.bookId, sceneForPlanning.id);
+  expect(drafts()[0].contentText).toBe("Synthetic local draft retained");
+  fireEvent.click(screen.getByRole("button", { name: /Histórico/ }));
+  await screen.findByText("Texto antigo completo");
+
+  const queryKey = target === "list" ? queryKeys.sceneVersions(sceneForPlanning.id) : queryKeys.sceneVersion(sceneForPlanning.id, "version-1");
+  const api = target === "list" ? apiMocks.listSceneVersions : apiMocks.getSceneVersion;
+  api.mockRejectedValue(new ApiError("Synthetic denied", status));
+  await act(async () => { await view.queryClient.refetchQueries({ queryKey, exact: true }); });
+  await screen.findByText(target === "list" ? /Nao foi possivel carregar o historico\./ : /Nao foi possivel carregar esta versao\./);
+  expect(screen.getByRole("region", { name: "Prévia da versão" })).not.toHaveTextContent("Texto antigo completo");
+  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  expect(editor).toHaveValue("Synthetic local draft retained");
+  expect(drafts()[0].contentText).toBe("Synthetic local draft retained");
+
+  const recoveredList = deferred<SceneVersionPage>();
+  const recoveredDetail = deferred<ReturnType<typeof versionDetail>>();
+  apiMocks.listSceneVersions.mockReturnValue(recoveredList.promise);
+  apiMocks.getSceneVersion.mockReturnValue(recoveredDetail.promise);
+  // A fresh cache entry is not successful reauthorization after reopening.
+  view.queryClient.setQueryDefaults(queryKeys.sceneVersions(sceneForPlanning.id), { staleTime: 60_000 });
+  fireEvent.click(screen.getByRole("button", { name: /Histórico/ }));
+  expect(screen.queryByText("Synthetic cached list text")).not.toBeInTheDocument();
+  expect(screen.queryByText("Texto antigo completo")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  await act(async () => { recoveredList.resolve(versionPage("version-1", "Synthetic recovered list", false, 0)); });
+  expect(await screen.findByText("Synthetic recovered list")).toBeVisible();
+  expect(screen.queryByText("Texto antigo completo")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  await act(async () => { recoveredDetail.resolve(versionDetail("version-1", "Synthetic recovered preview")); });
+  expect(await screen.findByText("Synthetic recovered preview")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeEnabled();
+  expect(editor).toHaveValue("Synthetic local draft retained");
+  expect(drafts()[0].contentText).toBe("Synthetic local draft retained");
+  expect(apiMocks.restoreSceneVersion).not.toHaveBeenCalled();
 });
 
 test("history has an Editorial dialog, named scroll regions and an accessible selected version", async () => {
