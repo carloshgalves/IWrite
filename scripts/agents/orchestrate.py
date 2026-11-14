@@ -115,22 +115,40 @@ def names(issue: dict) -> set[str]:
 
 
 def linked_pr(issue_number: int, prs: list[dict]) -> dict | None:
+    matches = []
     for pr in prs:
-        branch = pr.get("headRefName", "")
-        body = pr.get("body") or ""
-        if re.search(rf"(?<!\d){issue_number}(?!\d)", branch) or re.search(
-            rf"(?:closes|fixes|resolves|issue|linked to)\s+#?{issue_number}(?!\d)", body, re.I
+        # Worktrees are fetched from origin/<branch>. A fork cannot be resumed
+        # through that path, and must not create a false ambiguity.
+        # Missing provenance is not evidence that the PR belongs to this repo.
+        if pr.get("isCrossRepository") is not False:
+            continue
+        branch = pr.get("headRefName") or ""
+        # A matching non-Draft implementation still occupies the Issue:
+        # it must block duplicate work, even though it cannot be resumed.
+        if re.match(
+            rf"^(?:agent/orchestrate/issue-|agent/fleet/issue-|agent/issue-"
+            rf"|feat/(?:issue-)?|feature/(?:issue-)?|fix/(?:issue-)?"
+            rf"|bugfix/(?:issue-)?){issue_number}(?:[-/]|$)",
+            branch,
         ):
-            return pr
-    return None
+            matches.append(pr)
+    if len(matches) > 1:
+        numbers = ", ".join(str(pr.get("number", "unknown")) for pr in matches)
+        raise RuntimeError(
+            f"Ambiguous implementation PRs for Issue #{issue_number}: {numbers}"
+        )
+    return matches[0] if matches else None
 
 
 def pick_issue(issues: list[dict], prs: list[dict]) -> tuple[dict, dict | None]:
     candidates = []
     for issue in issues:
         labels = names(issue)
-        pr = linked_pr(issue["number"], prs)
         if "type:epic" in labels or "status:blocked" in labels:
+            continue
+        pr = linked_pr(issue["number"], prs)
+        if pr and not pr.get("isDraft"):
+            # Ready-for-review implementation is neither resumable nor new work.
             continue
         if not pr and "status:ready" not in labels:
             continue
@@ -460,7 +478,7 @@ def run(args: argparse.Namespace) -> int:
     issues = gh_json(["issue", "list", "--state", "open", "--limit", "100",
                       "--json", "number,title,body,labels"])
     prs = gh_json(["pr", "list", "--state", "open", "--limit", "100",
-                   "--json", "number,title,body,headRefName,isDraft"])
+                   "--json", "number,title,body,headRefName,isDraft,isCrossRepository"])
     if args.issue:
         issue = next((x for x in issues if x["number"] == args.issue), None)
         if not issue:
@@ -471,6 +489,11 @@ def run(args: argparse.Namespace) -> int:
         pr = linked_pr(issue["number"], prs)
     else:
         issue, pr = pick_issue(issues, prs)
+    if pr and not pr.get("isDraft"):
+        raise RuntimeError(
+            f"Issue #{issue['number']} already has non-Draft implementation "
+            f"PR #{pr['number']}; no duplicate implementation"
+        )
     ensure_unblocked(issue)
     print(f"[orchestrate] selected #{issue['number']} {issue['title']} "
           f"{'(resume PR #' + str(pr['number']) + ')' if pr else '(new work)'}")

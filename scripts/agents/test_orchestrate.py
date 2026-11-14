@@ -26,7 +26,7 @@ class RoutingTests(unittest.TestCase):
     def test_resumable_pr_first_and_priority(self):
         issues = [issue(10, "status:ready", "priority:P0"),
                   issue(20, "status:in-progress", "priority:P0")]
-        prs = [{"number": 32, "headRefName": "feat/20-current", "body": "",
+        prs = [{"number": 32, "isCrossRepository": False, "headRefName": "feat/20-current", "body": "",
                 "isDraft": True}]
         picked, pr = mod.pick_issue(issues, prs)
         self.assertEqual((picked["number"], pr["number"]), (20, 32))
@@ -47,10 +47,144 @@ class RoutingTests(unittest.TestCase):
             "Parent: #274\nBlocked by: #275, #278\nSee also #292"), [275, 278])
 
     def test_scope_cannot_overwrite_other_identity(self):
-        prs = [{"number": 294, "headRefName": "feat/278-draft-recovery",
+        prs = [{"number": 294, "isCrossRepository": False, "headRefName": "feat/278-draft-recovery",
                 "body": "Part of #274", "isDraft": True}]
         self.assertEqual(mod.linked_pr(278, prs)["number"], 294)
         self.assertIsNone(mod.linked_pr(274, prs))
+
+    def test_documentation_pr_is_not_resumed_as_implementation(self):
+        prs = [
+            {"number": 364, "isCrossRepository": False, "headRefName": "docs/issue-350-referencias-visuais",
+             "body": "Refs #350", "isDraft": False},
+            {"number": 366, "isCrossRepository": False, "headRefName": "agent/orchestrate/issue-350",
+             "body": "Implements #350", "isDraft": True},
+        ]
+        self.assertEqual(mod.linked_pr(350, prs)["number"], 366)
+        self.assertIsNone(mod.linked_pr(350, prs[:1]))
+
+    def test_draft_documentation_pr_is_not_implementation(self):
+        prs = [{"number": 364, "isCrossRepository": False, "headRefName": "docs/issue-350-references",
+                "body": "Issue #350", "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+
+    def test_tooling_pr_mentioning_issue_is_not_implementation(self):
+        prs = [{"number": 366, "isCrossRepository": False, "headRefName": "fix/orchestrate-350-doc-pr",
+                "body": "Fix the router before running --issue 350", "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+
+    def test_implementation_claim_without_matching_branch_is_not_resumable(self):
+        prs = [{"number": 367, "isCrossRepository": False, "headRefName": "character-catalog",
+                "body": "Implements #350", "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+
+    def test_draft_docs_ci_and_tooling_must_not_steal_issue_even_if_body_closes_it(self):
+        prs = [
+            {"number": 364, "isCrossRepository": False, "headRefName": "docs/issue-350-references",
+             "body": "Fixes #350", "isDraft": True},
+            {"number": 288, "isCrossRepository": False, "headRefName": "ci/236-freellmapi",
+             "body": "Implements #236", "isDraft": True},
+            {"number": 366, "isCrossRepository": False, "headRefName": "fix/orchestrate-350-doc-pr",
+             "body": "Closes #350", "isDraft": True},
+        ]
+        self.assertIsNone(mod.linked_pr(350, prs))
+        self.assertIsNone(mod.linked_pr(236, prs))
+
+    def test_only_issue_identifiable_implementation_branch_can_resume(self):
+        prs = [
+            {"number": 367, "isCrossRepository": False, "headRefName": "feat/issue-350-editorial-character",
+             "body": "Refs #350", "isDraft": True},
+            {"number": 369, "isCrossRepository": False, "headRefName": "agent/fleet/issue-350-writing",
+             "body": "", "isDraft": True},
+        ]
+        self.assertEqual(mod.linked_pr(350, prs[:1])["number"], 367)
+        self.assertEqual(mod.linked_pr(350, prs[1:])["number"], 369)
+        self.assertIsNone(mod.linked_pr(35, prs))
+        self.assertIsNone(mod.linked_pr(3500, prs))
+
+    def test_multiple_implementation_drafts_for_one_issue_fail_closed_in_any_order(self):
+        prs = [
+            {"number": 367, "isCrossRepository": False, "headRefName": "feat/issue-350-editorial-character",
+             "body": "", "isDraft": True},
+            {"number": 369, "isCrossRepository": False, "headRefName": "agent/fleet/issue-350-writing",
+             "body": "Implements #350", "isDraft": True},
+        ]
+        for candidates in (prs, list(reversed(prs))):
+            with self.subTest(order=[pr["number"] for pr in candidates]):
+                with self.assertRaisesRegex(
+                    RuntimeError, "Ambiguous implementation PRs for Issue #350"
+                ):
+                    mod.linked_pr(350, candidates)
+                with self.assertRaisesRegex(RuntimeError, "Ambiguous implementation"):
+                    mod.pick_issue([issue(350, "status:ready")], candidates)
+
+    def test_ambiguous_drafts_on_blocked_or_epic_do_not_poison_ready_queue(self):
+        prs = [
+            {"number": 380, "isCrossRepository": False, "headRefName": "feat/350-blocked-one", "isDraft": True},
+            {"number": 381, "isCrossRepository": False, "headRefName": "fix/issue-350-blocked-two", "isDraft": True},
+            {"number": 382, "isCrossRepository": False, "headRefName": "feat/352-epic-one", "isDraft": True},
+            {"number": 383, "isCrossRepository": False, "headRefName": "feat/352-epic-two", "isDraft": True},
+        ]
+        picked, selected_pr = mod.pick_issue([
+            issue(350, "status:blocked", "priority:P0"),
+            issue(352, "type:epic", "status:ready", "priority:P0"),
+            issue(351, "status:ready", "priority:P1"),
+        ], prs)
+        self.assertEqual(picked["number"], 351)
+        self.assertIsNone(selected_pr)
+
+    def test_null_pr_branch_is_ignored_without_crashing(self):
+        prs = [{"number": 384, "isCrossRepository": False, "headRefName": None,
+                "body": "Fixes #350", "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+
+    def test_fork_pr_does_not_create_false_ambiguity(self):
+        prs = [
+            {"number": 401, "isCrossRepository": True,
+             "headRefName": "feat/350-fork", "isDraft": True},
+            {"number": 402, "isCrossRepository": False,
+             "headRefName": "feat/350-original", "isDraft": True},
+        ]
+        for candidates in (prs, list(reversed(prs))):
+            self.assertEqual(mod.linked_pr(350, candidates)["number"], 402)
+            picked, linked = mod.pick_issue([issue(350, "status:ready")], candidates)
+            self.assertEqual((picked["number"], linked["number"]), (350, 402))
+
+    def test_unproven_pr_origin_cannot_be_resumed(self):
+        prs = [{"number": 403, "headRefName": "feat/350-no-origin",
+                "isDraft": True}]
+        self.assertIsNone(mod.linked_pr(350, prs))
+        prs[0]["isCrossRepository"] = None
+        self.assertIsNone(mod.linked_pr(350, prs))
+
+    def test_non_draft_implementation_is_not_new_work(self):
+        ready = {"number": 404, "isCrossRepository": False,
+                 "headRefName": "feat/350-character", "isDraft": False}
+        self.assertEqual(mod.linked_pr(350, [ready])["number"], 404)
+        picked, pr = mod.pick_issue([
+            issue(350, "status:ready", "priority:P0"),
+            issue(351, "status:ready", "priority:P1"),
+        ], [ready])
+        self.assertEqual(picked["number"], 351)
+        self.assertIsNone(pr)
+        with self.assertRaisesRegex(RuntimeError, "No ready"):
+            mod.pick_issue([issue(350, "status:ready")], [ready])
+
+    def test_pinned_issue_with_non_draft_pr_stops_before_execution(self):
+        from argparse import Namespace
+        pr = {"number": 405, "isCrossRepository": False,
+              "headRefName": "feat/350-character", "isDraft": False}
+        def fake_gh(args):
+            if args[:2] == ["issue", "list"]:
+                return [issue(350, "status:ready")]
+            if args[:2] == ["pr", "list"]:
+                return [pr]
+            raise AssertionError(args)
+        with (
+            patch.object(mod, "repo_root", return_value=Path("/tmp")),
+            patch.object(mod, "gh_json", side_effect=fake_gh),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "non-Draft implementation"):
+                mod.run(Namespace(issue=350, execute=False))
 
     def test_sensitive_paths_refused_before_stage(self):
         with TemporaryDirectory() as directory:
@@ -151,7 +285,7 @@ class RoutingTests(unittest.TestCase):
                     }} if resume_post_tests or resume_head_advanced else {}),
                 }))
             target = issue(278, "status:ready")
-            pr = {"number": 294, "headRefName": "feat/278-draft-recovery",
+            pr = {"number": 294, "isCrossRepository": False, "headRefName": "feat/278-draft-recovery",
                   "body": "Fixes #278", "isDraft": True}
             def fake_gh(args):
                 if args[:2] == ["issue", "list"]: return [target]
