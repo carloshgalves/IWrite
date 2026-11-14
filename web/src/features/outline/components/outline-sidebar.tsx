@@ -45,6 +45,8 @@ import { queryKeys } from "@/lib/query/keys";
 type OutlineSidebarProps = {
   bookId: string;
   selectedSceneId: string | null;
+  /** Focus mode hides the mounted tree; retry an initial reveal when it becomes measurable. */
+  isVisible?: boolean;
   /**
    * Whether the backend granted MUTATE_MANUSCRIPT_STRUCTURE for this book. Without it the outline is
    * a reading surface: creating, renaming, reordering and deleting are not offered at all. Hiding
@@ -61,6 +63,7 @@ const sectionTypes: SectionType[] = ["PART", "PROLOGUE", "INTERLUDE", "EPILOGUE"
 export function OutlineSidebar({
   bookId,
   selectedSceneId,
+  isVisible = true,
   canMutateStructure,
   capabilitiesUnavailable = false,
   onSelectScene,
@@ -78,6 +81,7 @@ export function OutlineSidebar({
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const scrollportRef = useRef<HTMLDivElement>(null);
   const lastRevealedSceneRef = useRef<string | null>(null);
+  const lastExpandedScenePathRef = useRef<string | null>(null);
 
   const outlineQuery = useQuery({
     queryKey: queryKeys.outline(bookId),
@@ -112,7 +116,11 @@ export function OutlineSidebar({
 
   useEffect(() => {
     const outline = outlineQuery.data;
-    if (!outline || !selectedSceneId) {
+    if (!selectedSceneId) {
+      lastExpandedScenePathRef.current = null;
+      return;
+    }
+    if (!outline) {
       return;
     }
 
@@ -122,6 +130,12 @@ export function OutlineSidebar({
     const selectedChapter = selectedSection?.chapters.find((chapter) =>
       chapter.scenes.some((scene) => scene.id === selectedSceneId)
     );
+
+    if (!selectedSection || !selectedChapter) return;
+    // Reveal a new selection (or its new location), but respect a manual collapse on refetch.
+    const scenePath = JSON.stringify([bookId, selectedSceneId, selectedSection.id, selectedChapter.id]);
+    if (lastExpandedScenePathRef.current === scenePath) return;
+    lastExpandedScenePathRef.current = scenePath;
 
     if (selectedSection) {
       setCollapsedSectionIds((current) => {
@@ -137,7 +151,7 @@ export function OutlineSidebar({
         return next;
       });
     }
-  }, [outlineQuery.data, selectedSceneId]);
+  }, [bookId, outlineQuery.data, selectedSceneId]);
 
   // The selected scene may be far below the fold or absent until collapsed ancestors are
   // expanded by the effect above. Retry after those state changes commit. Once revealed,
@@ -147,6 +161,7 @@ export function OutlineSidebar({
       lastRevealedSceneRef.current = null;
       return;
     }
+    if (!isVisible) return;
 
     const sceneKey = JSON.stringify([bookId, selectedSceneId]);
     if (lastRevealedSceneRef.current === sceneKey) {
@@ -157,7 +172,7 @@ export function OutlineSidebar({
     if (scrollport && revealSelectedOutlineScene(scrollport)) {
       lastRevealedSceneRef.current = sceneKey;
     }
-  }, [bookId, selectedSceneId, outlineQuery.data, collapsedSectionIds, collapsedChapterIds]);
+  }, [bookId, selectedSceneId, isVisible, outlineQuery.data, collapsedSectionIds, collapsedChapterIds]);
 
   function invalidateOutline() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.outline(bookId) });
@@ -449,18 +464,18 @@ export function OutlineSidebar({
   const activeSection = activeSectionId ? outline.sections.find((section) => section.id === activeSectionId) : null;
 
   return (
-    <aside className="flex h-full min-h-0 flex-col bg-white">
-      <div className="border-b border-zinc-200 bg-white px-4 py-5">
-        <div className="flex items-start justify-between gap-3">
+    <aside aria-label="Esboço do livro" className="flex h-full min-h-0 min-w-0 flex-col bg-surface-panel text-ink-primary">
+      <div className="border-b border-line-subtle bg-surface-panel px-4 py-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-medium uppercase text-zinc-500">Livro</p>
-            <h1 className="mt-1 truncate text-lg font-semibold text-zinc-950">{outline.title}</h1>
+            <p className="text-xs font-medium uppercase text-ink-muted">Livro</p>
+            <h1 className="mt-1 truncate font-editorial text-lg font-semibold text-ink-primary" title={outline.title}>{outline.title}</h1>
           </div>
           <Badge className="shrink-0">{outline.wordCount} palavras</Badge>
         </div>
       </div>
 
-      <div className="grid gap-2 border-b border-zinc-200 bg-white px-4 py-3">
+      <div className="grid gap-2 border-b border-line-subtle bg-surface-panel px-4 py-3">
         {canMutateStructure ? (
           <InlineCreateForm
             ariaLabel="Nova seção"
@@ -470,14 +485,14 @@ export function OutlineSidebar({
             onCreate={handleCreateSection}
           />
         ) : capabilitiesUnavailable ? (
-          <p className="text-xs text-zinc-500">Suas permissões deste livro não puderam ser carregadas.</p>
+          <p className="text-xs text-ink-muted">Suas permissões deste livro não puderam ser carregadas.</p>
         ) : (
-          <p className="text-xs text-zinc-500">Somente leitura: você não altera a estrutura deste livro.</p>
+          <p className="text-xs text-ink-muted">Somente leitura: você não altera a estrutura deste livro.</p>
         )}
         {successMessage ? <FeedbackMessage variant="success">{successMessage}</FeedbackMessage> : null}
       </div>
 
-      <div ref={scrollportRef} data-testid="outline-scrollport" className="min-h-0 flex-1 overflow-y-auto bg-zinc-50/70 px-3 py-4">
+      <div ref={scrollportRef} data-testid="outline-scrollport" role="region" aria-label="Navegação de cenas" tabIndex={0} className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain bg-surface-canvas px-3 py-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus">
         {outline.sections.length === 0 ? (
           <EmptyState
             size="sm"
@@ -497,7 +512,7 @@ export function OutlineSidebar({
             onDragCancel={handleSectionDragCancel}
           >
             <SortableContext items={outline.sections.map((section) => section.id)} strategy={verticalListSortingStrategy}>
-              <div className="grid gap-4">
+              <div className="grid min-w-0 gap-4">
                 {outline.sections.map((section) => (
                   <SectionItem
                     key={section.id}
@@ -553,7 +568,7 @@ export function OutlineSidebar({
       </div>
 
       {actionError ? (
-        <div className="border-t border-zinc-200 p-3">
+        <div className="border-t border-line-subtle p-3">
           <FeedbackMessage variant="error">
             Não foi possível concluir a ação agora. Verifique a API e tente novamente.
           </FeedbackMessage>

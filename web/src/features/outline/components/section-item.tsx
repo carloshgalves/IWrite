@@ -162,18 +162,18 @@ export function SectionItem({
     <section
       ref={setNodeRef}
       style={style}
-      className={`group/section rounded-md border border-zinc-200 bg-white shadow-sm shadow-zinc-200/50 ${
+      className={`group/section min-w-0 rounded-editorial-panel border border-line-subtle bg-surface-panel shadow-editorial-panel ${
         isDragging ? "z-10 opacity-40" : ""
       }`}
     >
-      <div className="border-b border-zinc-100 bg-white px-3 py-3">
+      <div className="border-b border-line-subtle bg-surface-panel px-3 py-3">
         {editingSectionId === section.id ? (
-          <form onSubmit={(event) => onSubmitSection(event, section.id)} className="grid gap-2">
+          <form onSubmit={(event) => onSubmitSection(event, section.id)} className="grid min-w-0 gap-2">
             <Field label="Nome da seção">
               <input
                 value={sectionTitle}
                 onChange={(event) => onSectionTitleChange(event.target.value)}
-                className="min-h-8 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm outline-none focus:border-zinc-800"
+                className="min-h-control-compact min-w-0 w-full rounded-editorial-control border border-line-strong bg-surface-panel px-2 py-1 text-sm outline-none focus-visible:border-accent-primary"
               />
             </Field>
             <Field label="Tipo">
@@ -189,7 +189,7 @@ export function SectionItem({
                 ))}
               </Select>
             </Field>
-            <div className="flex gap-2">
+            <div className="flex min-w-0 flex-wrap gap-2">
               <Button type="submit" size="sm" disabled={updateSectionPending || !sectionTitle.trim()}>
                 Salvar
               </Button>
@@ -199,8 +199,8 @@ export function SectionItem({
             </div>
           </form>
         ) : (
-          <div className="grid gap-2">
-            <div className="flex items-center justify-between gap-3">
+          <div className="grid min-w-0 gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <CollapseChevronButton
                   isExpanded={!isCollapsed}
@@ -210,7 +210,7 @@ export function SectionItem({
                 <button
                   type="button"
                   ref={setActivatorNodeRef}
-                  className={`min-w-0 flex-1 rounded-md text-left transition hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-2 ${
+                  className={`min-w-0 flex-1 rounded-editorial-control text-left transition duration-editorial-fast motion-reduce:transition-none hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${
                     canMutateStructure ? "cursor-grab active:cursor-grabbing" : ""
                   }`}
                   aria-expanded={!isCollapsed}
@@ -219,20 +219,20 @@ export function SectionItem({
                   {...dragAttributes}
                   {...dragListeners}
                 >
-                  <p className="text-[11px] font-medium uppercase text-zinc-500">Seção · {section.type}</p>
-                  <h2 className="truncate text-sm font-semibold text-zinc-900">{section.title}</h2>
+                  <p className="text-[11px] font-medium uppercase text-ink-muted">Seção · {section.type}</p>
+                  <h2 className="truncate text-sm font-semibold text-ink-primary">{section.title}</h2>
                 </button>
               </div>
               <WordCount count={section.wordCount} />
             </div>
             {canMutateStructure ? (
-              <div className="flex flex-wrap gap-1.5 opacity-70 transition group-hover/section:opacity-100 focus-within:opacity-100">
+              <div className="flex flex-wrap gap-1.5 transition duration-editorial-fast motion-reduce:transition-none">
                 <button
                   type="button"
                   aria-label={`Reordenar seção ${section.title}`}
                   title="Reordenar seção"
                   disabled={reorderSectionPending}
-                  className="inline-flex min-h-8 cursor-grab items-center justify-center rounded-md px-2 py-1 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-70"
+                  className="inline-flex min-h-control-compact cursor-grab items-center justify-center rounded-editorial-control px-2 py-1 text-sm font-medium text-ink-primary transition duration-editorial-fast motion-reduce:transition-none hover:bg-surface-subtle active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-70"
                   {...dragListeners}
                 >
                   ::
@@ -250,7 +250,7 @@ export function SectionItem({
       </div>
 
       {!isCollapsed ? (
-        <div className="grid gap-3 bg-zinc-50/40 p-3">
+        <div className="grid gap-3 bg-surface-canvas p-3">
           {canMutateStructure ? (
             <InlineCreateForm
               compact
@@ -273,7 +273,7 @@ export function SectionItem({
               onDragCancel={handleChapterDragCancel}
             >
               <SortableContext items={section.chapters.map((chapter) => chapter.id)} strategy={verticalListSortingStrategy}>
-                <div className="grid gap-4">
+                <div className="grid min-w-0 gap-4">
                   {section.chapters.map((chapter) => (
                     <ChapterItem
                       key={chapter.id}

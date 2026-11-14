@@ -361,12 +361,13 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
         </div>
       ) : null}
 
-      <div className={`grid min-h-0 grid-cols-1 overflow-hidden ${isScenesFocusMode ? "" : "md:grid-cols-[340px_minmax(0,1fr)]"}`}>
-        {mode === "scenes" && !isScenesFocusMode ? (
-          <div className="min-h-0 overflow-hidden border-r border-zinc-200 bg-white">
+      <div className={`grid min-h-0 min-w-0 grid-cols-1 overflow-hidden ${isScenesFocusMode ? "" : "md:grid-cols-[340px_minmax(0,1fr)]"}`}>
+        {mode === "scenes" ? (
+          <div hidden={isScenesFocusMode} className="min-h-0 min-w-0 overflow-hidden border-b border-line-subtle bg-surface-panel md:border-b-0 md:border-r">
             <OutlineSidebar
               bookId={bookId}
               selectedSceneId={selectedSceneId}
+              isVisible={!isScenesFocusMode}
               canMutateStructure={canMutateStructure}
               capabilitiesUnavailable={capabilitiesUnavailable}
               onSelectScene={handleSelectScene}
@@ -374,7 +375,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
           </div>
         ) : null}
 
-        <div className={`min-h-0 overflow-hidden bg-zinc-100/70 ${mode !== "scenes" || isScenesFocusMode ? "md:col-span-2" : ""}`}>
+        <div className={`min-h-0 min-w-0 overflow-hidden bg-surface-canvas ${mode !== "scenes" || isScenesFocusMode ? "md:col-span-2" : ""}`}>
           {mode === "overview" ? (
             <BookDashboard
               bookId={bookId}

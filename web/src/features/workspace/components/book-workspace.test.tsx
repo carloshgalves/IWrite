@@ -242,6 +242,29 @@ function restoreProperty(target: object, property: PropertyKey, original: Proper
 }
 
 describe("BookWorkspace focus mode", () => {
+  test("modo foco preserva árvore, rascunho estrutural e scroll sem remontagem", async () => {
+    renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    const title = screen.getByRole("textbox", { name: "Nova seção" });
+    fireEvent.change(title, { target: { value: "Seção sintética pendente" } });
+    fireEvent.click(screen.getAllByRole("button", { name: "Recolher capítulo Capitulo 1" })[0]);
+    const scrollport = screen.getByTestId("outline-scrollport");
+    scrollport.scrollTop = 80;
+    fireEvent.scroll(scrollport);
+
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    expect(title).toBeInTheDocument();
+    expect(title).not.toBeVisible();
+    expect(screen.queryByRole("textbox", { name: "Nova seção" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sair do foco" }));
+
+    expect(screen.getByRole("textbox", { name: "Nova seção" })).toBe(title);
+    expect(title).toHaveValue("Seção sintética pendente");
+    expect(screen.getAllByRole("button", { name: "Expandir capítulo Capitulo 1" })[0]).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("outline-scrollport")).toBe(scrollport);
+    expect(scrollport.scrollTop).toBe(80);
+  });
+
   let fullscreenElement: Element | null;
   let requestFullscreen: ReturnType<typeof vi.fn>;
   let exitFullscreen: ReturnType<typeof vi.fn>;
@@ -313,7 +336,7 @@ describe("BookWorkspace focus mode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
 
     await waitFor(() => {
-      expect(screen.queryByText("Livro")).not.toBeInTheDocument();
+      expect(screen.getByText("Livro")).not.toBeVisible();
     });
     expect(screen.getByRole("heading", { name: sceneForPlanning.title })).toBeInTheDocument();
     expect(screen.getAllByText(`${sceneForPlanning.wordCount} palavras`).length).toBeGreaterThan(0);
@@ -356,7 +379,7 @@ describe("BookWorkspace focus mode", () => {
     selectScene();
 
     await waitFor(() => {
-      expect(screen.queryByText("Livro")).not.toBeInTheDocument();
+      expect(screen.getByText("Livro")).not.toBeVisible();
     });
     expect(await screen.findByRole("heading", { name: sceneForPlanning.title })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sair do foco" })).toBeInTheDocument();
@@ -394,7 +417,7 @@ describe("BookWorkspace focus mode", () => {
 
     fireEvent.keyDown(window, { key: "F", ctrlKey: true, shiftKey: true });
     await waitFor(() => {
-      expect(screen.queryByText("Livro")).not.toBeInTheDocument();
+      expect(screen.getByText("Livro")).not.toBeVisible();
     });
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -402,7 +425,7 @@ describe("BookWorkspace focus mode", () => {
 
     fireEvent.keyDown(window, { key: "F", ctrlKey: true, shiftKey: true });
     await waitFor(() => {
-      expect(screen.queryByText("Livro")).not.toBeInTheDocument();
+      expect(screen.getByText("Livro")).not.toBeVisible();
     });
 
     fireEvent.keyDown(window, { key: "F", ctrlKey: true, shiftKey: true });

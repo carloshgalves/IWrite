@@ -39,7 +39,7 @@ function LocalStateMessage({
       {state === "error" ? (
         <FeedbackMessage variant="error">{label}</FeedbackMessage>
       ) : (
-        <p role="status" className="text-sm text-zinc-600">{label}</p>
+        <p role="status" className="text-sm text-ink-muted">{label}</p>
       )}
       {state === "error" && onRetry ? (
         <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
@@ -53,21 +53,21 @@ function LocalStateMessage({
 /** Retains the fixed sidebar header, controls band and inner scrollport geometry. */
 export function OutlineLocalPlaceholder({ state, onRetry }: LocalPanelProps) {
   return (
-    <aside aria-label="Esboço do livro" aria-busy={state === "loading"} className="flex h-full min-h-0 flex-col bg-white">
-      <div className="border-b border-zinc-200 bg-white px-4 py-5">
-        <p className="text-xs font-medium uppercase text-zinc-500">Estrutura</p>
-        <h1 className="mt-1 text-lg font-semibold text-zinc-950">Esboço</h1>
+    <aside aria-label="Esboço do livro" aria-busy={state === "loading"} className="flex h-full min-h-0 min-w-0 flex-col bg-surface-panel">
+      <div className="border-b border-line-subtle bg-surface-panel px-4 py-5">
+        <p className="text-xs font-medium uppercase text-ink-muted">Estrutura</p>
+        <h1 className="mt-1 font-editorial text-lg font-semibold text-ink-primary">Esboço</h1>
       </div>
-      <div aria-hidden="true" className="h-16 shrink-0 border-b border-zinc-200 bg-white px-4 py-3">
-        <div className="h-9 w-full rounded-md bg-zinc-100" />
+      <div aria-hidden="true" className="h-16 shrink-0 border-b border-line-subtle bg-surface-panel px-4 py-3">
+        <div className="h-9 w-full rounded-editorial-control bg-surface-subtle" />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto bg-zinc-50/70 px-3 py-4">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain bg-surface-canvas px-3 py-4">
         <LocalStateMessage state={state} label={outlineLabels[state]} onRetry={onRetry} />
         {state === "loading" ? (
           <div aria-hidden="true" className="mt-6 grid gap-4">
-            <div className="h-24 rounded-md border border-zinc-200 bg-white" />
-            <div className="h-24 rounded-md border border-zinc-200 bg-white" />
-            <div className="h-24 rounded-md border border-zinc-200 bg-white" />
+            <div className="h-24 rounded-editorial-control border border-line-subtle bg-surface-panel" />
+            <div className="h-24 rounded-editorial-control border border-line-subtle bg-surface-panel" />
+            <div className="h-24 rounded-editorial-control border border-line-subtle bg-surface-panel" />
           </div>
         ) : null}
       </div>
