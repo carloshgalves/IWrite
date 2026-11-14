@@ -140,3 +140,26 @@ e o novo `scene-navigation-writing.test.tsx`. Mais este documento de evidência.
 - Corrigir a tipagem integral herdada e executar os gates pertinentes de CI e
   cobertura antes da integração. Merge, release e encerramento da Issue seguem
   pendentes de decisão humana.
+
+## Publicação posterior ao registro local — 13/11/2026
+
+O documento acima descreve corretamente as condições **no momento da execução local**:
+o HEAD ainda era `20088c585a8609706aa5d9efe4c23974a614f809` e o diff ainda não estava
+commitado. Posteriormente, o mantenedor verificou a lista exata de 15 arquivos,
+executou `git diff --cached --check`, criou o commit
+`7c6ed01764c589acbc7b7d85ca62fd869f687e53` e publicou-o na branch
+`agent/orchestrate/issue-355`, que é a fonte da [Draft PR #383](https://github.com/carloshgalves/IWrite/pull/383).
+Essa atualização do relatório é **documental** e não implica reexecução das suítes
+na nova revisão, aprovação visual ou homologação da Issue #355.
+
+### Revisão estática externa à execução inicial
+
+A revisão independente do diff publicado comparou os componentes alterados ao
+checkpoint `20088c5`: preservação do componente `OutlineSidebar` ao entrar em foco,
+controle de expansão baseado no caminho selecionado e vinculação de revelação à
+visibilidade da árvore. Nenhum defeito funcional adicional foi confirmado por
+inspeção estática. A afirmação de “sem commit/push” no cabeçalho precisava ser
+contextualizada por este adendo. Permanecem pendentes os testes reais de browser
+para **esta** segunda fatia, revisão visual de 200% e validação integrada; os
+317 testes são evidência da execução local anterior descrita acima, não foram
+reexecutados durante esta revisão documental.
