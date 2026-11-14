@@ -2,7 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: ["editor-caret.e2e.ts", "editorial-writing.e2e.ts"],
+  testMatch: ["editor-caret.e2e.ts", "editorial-writing.e2e.ts", "editorial-history.e2e.ts"],
   fullyParallel: false,
   reporter: [["list"]],
   use: {

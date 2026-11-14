@@ -72,6 +72,19 @@ type RestoreVersionVariables = {
   operationId: string;
 };
 
+// Validate the coherent content snapshot before TanStack marks a mutation successful.
+// A transport success with an incomplete response must not confirm text or delete its draft.
+function requireContentMutationResponse(response: Scene, sceneId: string, expectedRevision: number): Scene {
+  if (!response || response.id !== sceneId ||
+      !Number.isSafeInteger(response.contentRevision) || response.contentRevision < expectedRevision ||
+      !(response.contentJson === null || typeof response.contentJson === "string") ||
+      !(response.contentText === null || typeof response.contentText === "string") ||
+      !Number.isSafeInteger(response.wordCount) || response.wordCount < 0) {
+    throw new Error("Nao foi possivel confirmar o conteudo retornado pelo servidor.");
+  }
+  return response;
+}
+
 type PersistedContentSnapshot = {
   sceneId: string;
   contentJson: string;
@@ -195,23 +208,23 @@ export function SceneEditor({
   const resetMetadataMutation = metadataMutation.reset;
 
   const contentMutation = useMutation({
-    mutationFn: ({ targetSceneId, contentJson, contentText, source, expectedContentRevision, operationId }: SaveContentVariables) =>
-      updateSceneContent(targetSceneId, {
+    mutationFn: async ({ targetSceneId, contentJson, contentText, source, expectedContentRevision, operationId }: SaveContentVariables) =>
+      requireContentMutationResponse(await updateSceneContent(targetSceneId, {
         contentText,
         contentJson,
         source,
         expectedContentRevision,
         operationId,
-      }),
+      }), targetSceneId, expectedContentRevision),
   });
   const resetContentMutation = contentMutation.reset;
 
   const restoreMutation = useMutation({
-    mutationFn: ({ targetSceneId, versionId, expectedContentRevision, operationId }: RestoreVersionVariables) =>
-      restoreSceneVersion(targetSceneId, versionId, {
+    mutationFn: async ({ targetSceneId, versionId, expectedContentRevision, operationId }: RestoreVersionVariables) =>
+      requireContentMutationResponse(await restoreSceneVersion(targetSceneId, versionId, {
         expectedContentRevision,
         operationId,
-      }),
+      }), targetSceneId, expectedContentRevision),
   });
   const resetRestoreMutation = restoreMutation.reset;
 
@@ -821,18 +834,30 @@ export function SceneEditor({
         expectedContentRevision = savedScene.contentRevision;
       }
 
+      const contentBeforeRestore = currentContentJsonRef.current;
+      const textBeforeRestore = currentContentTextRef.current;
       const restoredScene = await restoreMutation.mutateAsync({
         targetSceneId,
         versionId,
         expectedContentRevision,
         operationId: crypto.randomUUID(),
       });
-      if (!isSessionValidationCurrent(sessionGeneration)) return;
+      if (!isSessionValidationCurrent(sessionGeneration) || activeSceneIdRef.current !== targetSceneId) return;
+      if (currentContentJsonRef.current !== contentBeforeRestore || currentContentTextRef.current !== textBeforeRestore) {
+        setRestoreError("O conteudo local mudou durante a restauracao. Ele foi preservado; compare com a cena no servidor antes de continuar.");
+        return;
+      }
+      if (restoredScene.contentRevision < contentRevisionRef.current) {
+        setRestoreError("Nao foi possivel confirmar a revisao restaurada. Recarregue a cena e tente novamente.");
+        return;
+      }
       handleVersionRestored(restoredScene);
     } catch {
-      setRestoreError("Nao foi possivel restaurar. Recarregue a cena e tente novamente.");
+      if (isSessionValidationCurrent(sessionGeneration) && activeSceneIdRef.current === targetSceneId) {
+        setRestoreError("Nao foi possivel restaurar. Recarregue a cena e tente novamente.");
+      }
     } finally {
-      setRestoreWorkflowPending(false);
+      if (isSessionValidationCurrent(sessionGeneration) && activeSceneIdRef.current === targetSceneId) setRestoreWorkflowPending(false);
     }
   }
 
