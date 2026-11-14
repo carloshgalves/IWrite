@@ -124,6 +124,15 @@ hardening de containers, image scanning e SBOM).
   Advisories: https://spring.io/security/cve-2026-47884/,
   https://spring.io/security/cve-2026-47890/,
   https://spring.io/security/cve-2026-47892/.
+  **Reavaliação em 03/11/2026:** árvore resolvida e scan real do SBOM Maven
+  confirmam os três IDs em 6.2.15. O MCP opcional usa SSE e rotas funcionais
+  **Servlet MVC** indiretamente pelo SDK, com mensagens JSON-RPC; isso não
+  equivale a fragmentos de view nem a rotas funcionais **WebFlux**. A última
+  linha Boot 3.5.x publicada consultada (3.5.16) gerencia Framework 6.2.19,
+  ainda afetado; não foi estabelecido fix OSS compatível na linha 6.2.
+  Exceções e prazos permanecem inalterados; #254 continua bloqueada para
+  encerramento. Fontes, teste de guarda e limites do scan estão na
+  [reavaliação versionada](validation/254-spring-security-reassessment.md).
 - `CVE-2025-41232` (spring-security-core) **não** é mais uma exceção:
   corrigida via `spring-security.version=6.4.13` no `pom.xml` (patch dentro
   da própria linha 6.4.x já gerenciada pelo Spring Boot 3.4.1). Esse patch
