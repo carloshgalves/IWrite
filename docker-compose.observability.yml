@@ -12,7 +12,7 @@ services:
   otel-lgtm:
     # Imagem atualizada na PR #324 (2026-11-13), fixada por digest.
     # Smoke de observabilidade ainda pendente; ver docs/dependencies/2026-11-13-dependabot.md.
-    image: grafana/otel-lgtm:0.40.0@sha256:72e05804790e6e0d8c0b70a6d5ff1f721ef7b203463374631e99aa3429bd0cf6
+    image: grafana/otel-lgtm:0.41.0@sha256:2e3290657f2f2a256c7a9175f097424a3ac5b54840741ace433e108e109348b6
     container_name: iwrite-otel-lgtm
     ports:
       - "3001:3000"
