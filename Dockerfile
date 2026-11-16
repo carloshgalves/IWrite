@@ -9,7 +9,7 @@ COPY src src
 RUN mvn -s .mvn/local-settings.xml -DskipTests package
 
 
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS frontend-deps
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS frontend-deps
 
 WORKDIR /frontend
 
@@ -18,7 +18,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci
 
 
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS frontend-build
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS frontend-build
 
 WORKDIR /frontend
 
@@ -39,7 +39,7 @@ RUN npm run build
 RUN npm prune --omit=dev --ignore-scripts
 
 
-FROM node:24-alpine@sha256:8a32c8cf649a49915a66e81e7a609223c708d0adabf288ee3f4077d765542f85 AS runtime
+FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
 
 RUN apk add --no-cache openjdk21-jre
 
