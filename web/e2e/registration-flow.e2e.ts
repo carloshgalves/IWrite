@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Route } from "@playwright/test";
 
 /**
  * Covers #275: personal private-beta invitation end to end. Runs with no shared storage state — every
@@ -69,25 +69,72 @@ test("registers, restores the session on reload, and only the new account's own 
   // Reload must return to that scene, rather than the workspace without a selection.
   await expect(page).toHaveURL(/[?&]sceneId=[^&]+/);
   const sceneUrl = page.url();
+  const sceneId = new URL(sceneUrl).searchParams.get("sceneId");
+  expect(sceneId).toBeTruthy();
+  const contentPath = `/api/scenes/${sceneId}/content`;
+  const contentRoute = `**${contentPath}`;
+  const abortContentSave = (route: Route) => route.request().method() === "PATCH"
+    ? route.abort("failed") : route.continue();
+  const draftText = "Synthetic draft from an admitted account";
+  const saveStatus = page.getByRole("status", { name: "Estado do salvamento" });
   page.on("dialog", dialog => void dialog.accept());
-  await page.context().setOffline(true);
-  await editor.fill("Synthetic draft from an admitted account");
+
+  // Write while authenticated and online, withholding only this Scene's save acknowledgement.
+  // Offline consultation is read-only: SessionGuard intentionally unmounts the protected editor.
+  await page.route(contentRoute, abortContentSave);
+  await editor.fill(draftText);
+  const failedSave = page.waitForEvent("requestfailed", {
+    predicate: request => new URL(request.url()).pathname === contentPath && request.method() === "PATCH",
+  });
+  await page.getByRole("button", { name: "Salvar conteúdo", exact: true }).click();
+  await failedSave;
+  await expect(saveStatus).toHaveText("Erro ao salvar");
   await expect(page.getByText(/Há texto apenas neste dispositivo/)).toBeVisible();
+  // The draft belongs to the admitted account, and no content has reached the real backend.
+  const draftScopes = () => page.evaluate(() => Object.keys(localStorage)
+    .filter(key => key.startsWith("iwrite.draft.v1:"))
+    .map(key => JSON.parse(localStorage.getItem(key)!).scope as string));
+  expect(await draftScopes()).toEqual([draftScope]);
+  const unsavedScene = await page.request.get(`/api/scenes/${sceneId}`);
+  expect(unsavedScene.status()).toBe(200);
+  expect((await unsavedScene.json()).contentText).toBe("");
+
+  await page.context().setOffline(true);
+  await expect(page.getByRole("status")).toHaveText("Offline — edição, IA e colaboração exigem conexão.");
+  await expect(editor).toHaveCount(0);
   await page.reload({ waitUntil: "domcontentloaded" }).catch(() => undefined);
   await page.context().setOffline(false);
+  await page.unroute(contentRoute, abortContentSave);
   await page.goto(sceneUrl);
+  await expect(page.getByRole("button", { name: "Recuperar rascunho" })).toBeVisible();
+  const reauthorized = await page.request.get("/api/auth/me");
+  expect(reauthorized.status()).toBe(200);
+  expect((await reauthorized.json()).draftScope).toBe(draftScope);
+  expect(await draftScopes()).toEqual([draftScope]);
   await page.getByRole("button", { name: "Recuperar rascunho" }).click();
-  await expect(editor).toContainText("Synthetic draft from an admitted account");
+  await expect(editor).toContainText(draftText);
+  const confirmedSave = page.waitForResponse(response => new URL(response.url()).pathname === contentPath &&
+    response.request().method() === "PATCH");
   await page.getByRole("button", { name: "Salvar conteúdo", exact: true }).click();
-  await expect(page.getByRole("status", { name: "Estado do salvamento" })).toHaveText("Salvo");
+  expect((await confirmedSave).status()).toBe(200);
+  await expect(saveStatus).toHaveText("Salvo");
+  const savedScene = await page.request.get(`/api/scenes/${sceneId}`);
+  expect(savedScene.status()).toBe(200);
+  expect((await savedScene.json()).contentText).toBe(draftText);
+  await page.reload();
+  await expect(editor).toContainText(draftText);
+  await expect(page.getByRole("button", { name: "Recuperar rascunho" })).toBeHidden();
+  expect(await draftScopes()).toEqual([]);
 
-  await page.route("**/api/scenes/*/content", route => route.abort("failed"));
+  await page.route(contentRoute, abortContentSave);
   await editor.fill("Synthetic pending text removed by logout");
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("iwrite.draft.v1:")).length)).toBeGreaterThan(0);
 
+  await page.getByLabel(new RegExp(`^Conta de ${displayName} no workspace `)).click();
   await page.getByRole("button", { name: "Sair" }).click();
   await expect(page).toHaveURL(/\/login/);
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("iwrite.draft.v1:")))).toEqual([]);
+  await page.unroute(contentRoute, abortContentSave);
 
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Senha").fill(password);

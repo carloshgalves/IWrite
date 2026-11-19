@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 test("workspace layout and instance stay stable through delayed session validation", async ({ page, context }) => {
+  // Constrain the real modal before taking the layout baseline; the identity form fits
+  // without scrolling at the default desktop height. Do not manufacture scroll dimensions.
+  await page.setViewportSize({ width: 1280, height: 480 });
   const session = { draftScope: "synthetic-scope", user: { displayName: "Synthetic", email: "synthetic@example.test" },
     activeWorkspace: { name: "Synthetic workspace", role: "OWNER" } };
   const book = { id: "book-1", title: "Synthetic book", status: "WRITING", relationship: "OWNER", role: null,
@@ -36,12 +39,15 @@ test("workspace layout and instance stay stable through delayed session validati
   expect(before.documentHeight).toBeLessThanOrEqual(before.viewportHeight);
   await page.getByRole("button", { name: "Personagens" }).click();
   await page.getByRole("button", { name: "Novo personagem" }).click();
-  const name = page.getByLabel("Nome");
+  const dialog = page.getByRole("dialog", { name: "Novo personagem", exact: true });
+  await expect(dialog).toBeVisible();
+  const name = dialog.getByRole("textbox", { name: "Nome", exact: true });
   await name.fill("Rascunho sintético");
   await name.focus();
-  const catalogScroll = page.getByRole("heading", { name: "Personagens" }).locator("xpath=ancestor::section[1]");
-  await expect.poll(() => catalogScroll.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(30);
-  const scrollBefore = await catalogScroll.evaluate(element => { element.scrollTop = 100; return element.scrollTop; });
+  const formScroll = dialog.locator("[data-character-form-scroll]");
+  await expect(formScroll).toBeVisible();
+  await expect.poll(() => formScroll.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(30);
+  const scrollBefore = await formScroll.evaluate(element => { element.scrollTop = 100; return element.scrollTop; });
   expect(scrollBefore).toBeGreaterThan(0);
   await name.evaluate(element => { (window as unknown as { savedInput: Element }).savedInput = element; });
   await page.evaluate(() => {
@@ -75,7 +81,7 @@ test("workspace layout and instance stay stable through delayed session validati
   await expect(name).toHaveValue("Rascunho sintético");
   expect(await name.evaluate(element => element === (window as unknown as { savedInput: Element }).savedInput)).toBe(true);
   await expect(name).toBeFocused();
-  expect(await catalogScroll.evaluate(element => element.scrollTop)).toBe(scrollBefore);
+  expect(await formScroll.evaluate(element => element.scrollTop)).toBe(scrollBefore);
   expect(await header.evaluate(element => element === (window as unknown as { savedHeader: Element }).savedHeader)).toBe(true);
   const after = await header.boundingBox();
   expect(after?.height).toBe(before.headerHeight);

@@ -855,7 +855,15 @@ export function SceneEditor({
         setRestoreError("O conteudo local mudou durante a restauracao. Ele foi preservado; compare com a cena no servidor antes de continuar.");
         return;
       }
-      if (restoredScene.contentRevision < contentRevisionRef.current) {
+      // A refetch may have observed a newer revision while the dirty editor deferred
+      // reconciliation, or may have updated the cache before its effect has run.
+      const cachedScene = queryClient.getQueryData<Scene>(queryKeys.scene(targetSceneId));
+      const newestObservedRevision = Math.max(
+        contentRevisionRef.current,
+        pendingRemoteContentRef.current?.contentRevision ?? 0,
+        cachedScene?.id === targetSceneId ? cachedScene.contentRevision : 0
+      );
+      if (restoredScene.contentRevision < newestObservedRevision) {
         setRestoreError("Nao foi possivel confirmar a revisao restaurada. Recarregue a cena e tente novamente.");
         return;
       }
