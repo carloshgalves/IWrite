@@ -135,6 +135,23 @@ describe("TiptapEditor toolbar", () => {
     expect(onSaveContent).toHaveBeenCalledTimes(2);
   });
 
+  test("Escape exits focus only when it was not consumed or used for IME composition", () => {
+    const exit = vi.fn();
+    renderEditor({ onEscapeFocusMode: exit });
+    const onKeyDown = mocks.useEditor.mock.calls.at(-1)?.[0].editorProps.handleKeyDown;
+    const view = {};
+    const composing = new KeyboardEvent("keydown", { key: "Escape", isComposing: true, cancelable: true });
+    onKeyDown(view, composing);
+    const consumed = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    consumed.preventDefault();
+    onKeyDown(view, consumed);
+    expect(exit).not.toHaveBeenCalled();
+    const ordinary = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    expect(onKeyDown(view, ordinary)).toBe(true);
+    expect(ordinary.defaultPrevented).toBe(true);
+    expect(exit).toHaveBeenCalledOnce();
+  });
+
   test("saving shortcuts are not enabled for read-only manuscripts", () => {
     const onSaveContent = vi.fn();
     renderEditor({ onSaveContent, readOnly: true });

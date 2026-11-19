@@ -85,15 +85,13 @@ test("restores an earlier scene version without inflating productivity", async (
   // Both the version-list entry and its preview contain identical text; assert the preview.
   await expect(dialog.locator("div.whitespace-pre-wrap").filter({ hasText: contentA })).toBeVisible();
 
-  page.once("dialog", (confirmDialog) => {
-    void confirmDialog.accept();
-  });
   const restoreResponse = page.waitForResponse((response) =>
     response.url().includes(`/api/scenes/${seeded.scene.id}/versions/`) &&
     response.url().endsWith("/restore") &&
     response.request().method() === "POST"
   );
   await dialog.getByRole("button", { name: "Restaurar versao" }).click();
+  await dialog.getByRole("button", { name: "Confirmar restauração" }).click();
   await restoreResponse;
 
   const editor = page.getByTestId("scene-content-editor");

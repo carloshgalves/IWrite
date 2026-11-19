@@ -18,6 +18,7 @@ type TiptapEditorProps = {
   toolbarActions?: ReactNode;
   /** Ctrl/Cmd+S inside the editable surface saves without moving editor selection. */
   onSaveContent?: () => void;
+  onEscapeFocusMode?: () => void;
 };
 
 function plainTextToDocument(text: string): JSONContent {
@@ -206,6 +207,7 @@ export function TiptapEditor({
   className = "",
   toolbarActions,
   onSaveContent,
+  onEscapeFocusMode,
 }: TiptapEditorProps) {
   const initialContent = useMemo(
     () => parseContentJson(initialContentJson) ?? plainTextToDocument(initialContentText ?? ""),
@@ -214,8 +216,10 @@ export function TiptapEditor({
 
   const onSaveContentRef = useRef(onSaveContent);
   const readOnlyRef = useRef(readOnly);
+  const onEscapeFocusModeRef = useRef(onEscapeFocusMode);
   onSaveContentRef.current = onSaveContent;
   readOnlyRef.current = readOnly;
+  onEscapeFocusModeRef.current = onEscapeFocusMode;
 
   const editor = useEditor({
     extensions: [StarterKit, TextAlign.configure({ types: ["paragraph", "heading"] })],
@@ -229,6 +233,11 @@ export function TiptapEditor({
         "data-testid": "scene-content-editor",
       },
       handleKeyDown: (view, event) => {
+        if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented && onEscapeFocusModeRef.current) {
+          event.preventDefault();
+          onEscapeFocusModeRef.current();
+          return true;
+        }
         if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s" &&
             !readOnlyRef.current && onSaveContentRef.current) {
           event.preventDefault();

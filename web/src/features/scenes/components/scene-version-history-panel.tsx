@@ -51,7 +51,9 @@ export function SceneVersionHistoryPanel({
     return defaultRetry === true || failureCount < (defaultRetry === false ? 0 : defaultRetry);
   }
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
-  const [dirtyRestorePromptOpen, setDirtyRestorePromptOpen] = useState(false);
+  const [restorePromptOpen, setRestorePromptOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [historyDenied, setHistoryDenied] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -59,6 +61,7 @@ export function SceneVersionHistoryPanel({
   const promptId = useId();
   const restoreId = useId();
   const cancelId = useId();
+  const closeId = useId();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -91,8 +94,14 @@ export function SceneVersionHistoryPanel({
   }, []);
 
   useEffect(() => {
-    if (dirtyRestorePromptOpen) document.getElementById(cancelId)?.focus({ preventScroll: true });
-  }, [dirtyRestorePromptOpen, cancelId]);
+    if (restorePromptOpen) document.getElementById(cancelId)?.focus({ preventScroll: true });
+  }, [restorePromptOpen, cancelId]);
+  useEffect(() => {
+    if (restorePromptOpen && !submitting && !restorePending && dialogRef.current?.open &&
+        (document.activeElement === document.body || document.activeElement === dialogRef.current)) {
+      document.getElementById(cancelId)?.focus({ preventScroll: true });
+    }
+  }, [hasUnsavedContent, restorePromptOpen, submitting, restorePending, cancelId]);
   const versionsQuery = useInfiniteQuery({
     queryKey: queryKeys.sceneVersions(sceneId),
     queryFn: ({ pageParam }) => listSceneVersions(sceneId, pageParam),
@@ -122,7 +131,7 @@ export function SceneVersionHistoryPanel({
   const versions = useMemo(() => canList && versionsQuery.data ? versionsQuery.data.pages.flatMap((page) => page.items) : [], [versionsQuery.data, canList]);
   const canPreview = canList && detailQuery.isSuccess && detailQuery.isFetchedAfterMount && detailQuery.data?.id === selectedVersionId;
   const canRestore = Boolean(selectedVersionId && canPreview &&
-    !restoreDisabled && !restorePending);
+    !restoreDisabled && !restorePending && !submitting);
 
   useEffect(() => {
     if (!selectedVersionId && versions[0]) {
@@ -135,19 +144,18 @@ export function SceneVersionHistoryPanel({
       return;
     }
 
-    if (hasUnsavedContent) {
-      setDirtyRestorePromptOpen(true);
-      return;
-    }
-
-    const confirmed = window.confirm("Restaurar esta versao? O conteudo atual sera preservado no historico antes da troca.");
-    if (confirmed) {
-      void onRestoreVersion(selectedVersionId, "RESTORE");
-    }
+    setRestorePromptOpen(true);
   }
 
-  function handleDirtyRestore(mode: SceneVersionRestoreMode) {
-    if (!selectedVersionId || !canRestore) {
+  function closeRestorePrompt() {
+    setRestorePromptOpen(false);
+    const origin = document.getElementById(restoreId) as HTMLButtonElement | null;
+    (origin && !origin.disabled ? origin : document.getElementById(closeId))?.focus({ preventScroll: true });
+  }
+
+  async function confirmRestore(mode: SceneVersionRestoreMode) {
+    if (!selectedVersionId || !canRestore || submittingRef.current ||
+        (mode === "RESTORE" && hasUnsavedContent)) {
       return;
     }
 
@@ -155,7 +163,14 @@ export function SceneVersionHistoryPanel({
       return;
     }
 
-    void onRestoreVersion(selectedVersionId, mode);
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await onRestoreVersion(selectedVersionId, mode);
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   }
 
   function handleDialogKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
@@ -185,7 +200,7 @@ export function SceneVersionHistoryPanel({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onKeyDown={handleDialogKeyDown}
-      onCancel={event => { event.preventDefault(); if (!restorePending) onClose(); }}
+      onCancel={event => { event.preventDefault(); if (restorePending || submittingRef.current) return; if (restorePromptOpen) closeRestorePrompt(); else onClose(); }}
       className="fixed inset-4 m-auto h-[min(48rem,calc(100dvh-2rem))] max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 font-ui text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]"
     >
       <section className="grid h-full min-w-0 grid-rows-[auto_minmax(0,1fr)]">
@@ -194,7 +209,7 @@ export function SceneVersionHistoryPanel({
             <h2 id={titleId} className="font-editorial text-lg font-semibold text-ink-primary">Histórico da cena</h2>
             <p id={descriptionId} className="text-xs text-ink-muted">Versões recuperáveis do conteúdo textual.</p>
           </div>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose} disabled={restorePending}>
+          <Button id={closeId} type="button" variant="ghost" size="sm" onClick={onClose} disabled={restorePending || submitting}>
             Fechar
           </Button>
         </header>
@@ -212,10 +227,10 @@ export function SceneVersionHistoryPanel({
                 key={version.id}
                 type="button"
                 aria-current={selectedVersionId === version.id ? "true" : undefined}
-                disabled={restorePending}
+                disabled={restorePending || submitting}
                 onClick={() => {
                   setSelectedVersionId(version.id);
-                  setDirtyRestorePromptOpen(false);
+                  setRestorePromptOpen(false);
                 }}
                 className={`block min-h-control w-full min-w-0 break-words border-b border-line-subtle p-3 text-left transition duration-editorial-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus motion-reduce:transition-none last:border-b-0 disabled:cursor-wait ${
                   selectedVersionId === version.id ? "bg-selection" : "bg-surface-panel hover:bg-surface-subtle"
@@ -269,14 +284,14 @@ export function SceneVersionHistoryPanel({
                 {restorePending ? "Restaurando..." : "Restaurar versao"}
               </Button>
             </div>
-            {dirtyRestorePromptOpen ? (
+            {restorePromptOpen ? (
               <div role="group" aria-labelledby={promptId} className="min-w-0 rounded-editorial-control border border-status-warning-border bg-status-warning-surface p-3 text-status-warning-text">
-                <p id={promptId} className="text-sm font-semibold">Existem alteracoes locais nao salvas.</p>
+                <p id={promptId} className="text-sm font-semibold">{hasUnsavedContent ? "Existem alteracoes locais nao salvas." : "Restaurar esta versão?"}</p>
                 <p className="mt-1 text-xs leading-5">
-                  Escolha como tratar o conteudo atual antes de restaurar a versao selecionada.
+                  {hasUnsavedContent ? "Escolha como tratar o conteudo atual antes de restaurar a versao selecionada." : "O conteúdo atual será preservado no histórico antes da troca."}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button type="button" size="sm" onClick={() => handleDirtyRestore("SAVE_AND_RESTORE")} disabled={!canRestore}>
+                  {hasUnsavedContent ? <><Button type="button" size="sm" onClick={() => void confirmRestore("SAVE_AND_RESTORE")} disabled={!canRestore}>
                     Salvar alterações e restaurar
                   </Button>
                   <Button
@@ -284,7 +299,7 @@ export function SceneVersionHistoryPanel({
                     size="sm"
                     variant="secondary"
                     className="border-status-error-border text-status-error-text hover:bg-status-error-surface"
-                    onClick={() => handleDirtyRestore("DISCARD_AND_RESTORE")}
+                    onClick={() => void confirmRestore("DISCARD_AND_RESTORE")}
                     disabled={!canRestore || contentSaveInFlight}
                     title={
                       contentSaveInFlight
@@ -298,14 +313,14 @@ export function SceneVersionHistoryPanel({
                     <p className="basis-full text-xs leading-5">
                       Ha um salvamento em andamento. Aguarde a conclusao antes de descartar alteracoes locais.
                     </p>
-                  ) : null}
+                  ) : null}</> : <Button type="button" size="sm" onClick={() => void confirmRestore("RESTORE")} disabled={!canRestore}>Confirmar restauração</Button>}
                   <Button
                     id={cancelId}
                     type="button"
                     size="sm"
                     variant="ghost"
-                    onClick={() => { setDirtyRestorePromptOpen(false); document.getElementById(restoreId)?.focus({ preventScroll: true }); }}
-                    disabled={restorePending}
+                    onClick={closeRestorePrompt}
+                    disabled={restorePending || submitting}
                   >
                     Cancelar
                   </Button>

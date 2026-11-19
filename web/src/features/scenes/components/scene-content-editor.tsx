@@ -18,6 +18,7 @@ type SceneContentEditorProps = {
   isFocusMode?: boolean;
   /** Shares the existing validated content-save mutation with the header button. */
   onSaveContent?: () => void;
+  onEscapeFocusMode?: () => void;
   onContentChange: (sourceSceneId: string, contentJson: string, contentText: string) => void;
 };
 
@@ -33,6 +34,7 @@ export function SceneContentEditor({
   saveStatus,
   isFocusMode = false,
   onSaveContent,
+  onEscapeFocusMode,
   onContentChange,
 }: SceneContentEditorProps) {
 
@@ -59,6 +61,7 @@ export function SceneContentEditor({
         <TiptapEditor
           key={contentKey}
           onSaveContent={readOnly ? undefined : onSaveContent}
+          onEscapeFocusMode={isFocusMode ? onEscapeFocusMode : undefined}
           toolbarActions={readOnly || !onSaveContent ? undefined : (
             <>
               <SceneSaveStatus status={saveStatus} announce />

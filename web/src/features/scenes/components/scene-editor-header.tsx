@@ -21,11 +21,8 @@ type SceneEditorHeaderProps = {
   deletePending: boolean;
   deleteError: boolean;
   isFocusMode?: boolean;
-  isFullscreenAvailable?: boolean;
-  isFullscreenActive?: boolean;
   onEnterFocusMode?: () => void;
   onExitFocusMode?: () => void;
-  onToggleFullscreen?: () => void;
   onSaveContent: () => void;
   onOpenHistory: () => void;
   onDeleteScene: (sceneTitle: string) => void;
@@ -43,11 +40,8 @@ export function SceneEditorHeader({
   deletePending,
   deleteError,
   isFocusMode = false,
-  isFullscreenAvailable = false,
-  isFullscreenActive = false,
   onEnterFocusMode,
   onExitFocusMode,
-  onToggleFullscreen,
   onSaveContent,
   onOpenHistory,
   onDeleteScene,
@@ -74,11 +68,6 @@ export function SceneEditorHeader({
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 rounded-editorial-control bg-surface-subtle p-1">
           {isFocusMode ? (
             <>
-              {isFullscreenAvailable ? (
-                <Button type="button" variant="secondary" size="sm" onClick={onToggleFullscreen}>
-                  {isFullscreenActive ? "Sair da tela cheia" : "Tela cheia"}
-                </Button>
-              ) : null}
               <Button type="button" variant="primary" size="sm" onClick={onExitFocusMode}>
                 Sair do foco
               </Button>

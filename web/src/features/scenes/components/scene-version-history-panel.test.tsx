@@ -327,6 +327,66 @@ test("Cancel returns to the restore control without dispatching a mutation", asy
   expect(restore).not.toHaveBeenCalled();
 });
 
+test("clean restore requires an Editorial confirmation, Escape cancels and returns focus", async () => {
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Texto sintético", false, 0));
+  const restore = vi.fn();
+  const onClose = vi.fn();
+  const nativeConfirm = vi.spyOn(window, "confirm");
+  renderPanel({ onRestoreVersion: restore, onClose });
+  await screen.findByText("Texto antigo completo");
+  const origin = screen.getByRole("button", { name: "Restaurar versao" });
+  fireEvent.click(origin);
+  expect(nativeConfirm).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true }));
+  expect(screen.queryByRole("button", { name: "Confirmar restauração" })).not.toBeInTheDocument();
+  expect(origin).toHaveFocus();
+  expect(restore).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+test("clean confirmation dispatches the selected version once while the request is pending", async () => {
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Texto sintético", false, 0));
+  const pending = deferred<void>();
+  const restore = vi.fn().mockReturnValue(pending.promise);
+  renderPanel({ onRestoreVersion: restore });
+  await screen.findByText("Texto antigo completo");
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  const confirm = screen.getByRole("button", { name: "Confirmar restauração" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(restore).toHaveBeenCalledTimes(1);
+  expect(restore).toHaveBeenCalledWith("version-1", "RESTORE");
+  await act(async () => pending.resolve());
+});
+
+test("an autosave completing while a dirty choice has focus leaves focus in the confirmation", async () => {
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Texto sintético", false, 0));
+  const restore = vi.fn();
+  const view = renderPanel({ hasUnsavedContent: true, onRestoreVersion: restore });
+  await screen.findByText("Texto antigo completo");
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  screen.getByRole("button", { name: "Salvar alterações e restaurar" }).focus();
+  view.rerender(<SceneVersionHistoryPanel {...panelProps} hasUnsavedContent={false} onRestoreVersion={restore} />);
+  expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
+  expect(restore).not.toHaveBeenCalled();
+});
+
+test("cancel after a denied refetch focuses an available control", async () => {
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Texto sintético", false, 0));
+  const restore = vi.fn();
+  const view = renderPanel({ onRestoreVersion: restore });
+  await screen.findByText("Texto antigo completo");
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  apiMocks.listSceneVersions.mockRejectedValue(new ApiError("Synthetic denied", 403));
+  await act(async () => { await view.queryClient.refetchQueries({ queryKey: queryKeys.sceneVersions(sceneForPlanning.id), exact: true }); });
+  await screen.findByText("Nao foi possivel carregar o historico.");
+  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  expect(screen.getByRole("button", { name: "Fechar" })).toHaveFocus();
+  expect(restore).not.toHaveBeenCalled();
+});
+
 test("load more requests the next history page and appends older versions", async () => {
   apiMocks.listSceneVersions.mockImplementation((_sceneId: string, page = 0) =>
     Promise.resolve(page === 0 ? versionPage("version-1", "Texto recente", true, 0) : versionPage("version-2", "Texto antigo", false, 1))

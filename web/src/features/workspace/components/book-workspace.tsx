@@ -2,7 +2,7 @@
 
 import { isSessionValidationPending } from "@/features/auth/session-validation";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -74,6 +74,41 @@ function outlineHasScene(outline: BookOutline, sceneId: string) {
   );
 }
 
+/** Find an actually visible character when the browser has no point-to-caret API. */
+function visibleTextRange(editor: HTMLElement, y: number): Range | null {
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  let node: Node | null;
+  let nearest: { text: Text; midpoint: number; distance: number } | null = null;
+  while ((node = walker.nextNode())) {
+    const text = node as Text;
+    if (!text.length) continue;
+    const whole = document.createRange();
+    whole.selectNodeContents(text);
+    for (const rect of Array.from(whole.getClientRects())) {
+      const distance = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+      if (!nearest || distance < nearest.distance) nearest = { text, midpoint: (rect.top + rect.bottom) / 2, distance };
+    }
+  }
+  if (nearest) {
+    const { text, midpoint } = nearest;
+    let low = 0;
+    let high = text.length - 1;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      const probe = document.createRange();
+      probe.setStart(text, middle);
+      probe.setEnd(text, middle + 1);
+      if (probe.getBoundingClientRect().bottom < midpoint) low = middle + 1;
+      else high = middle;
+    }
+    const result = document.createRange();
+    result.setStart(text, low);
+    result.collapse(true);
+    return result;
+  }
+  return null;
+}
+
 export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -88,8 +123,104 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
     }
   }, [mode]);
   const [isFocusMode, setIsFocusMode] = useState(false);
-  const [isFullscreenAvailable, setIsFullscreenAvailable] = useState(false);
-  const [isFullscreenActive, setIsFullscreenActive] = useState(false);
+  const [focusTracking, setFocusTracking] = useState(false);
+  const [isOutlineCollapsed, setIsOutlineCollapsed] = useState(false);
+  const outlineId = useId();
+  const focusRequestedRef = useRef(false);
+  const nativeFullscreenOwnedRef = useRef(false);
+  const nativeFullscreenPendingRef = useRef(false);
+  const workspaceRef = useRef<HTMLElement>(null);
+  const scrollAnchorRef = useRef<{ element: HTMLElement; top: number; range: Range | null; rangeTop: number } | null>(null);
+  const exitResizeAnchorRef = useRef<typeof scrollAnchorRef.current>(null);
+  useEffect(() => {
+    if (!focusTracking || isFocusMode) return;
+    const timeout = window.setTimeout(() => { exitResizeAnchorRef.current = null; setFocusTracking(false); }, 1500);
+    return () => window.clearTimeout(timeout);
+  }, [focusTracking, isFocusMode]);
+  const captureScrollAnchor = useCallback(() => {
+    const element = workspaceRef.current?.querySelector<HTMLElement>('[data-testid="scene-scrollport"]');
+    if (!element) return;
+    const editor = element.querySelector<HTMLElement>('[data-testid="scene-content-editor"]');
+    const viewport = element.getBoundingClientRect();
+    const selection = window.getSelection();
+    let range = selection?.rangeCount && editor?.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
+    const selectedRect = range?.getBoundingClientRect();
+    if (!selectedRect || selectedRect.top < viewport.top || selectedRect.top > viewport.bottom) {
+      const editorRect = editor?.getBoundingClientRect();
+      const x = editorRect ? Math.max(viewport.left, editorRect.left) + Math.min(viewport.right - viewport.left, editorRect.width) / 2 : 0;
+      const y = (viewport.top + viewport.bottom) / 2;
+      const caret = document.caretPositionFromPoint?.(x, y);
+      let visibleRange: Range | null = null;
+      if (caret) {
+        visibleRange = document.createRange();
+        visibleRange.setStart(caret.offsetNode, caret.offset);
+        visibleRange.collapse(true);
+      } else {
+        visibleRange = document.caretRangeFromPoint?.(x, y) ?? null;
+      }
+      if ((!visibleRange || !editor?.contains(visibleRange.startContainer)) && editor) {
+        visibleRange = visibleTextRange(editor, y);
+      }
+      range = visibleRange && editor?.contains(visibleRange.startContainer) ? visibleRange : null;
+    }
+    scrollAnchorRef.current = { element, top: element.scrollTop, range, rangeTop: range?.getBoundingClientRect().top ?? 0 };
+  }, []);
+  useLayoutEffect(() => {
+    const anchor = scrollAnchorRef.current;
+    scrollAnchorRef.current = null;
+    if (!anchor?.element.isConnected) return;
+    const nextTop = anchor.range?.getBoundingClientRect().top;
+    anchor.element.scrollTop = nextTop !== undefined && anchor.rangeTop !== 0 && nextTop !== 0
+      ? anchor.element.scrollTop + nextTop - anchor.rangeTop : anchor.top;
+  }, [isFocusMode, isOutlineCollapsed]);
+  useEffect(() => {
+    if (!focusTracking || mode !== "scenes") return;
+    const element = workspaceRef.current?.querySelector<HTMLElement>('[data-testid="scene-scrollport"]');
+    if (!element) return;
+    let anchor: typeof scrollAnchorRef.current = null;
+    let frame = 0;
+    let interactionPending = false;
+    function refresh() {
+      captureScrollAnchor();
+      anchor = scrollAnchorRef.current;
+      scrollAnchorRef.current = null;
+    }
+    function afterInteraction() {
+      exitResizeAnchorRef.current = null;
+      interactionPending = true;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => { refresh(); interactionPending = false; });
+    }
+    function resize() {
+      if (interactionPending) { refresh(); return; }
+      const chosen = exitResizeAnchorRef.current ?? anchor;
+      exitResizeAnchorRef.current = null;
+      const range = chosen?.range;
+      if (chosen && range && chosen.element.isConnected && range.startContainer.isConnected) {
+        const next = range.getBoundingClientRect().top;
+        if (next && chosen.rangeTop) chosen.element.scrollTop += next - chosen.rangeTop;
+      }
+      refresh();
+    }
+    refresh();
+    element.addEventListener("scroll", refresh, { passive: true });
+    window.addEventListener("resize", resize);
+    window.addEventListener("wheel", afterInteraction, { passive: true });
+    window.addEventListener("touchstart", afterInteraction, { passive: true });
+    window.addEventListener("pointerdown", afterInteraction, { passive: true });
+    window.addEventListener("keydown", afterInteraction);
+    document.addEventListener("selectionchange", refresh);
+    return () => {
+      cancelAnimationFrame(frame);
+      element.removeEventListener("scroll", refresh);
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("wheel", afterInteraction);
+      window.removeEventListener("touchstart", afterInteraction);
+      window.removeEventListener("pointerdown", afterInteraction);
+      window.removeEventListener("keydown", afterInteraction);
+      document.removeEventListener("selectionchange", refresh);
+    };
+  }, [captureScrollAnchor, focusTracking, mode, selectedSceneId]);
   const [planningPanelOpenIntent, setPlanningPanelOpenIntent] = useState<PlanningPanelOpenIntent | null>(null);
   const outlineQuery = useQuery({
     queryKey: queryKeys.outline(bookId),
@@ -126,7 +257,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   const isScenesFocusMode = mode === "scenes" && isFocusMode;
 
   const exitNativeFullscreen = useCallback(() => {
-    if (typeof document === "undefined" || !document.fullscreenElement || !document.exitFullscreen) {
+    if (typeof document === "undefined" || !nativeFullscreenOwnedRef.current || document.fullscreenElement !== document.documentElement || !document.exitFullscreen) {
       return;
     }
 
@@ -138,15 +269,32 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
       return;
     }
 
+    captureScrollAnchor();
+    focusRequestedRef.current = true;
+    setFocusTracking(true);
     setIsFocusMode(true);
     writeStoredFocusMode(true);
-  }, [mode, selectedSceneId]);
+    const root = document.documentElement;
+    if (!document.fullscreenElement && typeof root.requestFullscreen === "function" && typeof document.exitFullscreen === "function") {
+      nativeFullscreenPendingRef.current = true;
+      void root.requestFullscreen().then(() => {
+        nativeFullscreenPendingRef.current = false;
+        if (document.fullscreenElement === root) {
+          nativeFullscreenOwnedRef.current = true;
+          if (!focusRequestedRef.current) exitNativeFullscreen();
+        }
+      }).catch(() => { nativeFullscreenPendingRef.current = false; });
+    }
+  }, [captureScrollAnchor, exitNativeFullscreen, mode, selectedSceneId]);
 
   const handleExitFocusMode = useCallback(() => {
+    captureScrollAnchor();
+    if (nativeFullscreenOwnedRef.current) exitResizeAnchorRef.current = scrollAnchorRef.current;
+    focusRequestedRef.current = false;
     setIsFocusMode(false);
     writeStoredFocusMode(false);
     exitNativeFullscreen();
-  }, [exitNativeFullscreen]);
+  }, [captureScrollAnchor, exitNativeFullscreen]);
 
   const handleToggleFocusMode = useCallback(() => {
     if (mode !== "scenes" || !selectedSceneId) {
@@ -161,24 +309,6 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
     handleEnterFocusMode();
   }, [handleEnterFocusMode, handleExitFocusMode, isFocusMode, mode, selectedSceneId]);
 
-  const handleToggleFullscreen = useCallback(() => {
-    if (typeof document === "undefined") {
-      return;
-    }
-
-    if (document.fullscreenElement) {
-      exitNativeFullscreen();
-      return;
-    }
-
-    const root = document.documentElement;
-    if (!root.requestFullscreen) {
-      return;
-    }
-
-    void root.requestFullscreen().catch(() => undefined);
-  }, [exitNativeFullscreen]);
-
   function handleModeChange(nextMode: WorkspaceMode) {
     if (nextMode === mode) return;
     setMode(nextMode);
@@ -190,6 +320,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
   const handleSelectScene = useCallback(
     (sceneId: string | null, replaceHistory = false) => {
+      setFocusTracking(false);
       setSelectedSceneId(sceneId);
       setMode("scenes");
       const href = workspaceHref(bookId, searchParams, "scenes", sceneId);
@@ -286,6 +417,8 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
   useEffect(() => {
     if (mode === "scenes" && selectedSceneId && readStoredFocusMode()) {
+      focusRequestedRef.current = true;
+      setFocusTracking(true);
       setIsFocusMode(true);
     }
   }, [mode, selectedSceneId]);
@@ -295,18 +428,29 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
       return;
     }
 
-    setIsFullscreenAvailable(
-      typeof document.documentElement.requestFullscreen === "function" && typeof document.exitFullscreen === "function"
-    );
-
     function handleFullscreenChange() {
-      setIsFullscreenActive(Boolean(document.fullscreenElement));
+      if (nativeFullscreenPendingRef.current && document.fullscreenElement === document.documentElement) {
+        nativeFullscreenOwnedRef.current = true;
+      } else if (nativeFullscreenOwnedRef.current && document.fullscreenElement !== document.documentElement) {
+        nativeFullscreenOwnedRef.current = false;
+        if (focusRequestedRef.current) {
+          captureScrollAnchor();
+          exitResizeAnchorRef.current = scrollAnchorRef.current;
+          focusRequestedRef.current = false;
+          setIsFocusMode(false);
+          writeStoredFocusMode(false);
+        }
+      }
     }
 
     handleFullscreenChange();
     document.addEventListener("fullscreenchange", handleFullscreenChange);
-    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange);
-  }, []);
+    return () => {
+      document.removeEventListener("fullscreenchange", handleFullscreenChange);
+      focusRequestedRef.current = false;
+      exitNativeFullscreen();
+    };
+  }, [captureScrollAnchor, exitNativeFullscreen]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -323,7 +467,8 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
         return;
       }
 
-      if (event.key === "Escape" && isScenesFocusMode && !isKeyboardEventFromInteractiveTarget(event.target, false)) {
+      if (event.key === "Escape" && isScenesFocusMode && !event.isComposing && !event.defaultPrevented &&
+          !isKeyboardEventFromInteractiveTarget(event.target, true)) {
         handleExitFocusMode();
       }
     }
@@ -333,7 +478,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   }, [handleExitFocusMode, handleToggleFocusMode, isScenesFocusMode]);
 
   return (
-    <main className={`grid min-h-0 flex-1 overflow-hidden bg-zinc-50 text-zinc-950 ${
+    <main ref={workspaceRef} className={`grid min-h-0 flex-1 overflow-hidden bg-zinc-50 text-zinc-950 ${isScenesFocusMode ? "fixed inset-0 z-40" : ""} ${
       isScenesFocusMode
         ? capabilitiesUnavailable ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]"
         : capabilitiesUnavailable ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"
@@ -361,17 +506,22 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
         </div>
       ) : null}
 
-      <div className={`grid min-h-0 min-w-0 grid-cols-1 overflow-hidden ${isScenesFocusMode ? "" : "md:grid-cols-[340px_minmax(0,1fr)]"}`}>
+      <div className={`grid min-h-0 min-w-0 grid-cols-1 overflow-hidden ${isScenesFocusMode ? "" : isOutlineCollapsed && mode === "scenes" ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[340px_minmax(0,1fr)]"}`}>
         {mode === "scenes" ? (
-          <div hidden={isScenesFocusMode} className="min-h-0 min-w-0 overflow-hidden border-b border-line-subtle bg-surface-panel md:border-b-0 md:border-r">
+          <div hidden={isScenesFocusMode} className={`${isScenesFocusMode ? "hidden" : "grid"} min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden border-b border-line-subtle bg-surface-panel md:border-b-0 md:border-r`}>
+            <button type="button" aria-label={isOutlineCollapsed ? "Expandir estrutura" : "Recolher estrutura"} aria-expanded={!isOutlineCollapsed} aria-controls={outlineId} onClick={() => { captureScrollAnchor(); setIsOutlineCollapsed(value => !value); }} className="m-1 inline-flex min-h-control-compact w-10 items-center justify-center rounded-editorial-control text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            </button>
+            <div id={outlineId} hidden={isOutlineCollapsed} className="min-h-0 min-w-0 overflow-hidden">
             <OutlineSidebar
               bookId={bookId}
               selectedSceneId={selectedSceneId}
-              isVisible={!isScenesFocusMode}
+              isVisible={!isScenesFocusMode && !isOutlineCollapsed}
               canMutateStructure={canMutateStructure}
               capabilitiesUnavailable={capabilitiesUnavailable}
               onSelectScene={handleSelectScene}
             />
+            </div>
           </div>
         ) : null}
 
@@ -406,11 +556,8 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
               canRequestAnalysis={canRequestSceneAnalysis}
               canMutateStructure={canMutateStructure}
               isFocusMode={isScenesFocusMode}
-              isFullscreenAvailable={isFullscreenAvailable}
-              isFullscreenActive={isFullscreenActive}
               onEnterFocusMode={handleEnterFocusMode}
               onExitFocusMode={handleExitFocusMode}
-              onToggleFullscreen={handleToggleFullscreen}
               onSceneDeleted={handleSceneDeleted}
               planningPanelOpenIntent={planningPanelOpenIntent}
             />

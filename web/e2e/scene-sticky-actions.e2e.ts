@@ -46,6 +46,12 @@ test("formatting and saving stay reachable in a long scene without a viewport ju
   const scrollport = editor.locator("xpath=ancestor::*[contains(@class, 'overflow-y-auto')][1]");
   const initialScroll = await scrollport.evaluate((element) => element.scrollTop);
   expect(initialScroll).toBeGreaterThan(100);
+  const scrollportBounds = await scrollport.boundingBox();
+  const toolbarBounds = await toolbar.boundingBox();
+  expect(scrollportBounds).not.toBeNull();
+  expect(toolbarBounds).not.toBeNull();
+  // The manuscript scrolls beneath the toolbar, never in a visible strip above it.
+  expect(Math.abs(toolbarBounds!.y - scrollportBounds!.y)).toBeLessThanOrEqual(2);
 
   const selected = await paragraph.evaluate((element) => {
     const textNode = element.firstChild;

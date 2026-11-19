@@ -432,7 +432,7 @@ describe("BookWorkspace focus mode", () => {
     expect(await screen.findByText("Livro")).toBeInTheDocument();
   });
 
-  test("mostra tela cheia em foco e sai da tela cheia ao sair do foco", async () => {
+  test("modo foco entra e sai de fullscreen sem controle redundante", async () => {
     renderWithClient(<BookWorkspace bookId="book-1" />);
 
     await screen.findByText("Livro");
@@ -440,15 +440,95 @@ describe("BookWorkspace focus mode", () => {
     expect(await screen.findByRole("heading", { name: sceneForPlanning.title })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
-    expect(await screen.findByRole("button", { name: "Tela cheia" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Tela cheia" }));
     expect(requestFullscreen).toHaveBeenCalled();
-    expect(await screen.findByRole("button", { name: "Sair da tela cheia" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Tela cheia" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Sair do foco" }));
     expect(exitFullscreen).toHaveBeenCalled();
     expect(await screen.findByText("Livro")).toBeInTheDocument();
+  });
+
+  test("recolhimento da árvore é independente do foco e preserva o editor", async () => {
+    renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    const editor = await screen.findByRole("textbox", { name: "Editor de conteúdo" });
+    const draft = screen.getByRole("textbox", { name: "Nova seção" });
+    fireEvent.change(draft, { target: { value: "Seção pendente" } });
+    fireEvent.click(screen.getByRole("button", { name: "Recolher estrutura" }));
+    expect(draft).not.toBeVisible();
+    expect(screen.getByRole("button", { name: "Expandir estrutura" })).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sair do foco" }));
+    expect(draft).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Expandir estrutura" }));
+    expect(draft).toBeVisible();
+    expect(draft).toHaveValue("Seção pendente");
+    expect(screen.getByRole("textbox", { name: "Editor de conteúdo" })).toBe(editor);
+  });
+
+  test("saída de fullscreen pelo navegador também encerra foco", async () => {
+    renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    expect(screen.getByRole("button", { name: "Sair do foco" })).toBeVisible();
+    fullscreenElement = null;
+    fireEvent(document, new Event("fullscreenchange"));
+    expect(await screen.findByRole("button", { name: "Modo foco" })).toBeVisible();
+  });
+
+  test("sem API fullscreen, foco continua disponível e restaura a interface", async () => {
+    Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: undefined });
+    renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    expect(screen.getByRole("button", { name: "Sair do foco" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Sair do foco" }));
+    expect(screen.getByRole("button", { name: "Modo foco" })).toBeVisible();
+  });
+
+  test("desmontar encerra apenas o fullscreen iniciado pelo foco", async () => {
+    const view = renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    view.unmount();
+    expect(exitFullscreen).toHaveBeenCalledOnce();
+  });
+
+  test("fullscreen que conclui depois da desmontagem é encerrado", async () => {
+    let finish!: () => void;
+    requestFullscreen.mockImplementation(() => new Promise<void>(resolve => { finish = () => {
+      fullscreenElement = document.documentElement;
+      resolve();
+    }; }));
+    const view = renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    view.unmount();
+    await act(async () => finish());
+    expect(exitFullscreen).toHaveBeenCalledOnce();
+  });
+
+  test("erro de cena em foco mantém saída acessível", async () => {
+    const view = renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    mocks.getScene.mockRejectedValue(new Error("synthetic"));
+    await act(async () => { await view.queryClient.refetchQueries({ queryKey: queryKeys.scene(sceneForPlanning.id) }); });
+    await screen.findByRole("button", { name: "Tentar novamente" });
+    fireEvent.click(screen.getByRole("button", { name: "Sair do foco" }));
+    expect(screen.getByRole("button", { name: "Recolher estrutura" })).toBeVisible();
+  });
+
+  test("API fullscreen parcial usa fallback e Escape no editor sai do foco", async () => {
+    Object.defineProperty(document, "exitFullscreen", { configurable: true, value: undefined });
+    renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
+    const editor = await screen.findByRole("textbox", { name: "Editor de conteúdo" });
+    fireEvent.click(screen.getByRole("button", { name: "Modo foco" }));
+    expect(requestFullscreen).not.toHaveBeenCalled();
+    const editable = document.createElement("div");
+    editable.contentEditable = "true";
+    editor.parentElement!.appendChild(editable);
+    fireEvent.keyDown(editable, { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Modo foco" })).toBeVisible();
   });
 });
 

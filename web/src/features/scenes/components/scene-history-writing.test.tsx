@@ -42,7 +42,6 @@ beforeEach(() => {
   api.listSceneVersions.mockResolvedValue({ items: [detail], page: 0, size: 20, hasNext: false });
   api.getSceneVersion.mockResolvedValue(detail);
   api.restoreSceneVersion.mockResolvedValue(restored);
-  vi.spyOn(window, "confirm").mockReturnValue(true);
 });
 afterEach(() => {
   vi.useRealTimers(); vi.restoreAllMocks();
@@ -140,6 +139,7 @@ test("restore sends the accepted revision and applies content only after a backe
   const { editable } = await mount();
   const { dialog } = await openHistory();
   fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar restauração" }));
   await waitFor(() => expect(api.restoreSceneVersion).toHaveBeenCalledWith(scene.id, detail.id, {
     expectedContentRevision: 3, operationId: expect.any(String),
   }));
@@ -240,6 +240,7 @@ test("a no-op restore may return the same valid revision, as the backend contrac
   await mount();
   const { dialog } = await openHistory();
   fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar restauração" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.getByTestId("scene-content-editor")).toHaveTextContent(scene.contentText!);
 });

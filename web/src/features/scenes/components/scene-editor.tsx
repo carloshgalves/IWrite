@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isSessionValidationCurrent, isSessionValidationPending, sessionValidationGeneration, subscribeSessionValidation } from "@/features/auth/session-validation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -47,11 +47,8 @@ type SceneEditorProps = {
   canMutateStructure: boolean;
   canRequestAnalysis?: boolean;
   isFocusMode?: boolean;
-  isFullscreenAvailable?: boolean;
-  isFullscreenActive?: boolean;
   onEnterFocusMode?: () => void;
   onExitFocusMode?: () => void;
-  onToggleFullscreen?: () => void;
   onSceneDeleted: () => void;
   planningPanelOpenIntent?: PlanningPanelOpenIntent | null;
 };
@@ -106,11 +103,8 @@ export function SceneEditor({
   canMutateStructure,
   canRequestAnalysis = false,
   isFocusMode = false,
-  isFullscreenAvailable = false,
-  isFullscreenActive = false,
   onEnterFocusMode,
   onExitFocusMode,
-  onToggleFullscreen,
   onSceneDeleted,
   planningPanelOpenIntent = null,
 }: SceneEditorProps) {
@@ -929,8 +923,12 @@ export function SceneEditor({
     window.localStorage.setItem(PLANNING_PANEL_STORAGE_KEY, String(isOpen));
   }
 
+  function withFocusExit(content: ReactNode) {
+    return isFocusMode ? <div className="h-full overflow-y-auto"><div className="flex justify-end p-3"><Button type="button" onClick={onExitFocusMode}>Sair do foco</Button></div>{content}</div> : content;
+  }
+
   if (!sceneId) {
-    return (
+    return withFocusExit(
       <SceneEmptyState
         title="Selecione uma cena"
         description="Selecione uma cena no esboço ou crie uma nova cena para começar a escrever."
@@ -942,19 +940,19 @@ export function SceneEditor({
   // Refetches with a currently valid projection leave the mounted editor intact (caret, drafts,
   // scroll); an error must withhold cached scene content until the server confirms access again.
   if (sceneQuery.isLoading) {
-    return <SceneLocalPlaceholder state="loading" />;
+    return withFocusExit(<SceneLocalPlaceholder state="loading" />);
   }
 
   if (sceneQuery.isError) {
-    return <SceneLocalPlaceholder state="error" onRetry={() => void sceneQuery.refetch()} />;
+    return withFocusExit(<SceneLocalPlaceholder state="error" onRetry={() => void sceneQuery.refetch()} />);
   }
 
   const scene = sceneQuery.data?.id === sceneId ? sceneQuery.data : null;
 
   if (!scene) {
-    return sceneQuery.isFetching
+    return withFocusExit(sceneQuery.isFetching
       ? <SceneLocalPlaceholder state="loading" />
-      : <SceneLocalPlaceholder state="empty" onRetry={() => void sceneQuery.refetch()} />;
+      : <SceneLocalPlaceholder state="empty" onRetry={() => void sceneQuery.refetch()} />);
   }
 
   const activeContentMutationSceneId = contentMutation.variables?.targetSceneId;
@@ -976,7 +974,7 @@ export function SceneEditor({
                 : "empty";
 
   if (contentSyncState === "loading" || acceptedContentRevision === null) {
-    return <SceneLocalPlaceholder state="loading" label="Preparando editor..." />;
+    return withFocusExit(<SceneLocalPlaceholder state="loading" label="Preparando editor..." />);
   }
 
   const contentSaveStatus: ContentSaveStatus =
@@ -987,9 +985,9 @@ export function SceneEditor({
         : contentSyncState;
 
   return (
-    <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain bg-surface-canvas ${isFocusMode ? "p-2 md:p-4 lg:p-6" : "p-4 md:p-6 lg:p-8"}`}>
+    <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain [overflow-anchor:none] bg-surface-canvas ${isFocusMode ? "px-2 md:px-4 lg:px-6" : "px-4 md:px-6 lg:px-8"}`}>
       <Card
-        className={`mx-auto grid min-h-full min-w-0 border-line-subtle bg-surface-panel ${
+        className={`mx-auto grid min-h-full min-w-0 border-line-subtle bg-surface-panel ${isFocusMode ? "my-2 md:my-4 lg:my-6" : "my-4 md:my-6 lg:my-8"} ${
           isFocusMode
             ? "max-w-6xl grid-rows-[auto_auto_auto] shadow-editorial-panel"
             : "max-w-7xl grid-rows-[auto_auto_auto_auto_auto] shadow-editorial-raised"
@@ -1007,11 +1005,8 @@ export function SceneEditor({
           deletePending={deleteMutation.isPending}
           deleteError={deleteMutation.isError}
           isFocusMode={isFocusMode}
-          isFullscreenAvailable={isFullscreenAvailable}
-          isFullscreenActive={isFullscreenActive}
           onEnterFocusMode={onEnterFocusMode}
           onExitFocusMode={onExitFocusMode}
-          onToggleFullscreen={onToggleFullscreen}
           onSaveContent={() => handleSaveContent(scene.id)}
           onOpenHistory={() => {
             setRestoreError(null);
@@ -1119,6 +1114,7 @@ export function SceneEditor({
             isError={contentMutation.isError}
             saveStatus={contentSaveStatus}
             isFocusMode={isFocusMode}
+            onEscapeFocusMode={onExitFocusMode}
             onSaveContent={() => handleSaveContent(scene.id)}
             onContentChange={(sourceSceneId, nextContentJson, nextContentText) => {
               if (sourceSceneId !== activeSceneIdRef.current || !hasCurrentContentAuthority(sourceSceneId) || recoverableDrafts.length) {

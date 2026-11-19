@@ -1,4 +1,7 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { chromium, expect, test, type Locator, type Page } from "@playwright/test";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { sceneForPlanning } from "../src/test/fixtures";
 
 const contentText = Array.from({ length: 120 }, (_, i) => `Parágrafo sintético ${i + 1} para histórico.`).join("\n");
@@ -8,7 +11,7 @@ const versions = Array.from({ length: 24 }, (_, i) => ({
   createdAt: "2026-11-13T10:00:00Z", contentTextPreview: `Prévia sintética ${i} ${"palavra".repeat(40)}`,
 }));
 
-test.beforeEach(async ({ page }) => {
+async function stubScene(page: Page) {
   await page.route("**/api/scenes/**", async route => {
     expect(route.request().method()).toBe("GET");
     const path = new URL(route.request().url()).pathname;
@@ -18,6 +21,313 @@ test.beforeEach(async ({ page }) => {
         : { ...sceneForPlanning, id: "synthetic-history", contentJson: null, contentText, contentRevision: 3 };
     await route.fulfill({ json });
   });
+}
+
+async function stubWorkspace(page: Page) {
+  await page.route("**/api/books/book-1/{characters,locations,items}", route => route.fulfill({ json: [] }));
+  await page.route("**/api/books/book-1", route => route.fulfill({ json: { id: "book-1", title: "Livro sintético", relationship: "OWNER", capabilities: ["READ_MANUSCRIPT", "MUTATE_MANUSCRIPT_STRUCTURE"] } }));
+  await page.route("**/api/books/book-1/outline", route => route.fulfill({ json: { id: "book-1", title: "Livro sintético", status: "WRITING", wordCount: 120, sections: [{ id: "section-1", title: "Parte sintética", type: "PART", sortOrder: 0, wordCount: 120, chapters: [{ id: "chapter-1", title: "Capítulo sintético", sortOrder: 0, wordCount: 120, scenes: [{ id: "synthetic-history", title: "Cena sintética", status: "DRAFT", sortOrder: 0, wordCount: 120 }] }] }] } }));
+}
+
+test.beforeEach(async ({ page }) => { await stubScene(page); });
+
+async function expectToolbarAtTop(page: Page) {
+  const editor = page.getByTestId("scene-content-editor");
+  const scrollport = page.getByTestId("scene-scrollport");
+  const toolbar = page.getByRole("toolbar", { name: "Ferramentas de escrita" });
+  await editor.locator("p").nth(80).scrollIntoViewIfNeeded();
+  expect(await scrollport.evaluate(element => element.scrollTop)).toBeGreaterThan(100);
+  const [viewport, controls] = await Promise.all([scrollport.boundingBox(), toolbar.boundingBox()]);
+  expect(viewport).not.toBeNull();
+  expect(controls).not.toBeNull();
+  expect(Math.abs(controls!.y - viewport!.y)).toBeLessThanOrEqual(2);
+  expect(controls!.y + controls!.height).toBeLessThanOrEqual(viewport!.y + viewport!.height);
+}
+
+test("scene toolbar leaves no visible manuscript above it during long scrolling", async ({ page }) => {
+  await page.goto("/history");
+  const editor = page.getByTestId("scene-content-editor");
+  await editor.evaluate(element => { element.dataset.identity = "original"; });
+  await expectToolbarAtTop(page);
+  await page.getByRole("button", { name: "Modo foco" }).click();
+  await expectToolbarAtTop(page);
+  await expect(editor).toHaveAttribute("data-identity", "original");
+});
+
+test("scene toolbar remains at the scrollport edge at real 200% browser zoom", async () => {
+  const temporary = mkdtempSync(join(tmpdir(), "iwrite355-zoom-"));
+  const extension = join(temporary, "extension");
+  mkdirSync(extension);
+  writeFileSync(join(extension, "manifest.json"), JSON.stringify({ manifest_version: 3, name: "Synthetic zoom probe", version: "1.0", permissions: ["tabs"], background: { service_worker: "background.js" } }));
+  writeFileSync(join(extension, "background.js"), "chrome.runtime.onInstalled.addListener(() => {});");
+  let context;
+  try {
+    context = await chromium.launchPersistentContext(join(temporary, "profile"), {
+      executablePath: process.env.E2E_BROWSER_EXECUTABLE, channel: "chromium", headless: true, viewport: { width: 1440, height: 900 },
+      ignoreDefaultArgs: ["--disable-extensions"], args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+    });
+    const page = await context.newPage();
+    await stubScene(page);
+    await page.goto("http://127.0.0.1:3100/history");
+    await page.bringToFront();
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent("serviceworker");
+    const zoom = await worker.evaluate(async () => {
+      // @ts-expect-error Chrome extension API exists in the extension worker.
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      // @ts-expect-error Chrome extension API exists in the extension worker.
+      await chrome.tabs.setZoom(tab.id, 2);
+      // @ts-expect-error Chrome extension API exists in the extension worker.
+      return chrome.tabs.getZoom(tab.id);
+    });
+    expect(zoom).toBe(2);
+    await expect.poll(() => page.evaluate(() => ({ width: innerWidth, dpr: devicePixelRatio }))).toEqual({ width: 720, dpr: 2 });
+    await expectToolbarAtTop(page);
+    await page.getByRole("button", { name: "Modo foco" }).evaluate(element => element.focus({ preventScroll: true }));
+    await page.keyboard.press("Enter");
+    await expectToolbarAtTop(page);
+  } finally {
+    await context?.close();
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});
+
+for (const native of [false, true]) {
+  test(`workspace preserves long writing across sidebar and focus (${native ? "native fullscreen" : "fallback"})`, async ({ page }) => {
+    if (!native) await page.addInitScript(() => { Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: undefined }); });
+    await stubWorkspace(page);
+    await page.route("**/api/scenes/**/content", route => route.abort("failed"));
+    await page.goto("/workspace");
+    const editor = page.getByTestId("scene-content-editor");
+    const scrollport = page.getByTestId("scene-scrollport");
+    await expect(editor.locator("p")).toHaveCount(120);
+    await page.getByRole("button", { name: "Expandir planejamento da cena" }).click();
+    await editor.evaluate(element => { element.dataset.identity = "original"; });
+    const paragraph = editor.locator("p").nth(80);
+    await paragraph.scrollIntoViewIfNeeded();
+    await paragraph.click();
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(" rascunho-sintetico");
+    await expect(paragraph).toContainText("rascunho-sintetico");
+    await expect.poll(() => page.evaluate(() => Object.values(localStorage).some(value => value.includes("rascunho-sintetico")))).toBe(true);
+    await paragraph.evaluate(element => {
+      element.closest<HTMLElement>('[contenteditable="true"]')?.focus({ preventScroll: true });
+      window.getSelection()?.setBaseAndExtent(element.firstChild!, 0, element.firstChild!, 9);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    const before = await scrollport.evaluate(element => element.scrollTop);
+    const beforeParagraph = await paragraph.boundingBox();
+    await page.getByRole("button", { name: "Recolher estrutura" }).click();
+    await page.getByRole("button", { name: "Expandir estrutura" }).click();
+    await page.getByRole("button", { name: "Modo foco" }).evaluate(element => element.focus({ preventScroll: true }));
+    await page.keyboard.press("Enter");
+    const inFocusParagraph = await paragraph.boundingBox();
+    expect(Math.abs(inFocusParagraph!.y - beforeParagraph!.y)).toBeLessThan(12);
+    if (native) {
+      await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+      await page.evaluate(() => document.exitFullscreen());
+      await expect(page.getByRole("button", { name: "Modo foco" })).toBeVisible();
+    } else {
+      await editor.evaluate(element => element.focus({ preventScroll: true }));
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: "Modo foco" })).toBeVisible();
+    }
+    await expect(editor).toHaveAttribute("data-identity", "original");
+    await expect(paragraph).toContainText("rascunho-sintetico");
+    expect(await page.evaluate(() => Object.values(localStorage).some(value => value.includes("rascunho-sintetico")))).toBe(true);
+    await editor.evaluate(element => element.focus({ preventScroll: true }));
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Parágrafo");
+    const after = await scrollport.evaluate(element => element.scrollTop);
+    const afterParagraph = await paragraph.boundingBox();
+    expect(Math.abs(after - before)).toBeLessThan(12);
+    expect(Math.abs(afterParagraph!.y - beforeParagraph!.y)).toBeLessThan(12);
+  });
+}
+
+for (const { withoutCaretApis, spanning } of [{ withoutCaretApis: false, spanning: false }, { withoutCaretApis: true, spanning: false }, { withoutCaretApis: false, spanning: true }]) test(`focus keeps the visible passage when ${spanning ? "selection spans the viewport" : `caret is offscreen and APIs are ${withoutCaretApis ? "unavailable" : "available"}`}`, async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.addInitScript(() => { Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: undefined }); });
+  if (withoutCaretApis) await page.addInitScript(() => {
+    (window as Window & { originalCaretRange?: typeof document.caretRangeFromPoint }).originalCaretRange = document.caretRangeFromPoint.bind(document);
+    Object.defineProperty(document, "caretRangeFromPoint", { configurable: true, value: undefined });
+    Object.defineProperty(document, "caretPositionFromPoint", { configurable: true, value: undefined });
+  });
+  await stubWorkspace(page);
+  await page.route("**/api/scenes/synthetic-history", route => route.fulfill({ json: {
+    ...sceneForPlanning, id: "synthetic-history", contentJson: null, contentRevision: 3,
+    contentText: Array.from({ length: 120 }, (_, i) => `Parágrafo ${i + 1} ${"texto sintético longo ".repeat(8)}`).join("\n"),
+  } }));
+  await page.goto("/workspace");
+  const editor = page.getByTestId("scene-content-editor");
+  await expect(editor.locator("p")).toHaveCount(120);
+  const first = editor.locator("p").first();
+  await first.evaluate((element, spanningSelection) => {
+    element.closest<HTMLElement>('[contenteditable="true"]')?.focus({ preventScroll: true });
+    const last = element.parentElement!.querySelectorAll("p")[119];
+    window.getSelection()?.setBaseAndExtent(element.firstChild!, 0, spanningSelection ? last.firstChild! : element.firstChild!, spanningSelection ? 5 : 0);
+  }, spanning);
+  const passage = editor.locator("p").nth(80);
+  await passage.scrollIntoViewIfNeeded();
+  const before = await page.evaluate(withoutApis => {
+    const scroll = document.querySelector<HTMLElement>('[data-testid="scene-scrollport"]')!;
+    const text = document.querySelector<HTMLElement>('[data-testid="scene-content-editor"]')!;
+    const viewport = scroll.getBoundingClientRect();
+    const bounds = text.getBoundingClientRect();
+    const x = Math.max(viewport.left, bounds.left) + Math.min(viewport.width, bounds.width) / 2;
+    const y = (viewport.top + viewport.bottom) / 2;
+    let range = withoutApis ? (window as Window & { originalCaretRange?: typeof document.caretRangeFromPoint }).originalCaretRange?.(x, y) ?? null : document.caretRangeFromPoint(x, y);
+    if (!range) {
+      const block = Array.from(text.querySelectorAll("p")).find(node => { const rect = node.getBoundingClientRect(); return rect.top <= y && rect.bottom >= y; })!;
+      range = document.createRange(); range.selectNodeContents(block); range.collapse(true);
+    }
+    (window as Window & { syntheticAnchor?: Range }).syntheticAnchor = range;
+    return range.getBoundingClientRect().top;
+  }, withoutCaretApis);
+  await page.getByRole("button", { name: "Modo foco" }).evaluate(element => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  const during = await page.evaluate(() => (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top);
+  expect(Math.abs(during - before)).toBeLessThanOrEqual(withoutCaretApis ? 32 : 12);
+  await editor.evaluate(element => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Escape");
+  const after = await page.evaluate(() => ({
+    top: (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top,
+    viewport: document.querySelector<HTMLElement>('[data-testid="scene-scrollport"]')!.getBoundingClientRect().toJSON(),
+  }));
+  // Different line wrapping can shift the original character by up to two lines;
+  // it must remain on screen and near the same reading position.
+  expect(after.top).toBeGreaterThan(after.viewport.top);
+  expect(after.top).toBeLessThan(after.viewport.bottom);
+  expect(Math.abs(after.top - before)).toBeLessThanOrEqual(64);
+});
+
+test("focus keeps a visible line in a long paragraph without caret APIs", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.addInitScript(() => {
+    (window as Window & { originalCaretRange?: typeof document.caretRangeFromPoint }).originalCaretRange = document.caretRangeFromPoint.bind(document);
+    Object.defineProperty(document, "caretRangeFromPoint", { configurable: true, value: undefined });
+    Object.defineProperty(document, "caretPositionFromPoint", { configurable: true, value: undefined });
+    Object.defineProperty(document.documentElement, "requestFullscreen", { configurable: true, value: undefined });
+  });
+  await stubWorkspace(page);
+  await page.route("**/api/scenes/synthetic-history", route => route.fulfill({ json: {
+    ...sceneForPlanning, id: "synthetic-history", contentJson: null, contentRevision: 3,
+    contentText: "Trecho sintético longo ".repeat(1600),
+  } }));
+  await page.goto("/workspace");
+  const editor = page.getByTestId("scene-content-editor");
+  await expect(editor.locator("p")).toHaveCount(1);
+  await editor.evaluate(element => {
+    element.focus({ preventScroll: true });
+    window.getSelection()?.setBaseAndExtent(element.querySelector("p")!.firstChild!, 0, element.querySelector("p")!.firstChild!, 0);
+  });
+  const scroll = page.getByTestId("scene-scrollport");
+  await scroll.evaluate(element => { element.scrollTop = element.scrollHeight / 2; });
+  const before = await page.evaluate(() => {
+    const area = document.querySelector<HTMLElement>('[data-testid="scene-scrollport"]')!.getBoundingClientRect();
+    const text = document.querySelector<HTMLElement>('[data-testid="scene-content-editor"]')!.getBoundingClientRect();
+    const range = (window as Window & { originalCaretRange?: typeof document.caretRangeFromPoint }).originalCaretRange!((text.left + text.right) / 2, (area.top + area.bottom) / 2)!;
+    (window as Window & { syntheticAnchor?: Range }).syntheticAnchor = range;
+    return range.getBoundingClientRect().top;
+  });
+  await page.getByRole("button", { name: "Modo foco" }).evaluate(element => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  const after = await page.evaluate(() => (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top);
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(32);
+});
+
+test("native fullscreen preserves the passage when the actual window changes size", async () => {
+  test.skip(process.env.IWRITE_HEADED_FULLSCREEN !== "1", "Requires an available desktop and a real resizable window");
+  const browser = await chromium.launch({ executablePath: process.env.E2E_BROWSER_EXECUTABLE, headless: false, args: ["--window-size=1024,768"] });
+  const context = await browser.newContext({ viewport: null, deviceScaleFactor: undefined });
+  try {
+    const page = await context.newPage();
+    await stubScene(page);
+    await stubWorkspace(page);
+    await page.goto("http://127.0.0.1:3100/workspace");
+    const editor = page.getByTestId("scene-content-editor");
+    const paragraph = editor.locator("p").nth(80);
+    await paragraph.scrollIntoViewIfNeeded();
+    await paragraph.evaluate(element => {
+      element.closest<HTMLElement>('[contenteditable="true"]')?.focus({ preventScroll: true });
+      window.getSelection()?.setBaseAndExtent(element.firstChild!, 0, element.firstChild!, 9);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    const before = await paragraph.boundingBox();
+    const initialViewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+    await page.getByRole("button", { name: "Modo foco" }).evaluate(element => element.focus({ preventScroll: true }));
+    await page.keyboard.press("Enter");
+    await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+    await expect.poll(() => page.evaluate(() => ({ width: innerWidth, height: innerHeight }))).not.toEqual(initialViewport);
+    const focused = await paragraph.boundingBox();
+    expect(Math.abs(focused!.y - before!.y)).toBeLessThan(20);
+    await page.evaluate(() => document.exitFullscreen());
+    await expect(page.getByRole("button", { name: "Modo foco" })).toBeVisible();
+    const after = await paragraph.boundingBox();
+    expect(Math.abs(after!.y - before!.y)).toBeLessThan(20);
+  } finally {
+    await context.close();
+    await browser.close();
+  }
+});
+
+test("passage stays visible when viewport resizes after entering focus", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 768 });
+  await stubWorkspace(page);
+  await page.route("**/api/scenes/synthetic-history", route => route.fulfill({ json: {
+    ...sceneForPlanning, id: "synthetic-history", contentJson: null, contentRevision: 3,
+    contentText: Array.from({ length: 120 }, (_, i) => `Parágrafo ${i + 1} ${"texto sintético longo ".repeat(8)}`).join("\n"),
+  } }));
+  await page.goto("/workspace");
+  const editor = page.getByTestId("scene-content-editor");
+  const paragraph = editor.locator("p").nth(80);
+  await paragraph.scrollIntoViewIfNeeded();
+  await paragraph.evaluate(element => {
+    element.closest<HTMLElement>('[contenteditable="true"]')?.focus({ preventScroll: true });
+    window.getSelection()?.setBaseAndExtent(element.firstChild!, 0, element.firstChild!, 9);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  const before = await paragraph.boundingBox();
+  await page.getByRole("button", { name: "Modo foco" }).evaluate(element => element.focus({ preventScroll: true }));
+  await page.keyboard.press("Enter");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const afterResize = await paragraph.boundingBox();
+  expect(Math.abs(afterResize!.y - before!.y)).toBeLessThan(20);
+  const scroll = page.getByTestId("scene-scrollport");
+  const box = await scroll.boundingBox();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  const previous = await scroll.evaluate(element => element.scrollTop);
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBeGreaterThan(previous + 100);
+  const userPosition = await page.evaluate(() => {
+    const area = document.querySelector<HTMLElement>('[data-testid="scene-scrollport"]')!.getBoundingClientRect();
+    const text = document.querySelector<HTMLElement>('[data-testid="scene-content-editor"]')!.getBoundingClientRect();
+    const range = document.caretRangeFromPoint((text.left + text.right) / 2, (area.top + area.bottom) / 2)!;
+    (window as Window & { syntheticAnchor?: Range }).syntheticAnchor = range;
+    return range.getBoundingClientRect().top;
+  });
+  await page.setViewportSize({ width: 900, height: 768 });
+  const userPositionAfter = await page.evaluate(() => (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top);
+  expect(Math.abs(userPositionAfter - userPosition)).toBeLessThanOrEqual(32);
+  const simultaneous = await page.evaluate(() => {
+    const area = document.querySelector<HTMLElement>('[data-testid="scene-scrollport"]')!;
+    window.dispatchEvent(new WheelEvent("wheel", { deltaY: 400 }));
+    area.scrollTop += 400;
+    const moved = area.scrollTop;
+    window.dispatchEvent(new Event("resize"));
+    return { moved, after: area.scrollTop };
+  });
+  expect(simultaneous.after).toBe(simultaneous.moved);
+  const beforeExit = await page.evaluate(() => {
+    const area = document.querySelector<HTMLElement>('[data-testid="scene-scrollport"]')!.getBoundingClientRect();
+    const text = document.querySelector<HTMLElement>('[data-testid="scene-content-editor"]')!.getBoundingClientRect();
+    const range = document.caretRangeFromPoint((text.left + text.right) / 2, (area.top + area.bottom) / 2)!;
+    (window as Window & { syntheticAnchor?: Range }).syntheticAnchor = range;
+    return range.getBoundingClientRect().top;
+  });
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(page.getByRole("button", { name: "Modo foco" })).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const afterExitResize = await page.evaluate(() => (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top);
+  expect(Math.abs(afterExitResize - beforeExit)).toBeLessThanOrEqual(32);
 });
 
 test("native history traps keyboard focus and returns to the scene without changing its range or scroll", async ({ page }) => {
@@ -110,6 +420,44 @@ test("native history traps keyboard focus and returns to the scene without chang
   expect(Math.abs(await scrollport.evaluate(element => element.scrollTop) - scroll)).toBeLessThan(12);
   await editor.evaluate(element => element.focus({ preventScroll: true }));
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Parágrafo");
+});
+
+test("restore confirmation can be cancelled with Escape without a mutation", async ({ page }) => {
+  let mutations = 0;
+  page.on("request", request => { if (request.url().includes("/api/scenes/") && request.method() !== "GET") mutations++; });
+  await page.goto("/history");
+  await page.getByRole("button", { name: "Histórico", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "Histórico da cena" });
+  const restore = history.getByRole("button", { name: "Restaurar versao" });
+  await expect(restore).toBeEnabled();
+  await restore.click();
+  await expect(history.getByRole("button", { name: "Cancelar" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(history).toBeVisible();
+  await expect(restore).toBeFocused();
+  await expect(history.getByRole("button", { name: "Confirmar restauração" })).toHaveCount(0);
+  expect(mutations).toBe(0);
+});
+
+test("failed restore leaves usable focus in history", async ({ page }) => {
+  let restoreRequests = 0;
+  await page.route("**/api/auth/csrf", async route => { await route.fulfill({ json: {} }); });
+  await page.route("**/api/scenes/**/versions/**/restore", async route => {
+    restoreRequests++;
+    await route.fulfill({ status: 409, json: { message: "synthetic conflict" } });
+  });
+  await page.goto("/history");
+  await page.getByRole("button", { name: "Histórico", exact: true }).click();
+  const history = page.getByRole("dialog", { name: "Histórico da cena" });
+  await history.getByRole("button", { name: "Restaurar versao" }).click();
+  await history.getByRole("button", { name: "Confirmar restauração" }).click();
+  await expect(history.getByRole("alert")).toBeVisible();
+  expect(restoreRequests).toBe(1);
+  const focusIsUsable = await history.evaluate(dialog => {
+    const active = document.activeElement as HTMLElement | null;
+    return Boolean(active && dialog.contains(active) && !active.matches(":disabled") && active.tabIndex >= 0);
+  });
+  expect(focusIsUsable).toBe(true);
 });
 
 for (const width of [1440, 820, 410, 320]) {
