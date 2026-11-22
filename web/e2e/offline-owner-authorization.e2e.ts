@@ -65,6 +65,7 @@ test("real session revocation followed by 401 cannot be lost to another tab's su
   await withOwnerScene(page, async scene => {
     await prepareOwnerScene(page, scene);
     await page.goto("/offline/index.html");
+    expect(await page.evaluate(() => localStorage.getItem("iwrite.offline.v2") !== null)).toBe(true);
     const other = await context.newPage();
     await other.goto("/offline/index.html");
     const logout = await ownerMutation(page, "/api/auth/logout", "POST");
@@ -86,7 +87,11 @@ test("real session revocation followed by 401 cannot be lost to another tab's su
         vault.suspendOfflineWorkingSet();
       });
       release();
-      await expect(page.getByRole("status")).toContainText("Conexão restabelecida");
+      // The 401 first announces reconnection; its asynchronous locked deletion can then
+      // announce invalidation. Wait for that security effect instead of the transient text.
+      await expect.poll(() => page.evaluate(() => localStorage.getItem("iwrite.offline.v2") === null)).toBe(true);
+      await expect(page.getByRole("status")).toHaveText("Consulta invalidada. Revalide online.");
+      await expect(page.locator("article#scene")).toBeHidden();
       await context.setOffline(true);
       await page.getByLabel("Senha local da consulta offline").fill(localPassword);
       await page.getByRole("button", { name: "Desbloquear cena" }).click();

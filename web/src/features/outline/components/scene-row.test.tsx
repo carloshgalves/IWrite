@@ -42,6 +42,24 @@ function renderSceneRow(props?: Partial<React.ComponentProps<typeof SceneRow>>) 
 }
 
 describe("SceneRow", () => {
+  test("seleção editorial mantém indicação acessível e ações com foco visível", () => {
+    renderSceneRow({ isSelected: true });
+    const selected = screen.getByRole("button", { current: "location" });
+    expect(selected.parentElement).toHaveClass("border-accent-primary", "bg-selection", "text-ink-primary");
+    for (const button of screen.getAllByRole("button")) {
+      expect(button).toHaveClass("focus-visible:ring-2", "focus-visible:ring-focus", "min-h-control-compact");
+    }
+    expect(selected.parentElement).toHaveClass("motion-reduce:transition-none");
+  });
+
+  test("ações de cena podem refluir sem impor largura ao título", () => {
+    renderSceneRow();
+    const selection = screen.getByText(scene.title).closest("button")!;
+    expect(selection).toHaveClass("min-w-0");
+    expect(selection.parentElement).toHaveClass("min-w-0", "grid-cols-[minmax(0,1fr)]");
+    expect(screen.getByRole("button", { name: "Excluir" }).parentElement).toHaveClass("flex-wrap");
+  });
+
   test("renderiza drag handle com nome acessivel", () => {
     renderSceneRow();
 

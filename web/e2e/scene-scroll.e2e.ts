@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { withSceneScrollDiagnostics } from "./helpers/scene-scroll-diagnostics";
 
 /**
  * #251: browser-only proof of which actual DOM scrollport owns long-scene movement.
@@ -55,16 +56,30 @@ test("long scene scrolls in one surface across metadata, focus and small viewpor
   const scrollBefore = await sceneScroll.evaluate((element) => element.scrollTop);
   await page.mouse.move(firstParagraph!.x + 10, firstParagraph!.y + 10);
   const pageBefore = await page.evaluate(() => window.scrollY);
+  await armScrollEnd(sceneScroll, "wheel");
   await page.mouse.wheel(0, 550);
   await expect.poll(() => sceneScroll.evaluate((element) => element.scrollTop)).toBeGreaterThan(scrollBefore);
+  await waitForScrollEnd(sceneScroll);
   expect(await page.evaluate(() => window.scrollY)).toBe(pageBefore);
 
   // Keyboard navigation works when focus is explicitly on the scene scroll region.
-  await sceneScroll.focus();
-  await page.keyboard.press("End");
-  await expect.poll(() => sceneScroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(15);
-  await page.keyboard.press("Home");
-  await expect.poll(() => sceneScroll.evaluate((el) => el.scrollTop)).toBeLessThan(15);
+  await withSceneScrollDiagnostics(sceneScroll, test.info(), async checkpoint => {
+    await sceneScroll.focus();
+    await checkpoint("before-End");
+    // Arm before End so the next key cannot interrupt the browser's native scroll animation.
+    expect(await sceneScroll.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeGreaterThan(15);
+    await armScrollEnd(sceneScroll, "end");
+    await page.keyboard.press("End");
+    await checkpoint("after-End");
+    await expect.poll(() => sceneScroll.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(15);
+    await waitForScrollEnd(sceneScroll);
+    await checkpoint("End-settled");
+    await checkpoint("before-Home");
+    await page.keyboard.press("Home");
+    await checkpoint("after-Home");
+    await expect.poll(() => sceneScroll.evaluate((el) => el.scrollTop)).toBeLessThan(15);
+    await checkpoint("Home-settled");
+  });
 
   // Planning expands within that same scrolling column, not in a new pane.
   await page.getByRole("button", { name: "Expandir planejamento da cena" }).click();
@@ -84,6 +99,26 @@ test("long scene scrolls in one surface across metadata, focus and small viewpor
   await expect.poll(() => sceneScroll.evaluate((element) => element.clientHeight)).toBeGreaterThan(100);
   await assertSingleScroll(sceneScroll);
 });
+
+async function armScrollEnd(scrollport: import("@playwright/test").Locator, kind: "wheel" | "end") {
+  await scrollport.evaluate((el, target) => {
+    const region = el as HTMLElement & { __endScroll?: Promise<void> };
+    const initial = region.scrollTop;
+    region.__endScroll = new Promise(resolve => {
+      const onEnd = () => {
+        const reached = target === "wheel"
+          ? region.scrollTop > initial
+          : region.scrollHeight - region.clientHeight - region.scrollTop <= 1;
+        if (reached) { region.removeEventListener("scrollend", onEnd); resolve(); }
+      };
+      region.addEventListener("scrollend", onEnd);
+    });
+  }, kind);
+}
+
+async function waitForScrollEnd(scrollport: import("@playwright/test").Locator) {
+  await scrollport.evaluate(el => (el as HTMLElement & { __endScroll?: Promise<void> }).__endScroll);
+}
 
 async function assertSingleScroll(scrollport: import("@playwright/test").Locator) {
   expect(await scrollport.evaluate((element) => {

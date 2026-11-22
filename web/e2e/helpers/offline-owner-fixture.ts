@@ -41,12 +41,18 @@ export async function withOwnerScene(page: Page, run: (scene: OwnerScene) => Pro
   } finally {
     await page.context().setOffline(false);
     if (bookId) {
-      // The journey may have logged out or switched to B. Restore A only for scoped teardown.
-      await page.request.get("/api/auth/csrf");
-      const login = await ownerMutation(page, "/api/auth/login", "POST", {
-        email: `autor-${author.toLowerCase()}@iwrite.local`, password: process.env[`IWRITE_DEMO_AUTOR_${author}_PASSWORD`],
-      });
-      expect(login.status(), "Cleanup must reauthenticate the fixture owner").toBe(200);
+      // Reauthenticate only if the journey logged out or switched identities. Avoid consuming
+      // a shared origin's real login budget when the owner is already authenticated.
+      const email = `autor-${author.toLowerCase()}@iwrite.local`;
+      const session = await page.request.get("/api/auth/me");
+      const currentEmail = session.ok() ? (await session.json()).user?.email : null;
+      if (currentEmail !== email) {
+        await page.request.get("/api/auth/csrf");
+        const login = await ownerMutation(page, "/api/auth/login", "POST", {
+          email, password: process.env[`IWRITE_DEMO_AUTOR_${author}_PASSWORD`],
+        });
+        expect(login.status(), "Cleanup must reauthenticate the fixture owner").toBe(200);
+      }
       const response = await ownerMutation(page, `/api/books/${bookId}`, "DELETE");
       expect([204, 404]).toContain(response.status());
     }

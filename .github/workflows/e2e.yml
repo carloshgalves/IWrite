@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       COMPOSE_PROJECT_NAME: iwrite-e2e-${{ github.run_id }}-${{ github.run_attempt }}
+      E2E_BASE_URL: http://127.0.0.1:31848
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -40,6 +41,10 @@ jobs:
         working-directory: web
         run: npx playwright install --with-deps chromium
 
+      - name: Run isolated editor Playwright scenarios
+        working-directory: web
+        run: npx playwright test --config playwright.editor.config.ts --reporter=list --output ../target/issue-355/editor-fixture-ci
+
       - name: Generate ephemeral demo passwords
         # Fresh, random per run — never a fixed value, never printed. GITHUB_ENV makes both of
         # these available, unmasked only in-process, to every later step: the Compose stack that
@@ -52,37 +57,53 @@ jobs:
           done
 
       - name: Start E2E stack
-        run: docker compose -f docker-compose.e2e.yml up -d --build
+        run: docker compose -f web/scripts/editorial-baseline-compose.yml up -d --build
 
       - name: Wait for backend
         run: |
           for i in {1..60}; do
             # /api/books requires a session now; /ping is the backend's unauthenticated liveness
             # probe, so readiness no longer depends on the demo seed having finished.
-            if curl --fail --silent http://localhost:8086/ping > /dev/null; then
+            if curl --fail --silent "$E2E_BASE_URL/api/ping" > /dev/null; then
               exit 0
             fi
             sleep 2
           done
-          docker compose -f docker-compose.e2e.yml logs backend
+          docker compose -f web/scripts/editorial-baseline-compose.yml logs backend
           exit 1
 
       - name: Wait for frontend
         run: |
           for i in {1..60}; do
-            if curl --fail --silent http://localhost:3001 > /dev/null; then
+            if curl --fail --silent "$E2E_BASE_URL" > /dev/null; then
               exit 0
             fi
             sleep 2
           done
-          docker compose -f docker-compose.e2e.yml logs frontend
+          docker compose -f web/scripts/editorial-baseline-compose.yml logs frontend
+          exit 1
+
+      - name: Run account rate-limit scenario in isolation
+        working-directory: web
+        run: npx playwright test --config playwright.rate-limit.config.ts --reporter=list --output ../target/issue-355/rate-limit-ci
+
+      - name: Reset test-owned backend rate-limit state
+        run: |
+          docker compose -f web/scripts/editorial-baseline-compose.yml restart backend
+          for i in {1..60}; do
+            if curl --fail --silent "$E2E_BASE_URL/api/ping" > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f web/scripts/editorial-baseline-compose.yml logs backend
           exit 1
 
       - name: Prove beta E2E seed fails closed on other databases
         shell: bash
         run: |
           set -euo pipefail
-          if output=$(docker compose -f docker-compose.e2e.yml exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tools/seed-beta-e2e.sql 2>&1); then
+          if output=$(docker compose -f web/scripts/editorial-baseline-compose.yml exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 < tools/seed-beta-e2e.sql 2>&1); then
             echo "Unsafe test fixture: synthetic invites accepted in a non-E2E database" >&2
             exit 1
           fi
@@ -92,11 +113,11 @@ jobs:
           fi
 
       - name: Provision synthetic private-beta invitations
-        run: docker compose -f docker-compose.e2e.yml exec -T db psql -U postgres -d iwrite_e2e -v ON_ERROR_STOP=1 < tools/seed-beta-e2e.sql
+        run: docker compose -f web/scripts/editorial-baseline-compose.yml exec -T db psql -U postgres -d iwrite_e2e -v ON_ERROR_STOP=1 < tools/seed-beta-e2e.sql
 
       - name: Run Playwright E2E
         working-directory: web
-        run: npm run e2e
+        run: npm run e2e -- --workers=1 --reporter=list --output ../target/issue-355/integrated-ci
 
       - name: Upload Playwright artifacts
         if: failure()
@@ -106,9 +127,12 @@ jobs:
           path: |
             web/playwright-report/
             web/test-results/
+            target/issue-355/editor-fixture-ci/
+            target/issue-355/rate-limit-ci/
+            target/issue-355/integrated-ci/
           if-no-files-found: ignore
           retention-days: 7
 
       - name: Stop E2E stack
         if: always()
-        run: docker compose -f docker-compose.e2e.yml down -v --remove-orphans
+        run: docker compose -f web/scripts/editorial-baseline-compose.yml down -v --remove-orphans

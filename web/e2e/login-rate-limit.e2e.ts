@@ -11,7 +11,8 @@ import { expect, test } from "@playwright/test";
  * nothing from that session — only a CSRF cookie, which the (permitAll) csrf endpoint hands out
  * regardless of auth state — so it can spend one throwaway account's failure budget (default 8
  * per iwrite.auth.login-rate-limit) via direct API calls against an email nothing else in this
- * suite ever touches, without spending the shared origin budget or colliding with a real account.
+ * suite ever touches. These requests also spend the origin budget, so this spec must run alone
+ * against a fresh stack; it proves the origin still has budget before asserting the account limit.
  */
 test.use({ storageState: { cookies: [], origins: [] } });
 
@@ -28,16 +29,31 @@ test("shows the rate-limit message on screen once an account's attempt budget is
   expect(csrfCookie, "an XSRF-TOKEN cookie should be set").toBeTruthy();
 
   for (let attempt = 0; attempt < 8; attempt++) {
-    await page.request.post("/api/auth/login", {
+    const response = await page.request.post("/api/auth/login", {
       headers: { "X-XSRF-TOKEN": csrfCookie!.value },
       data: { email: targetEmail, password: "senha-errada" },
     });
+    expect(response.status()).toBe(401);
   }
+
+  const otherAccount = await page.request.post("/api/auth/login", {
+    headers: { "X-XSRF-TOKEN": csrfCookie!.value },
+    data: { email: `other-${targetEmail}`, password: "senha-errada" },
+  });
+  expect(otherAccount.status()).toBe(401);
 
   await page.goto("/login");
   await page.getByLabel("Email").fill(targetEmail);
   await page.getByLabel("Senha").fill("senha-qualquer");
+  const limitedResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/auth/login" && response.request().method() === "POST");
   await page.getByRole("button", { name: "Entrar" }).click();
+  expect((await limitedResponse).status()).toBe(429);
+
+  const thirdAccount = await page.request.post("/api/auth/login", {
+    headers: { "X-XSRF-TOKEN": csrfCookie!.value },
+    data: { email: `third-${targetEmail}`, password: "senha-errada" },
+  });
+  expect(thirdAccount.status()).toBe(401);
 
   // Next.js's own route announcer also carries role="alert" (empty text, for screen readers on
   // navigation); scope to the form's own feedback message to avoid matching both.

@@ -78,7 +78,8 @@ select {
 
 .book-shell-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  /* Reserve book context; the navigation rail can scroll when its max-content track won't fit. */
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, auto) auto;
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
@@ -110,6 +111,9 @@ select {
 
 .book-shell-navigation {
   overflow-x: auto;
+  /* Keep the 2px outline + 2px offset inside the rail, including fractional native scrolling. */
+  padding-inline: var(--space-2);
+  scroll-padding-inline: var(--space-2);
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;
 }
