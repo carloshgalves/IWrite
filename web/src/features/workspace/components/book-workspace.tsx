@@ -1,10 +1,12 @@
 "use client";
 
-import { isSessionValidationPending } from "@/features/auth/session-validation";
+import { usePresentedSession } from "@/features/auth/components/session-presentation";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import { isSessionValidationCurrent, isSessionValidationPending, sessionValidationGeneration, subscribeSessionValidation } from "@/features/auth/session-validation";
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { getBook } from "@/features/books/api/books-api";
@@ -111,6 +113,37 @@ function visibleTextRange(editor: HTMLElement, y: number): Range | null {
 
 export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const queryClient = useQueryClient();
+  const session = usePresentedSession();
+  const navigationGeneration = useRef(0);
+  const expectedSceneNavigations = useRef<{ search: string; href: string }[]>([]);
+  const latestSceneNavigation = useRef<{ search: string; href: string } | null>(null);
+  const ignoredSceneNavigation = useRef<string | null>(null);
+  const mounted = useRef(false);
+  const deferredRefreshes = useRef(new Set<() => void>());
+  const creationContext = useRef({ bookId, session, allowed: false });
+  const [pendingCreatedScene, setPendingCreatedScene] = useState<string | null>(null);
+  useEffect(() => {
+    const refreshes = deferredRefreshes.current;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      navigationGeneration.current += 1;
+      refreshes.forEach(unsubscribe => unsubscribe());
+      refreshes.clear();
+    };
+  }, []);
+  useEffect(() => {
+    const onHistoryNavigation = () => {
+      expectedSceneNavigations.current = [];
+      latestSceneNavigation.current = null;
+      navigationGeneration.current += 1;
+    };
+    window.addEventListener("popstate", onHistoryNavigation);
+    return () => window.removeEventListener("popstate", onHistoryNavigation);
+  }, []);
   const searchParams = useSearchParams();
   const hasObservedInitialSearchParamsRef = useRef(false);
   const lastClearedInvalidSceneRef = useRef<string | null>(null);
@@ -126,6 +159,14 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   const [focusTracking, setFocusTracking] = useState(false);
   const [isOutlineCollapsed, setIsOutlineCollapsed] = useState(false);
   const outlineId = useId();
+  const outlineControlRef = useRef<HTMLButtonElement>(null);
+  const restoreOutlineControlFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (restoreOutlineControlFocus.current) {
+      outlineControlRef.current?.focus();
+      restoreOutlineControlFocus.current = false;
+    }
+  }, [isOutlineCollapsed]);
   const focusRequestedRef = useRef(false);
   const nativeFullscreenOwnedRef = useRef(false);
   const nativeFullscreenPendingRef = useRef(false);
@@ -152,9 +193,14 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
       const caret = document.caretPositionFromPoint?.(x, y);
       let visibleRange: Range | null = null;
       if (caret) {
-        visibleRange = document.createRange();
-        visibleRange.setStart(caret.offsetNode, caret.offset);
-        visibleRange.collapse(true);
+        try {
+          visibleRange = document.createRange();
+          visibleRange.setStart(caret.offsetNode, caret.offset);
+          visibleRange.collapse(true);
+        } catch {
+          // A layout change may invalidate the browser's reported caret offset.
+          visibleRange = null;
+        }
       } else {
         visibleRange = document.caretRangeFromPoint?.(x, y) ?? null;
       }
@@ -242,6 +288,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   // produced it, so a refetch that fails leaves the previous capabilities in the cache; acting on
   // them would keep offering an authority the server is no longer confirming.
   const capabilities = bookQuery.isSuccess ? bookQuery.data.capabilities : undefined;
+  creationContext.current = { bookId, session, allowed: Boolean(capabilities?.includes("MUTATE_MANUSCRIPT_STRUCTURE")) && !isSessionValidationPending() };
   const canExportManuscript = Boolean(capabilities?.includes("EXPORT_MANUSCRIPT"));
   const canExportNotebook = Boolean(capabilities?.includes("EXPORT_NOTEBOOK"));
   const canRequestSceneAnalysis = Boolean(capabilities?.includes("REQUEST_SCENE_AI_ANALYSIS"));
@@ -296,6 +343,12 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
     exitNativeFullscreen();
   }, [captureScrollAnchor, exitNativeFullscreen]);
 
+  const outlineControl = (
+    <button ref={outlineControlRef} type="button" aria-label={isOutlineCollapsed ? "Expandir estrutura" : "Recolher estrutura"} aria-expanded={!isOutlineCollapsed} aria-controls={outlineId} onClick={event => { restoreOutlineControlFocus.current = document.activeElement === event.currentTarget; captureScrollAnchor(); setIsOutlineCollapsed(value => !value); }} className="inline-flex min-h-control-compact w-10 shrink-0 items-center justify-center rounded-editorial-control text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d={isOutlineCollapsed ? "m13 9 3 3-3 3" : "m16 9-3 3 3 3"} /></svg>
+    </button>
+  );
+
   const handleToggleFocusMode = useCallback(() => {
     if (mode !== "scenes" || !selectedSceneId) {
       return;
@@ -311,6 +364,9 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
   function handleModeChange(nextMode: WorkspaceMode) {
     if (nextMode === mode) return;
+    expectedSceneNavigations.current = [];
+    latestSceneNavigation.current = null;
+    navigationGeneration.current += 1;
     setMode(nextMode);
     router.push(workspaceHref(bookId, searchParams, nextMode), { scroll: false });
     if (nextMode !== "scenes") {
@@ -320,10 +376,16 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
   const handleSelectScene = useCallback(
     (sceneId: string | null, replaceHistory = false) => {
+      navigationGeneration.current += 1;
+      setPendingCreatedScene(null);
       setFocusTracking(false);
       setSelectedSceneId(sceneId);
       setMode("scenes");
       const href = workspaceHref(bookId, searchParams, "scenes", sceneId);
+      const navigation = { search: new URL(href, window.location.origin).searchParams.toString(), href };
+      expectedSceneNavigations.current = expectedSceneNavigations.current.filter(item => item.search !== navigation.search);
+      expectedSceneNavigations.current.push(navigation);
+      latestSceneNavigation.current = navigation;
       // A user-selected scene is a navigable history entry. Deleting a scene replaces its
       // entry so browser Back cannot resurrect a deep link to a deleted scene.
       if (replaceHistory) {
@@ -334,6 +396,53 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
     },
     [bookId, router, searchParams]
   );
+
+  const handleStartSceneCreation = useCallback(() => {
+    const generation = navigationGeneration.current;
+    const context = creationContext.current;
+    const sessionGeneration = sessionValidationGeneration();
+    const sessionSnapshot = queryClient.getQueryData(SESSION_QUERY_KEY);
+    return (sceneId: string, refresh: () => Promise<void>) => {
+      const current = creationContext.current;
+      if (sessionSnapshot !== queryClient.getQueryData(SESSION_QUERY_KEY)) return;
+      if (!mounted.current) {
+        // A new observer may already have mounted on this cache while creation was pending.
+        if (!isSessionValidationPending()) {
+          if (isSessionValidationCurrent(sessionGeneration)) void refresh();
+        } else {
+          const unsubscribe = subscribeSessionValidation(() => {
+            if (isSessionValidationPending()) return;
+            unsubscribe();
+            const sessionState = queryClient.getQueryState(SESSION_QUERY_KEY);
+            if (sessionSnapshot === queryClient.getQueryData(SESSION_QUERY_KEY) && (!sessionState || sessionState.status === "success")) void refresh();
+          });
+        }
+        return;
+      }
+      if (context.bookId !== current.bookId || context.session !== current.session) return;
+      if (!current.allowed || !isSessionValidationCurrent(sessionGeneration)) {
+        // Reconcile a confirmed mutation after session validation, without selecting its stale response.
+        const reconcile = () => {
+          if (isSessionValidationPending()) return;
+          unsubscribe();
+          deferredRefreshes.current.delete(unsubscribe);
+          const latest = creationContext.current;
+          if (mounted.current && context.bookId === latest.bookId && context.session === latest.session && sessionSnapshot === queryClient.getQueryData(SESSION_QUERY_KEY)) void refresh();
+        };
+        const unsubscribe = subscribeSessionValidation(reconcile);
+        deferredRefreshes.current.add(unsubscribe);
+        reconcile();
+        return;
+      }
+      if (generation !== navigationGeneration.current) {
+        void refresh();
+        return;
+      }
+      handleSelectScene(sceneId);
+      setPendingCreatedScene(sceneId);
+      void refresh().finally(() => setPendingCreatedScene((pending) => pending === sceneId ? null : pending));
+    };
+  }, [handleSelectScene, queryClient]);
 
   const handleOpenSceneInEditor = useCallback(
     (sceneId: string) => {
@@ -357,6 +466,9 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
   const handleOpenWorkspaceTab = useCallback(
     (tab: DashboardWorkspaceTab) => {
+      expectedSceneNavigations.current = [];
+      latestSceneNavigation.current = null;
+      navigationGeneration.current += 1;
       setMode(tab);
       router.push(workspaceHref(bookId, searchParams, tab), { scroll: false });
       handleExitFocusMode();
@@ -375,6 +487,24 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
       return;
     }
 
+    const pending = expectedSceneNavigations.current;
+    ignoredSceneNavigation.current = null;
+    const index = pending.findIndex(item => item.search === searchParams.toString());
+    if (index >= 0) {
+      const matched = pending[index];
+      const latest = latestSceneNavigation.current;
+      pending.splice(index, 1);
+      if (latest && matched !== latest) {
+        ignoredSceneNavigation.current = searchParams.toString();
+        if (!pending.includes(latest)) pending.push(latest);
+        routerRef.current.replace(latest.href, { scroll: false });
+        return;
+      }
+    } else {
+      expectedSceneNavigations.current = [];
+      latestSceneNavigation.current = null;
+      navigationGeneration.current += 1;
+    }
     const nextSceneId = searchParams.get("sceneId");
     setSelectedSceneId(nextSceneId && nextSceneId.trim() ? nextSceneId : null);
     const nextMode = parseWorkspaceMode(searchParams.get("tab"));
@@ -385,6 +515,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   }, [searchParams, handleExitFocusMode]);
 
   useEffect(() => {
+    if (ignoredSceneNavigation.current === searchParams.toString()) return;
     if (!outline) {
       return;
     }
@@ -396,6 +527,8 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
       lastClearedInvalidSceneRef.current = null;
       return;
     }
+
+    if (currentUrlSceneId === pendingCreatedScene && outlineQuery.isFetching) return;
 
     if (outlineHasScene(outline, currentUrlSceneId)) {
       lastClearedInvalidSceneRef.current = null;
@@ -413,7 +546,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
 
     lastClearedInvalidSceneRef.current = invalidSceneKey;
     router.replace(workspaceHref(bookId, searchParams, parseWorkspaceMode(searchParams.get("tab")), null), { scroll: false });
-  }, [bookId, outline, router, searchParams]);
+  }, [bookId, outline, outlineQuery.isFetching, pendingCreatedScene, router, searchParams]);
 
   useEffect(() => {
     if (mode === "scenes" && selectedSceneId && readStoredFocusMode()) {
@@ -492,6 +625,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
           canExportManuscript={canExportManuscript}
           mode={mode}
           onModeChange={handleModeChange}
+          outlineControl={mode === "scenes" && isOutlineCollapsed ? outlineControl : undefined}
         />
       )}
 
@@ -506,12 +640,10 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
         </div>
       ) : null}
 
-      <div className={`grid min-h-0 min-w-0 grid-cols-1 overflow-hidden ${isScenesFocusMode ? "" : isOutlineCollapsed && mode === "scenes" ? "md:grid-cols-[3rem_minmax(0,1fr)]" : "md:grid-cols-[340px_minmax(0,1fr)]"}`}>
+      <div className={`grid min-h-0 min-w-0 grid-cols-1 overflow-hidden ${isScenesFocusMode || (isOutlineCollapsed && mode === "scenes") ? "" : "md:grid-cols-[340px_minmax(0,1fr)]"}`}>
         {mode === "scenes" ? (
-          <div hidden={isScenesFocusMode} className={`${isScenesFocusMode ? "hidden" : "grid"} min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden border-b border-line-subtle bg-surface-panel md:border-b-0 md:border-r`}>
-            <button type="button" aria-label={isOutlineCollapsed ? "Expandir estrutura" : "Recolher estrutura"} aria-expanded={!isOutlineCollapsed} aria-controls={outlineId} onClick={() => { captureScrollAnchor(); setIsOutlineCollapsed(value => !value); }} className="m-1 inline-flex min-h-control-compact w-10 items-center justify-center rounded-editorial-control text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
-            </button>
+          <div hidden={isScenesFocusMode || isOutlineCollapsed} className={`${isScenesFocusMode || isOutlineCollapsed ? "hidden" : "grid"} relative min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] overflow-hidden border-b border-line-subtle bg-surface-panel md:border-b-0 md:border-r`}>
+            {!isOutlineCollapsed && <div className="absolute right-1 top-1 z-10">{outlineControl}</div>}
             <div id={outlineId} hidden={isOutlineCollapsed} className="min-h-0 min-w-0 overflow-hidden">
             <OutlineSidebar
               bookId={bookId}
@@ -520,6 +652,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
               canMutateStructure={canMutateStructure}
               capabilitiesUnavailable={capabilitiesUnavailable}
               onSelectScene={handleSelectScene}
+              onStartSceneCreation={handleStartSceneCreation}
             />
             </div>
           </div>

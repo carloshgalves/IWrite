@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ExportManuscriptButton } from "@/features/export/components/export-manuscript-button";
 import { confirmLeavingUnstored } from "@/features/catalog/unstored-drafts";
 import type { WorkspaceMode } from "@/features/workspace/workspace-navigation";
+import type { ReactNode } from "react";
 
 const destinations: { mode: WorkspaceMode; label: string }[] = [
   { mode: "overview", label: "Visão geral" },
@@ -40,14 +41,16 @@ type BookWorkspaceHeaderProps = {
   canExportManuscript: boolean;
   mode: WorkspaceMode;
   onModeChange: (mode: WorkspaceMode) => void;
+  outlineControl?: ReactNode;
 };
 
-export function BookWorkspaceHeader({ bookId, title, wordCount, isOutlineError, canExportManuscript, mode, onModeChange }: BookWorkspaceHeaderProps) {
+export function BookWorkspaceHeader({ bookId, title, wordCount, isOutlineError, canExportManuscript, mode, onModeChange, outlineControl }: BookWorkspaceHeaderProps) {
   const count = typeof wordCount === "number" && Number.isFinite(wordCount) ? new Intl.NumberFormat("pt-BR").format(wordCount) : "—";
 
   return (
     <header className="book-shell-header border-b border-line-subtle bg-surface-panel shadow-editorial-panel">
       <div className="book-shell-context min-w-0">
+        {outlineControl}
         <span className="book-shell-brand" aria-label="IWrite">
           <svg width="21" height="24" viewBox="0 0 24 28" fill="none" aria-hidden="true"><path d="M20 2C10 4 5 10 4 21c6-8 11-11 16-19ZM4 21l-2 5" fill="currentColor" stroke="currentColor" strokeWidth="1.2" /></svg>
           <span>IWrite</span>

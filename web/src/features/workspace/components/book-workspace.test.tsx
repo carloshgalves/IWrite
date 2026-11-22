@@ -7,7 +7,9 @@ import type { BookOutline } from "@/features/outline/types";
 import { sceneForPlanning } from "@/test/fixtures";
 import { renderWithClient } from "@/test/test-utils";
 import { queryKeys } from "@/lib/query/keys";
+import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
 import { SessionPresentation } from "@/features/auth/components/session-presentation";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 
 vi.mock("@/features/scenes/components/ai-availability", () => ({
   AiAvailability: ({ children }: { children: (confirmed: boolean, canSubmit: () => boolean) => React.ReactNode }) => children(true, () => true),
@@ -89,6 +91,7 @@ const authorBook: Book = {
 
 const mocks = vi.hoisted(() => ({
   getOutline: vi.fn(),
+  createScene: vi.fn(),
   getBook: vi.fn(),
   getScene: vi.fn(),
   updateScene: vi.fn(),
@@ -182,6 +185,7 @@ vi.mock("@/features/outline/api/outline-api", async () => {
   return {
     ...actual,
     getOutline: mocks.getOutline,
+    createScene: mocks.createScene,
   };
 });
 
@@ -242,6 +246,16 @@ function restoreProperty(target: object, property: PropertyKey, original: Proper
 }
 
 describe("BookWorkspace focus mode", () => {
+  test("mantém o foco do controle ao recolher e expandir a estrutura", async () => {
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+    const collapse = await screen.findByRole("button", { name: "Recolher estrutura" });
+    collapse.focus();
+    fireEvent.click(collapse);
+    const expand = screen.getByRole("button", { name: "Expandir estrutura" });
+    expect(expand).toHaveFocus();
+    fireEvent.click(expand);
+    expect(screen.getByRole("button", { name: "Recolher estrutura" })).toHaveFocus();
+  });
   test("modo foco preserva árvore, rascunho estrutural e scroll sem remontagem", async () => {
     renderWithClient(<BookWorkspace bookId="book-1" initialSceneId={sceneForPlanning.id} />);
     await screen.findByRole("heading", { name: sceneForPlanning.title });
@@ -709,6 +723,181 @@ describe("BookWorkspace initial scene selection", () => {
     expect(mocks.routerReplace).not.toHaveBeenCalledWith("/books/book-1", { scroll: false });
   });
 
+  test("mantém a cena criada enquanto o refetch do outline está pendente", async () => {
+    let finishRefetch!: (value: BookOutline) => void;
+    const delayed = new Promise<BookOutline>((resolve) => { finishRefetch = resolve; });
+    mocks.getOutline.mockResolvedValueOnce(outline).mockReturnValue(delayed);
+    mocks.createScene.mockResolvedValue(alternateSceneForPlanning);
+    mocks.getScene.mockImplementation((id: string) => Promise.resolve(id === alternateSceneForPlanning.id ? alternateSceneForPlanning : sceneForPlanning));
+    const { rerender } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    await waitFor(() => expect(mocks.routerPush).toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false }));
+    mocks.searchParams = new URLSearchParams(`sceneId=${alternateSceneForPlanning.id}`);
+    rerender(<BookWorkspace bookId="book-1" />);
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: alternateSceneForPlanning.title })).toBeInTheDocument();
+    await act(async () => { finishRefetch(outlineWithAlternateScene); });
+    expect(await screen.findByRole("button", { name: /Cena alternativa.*palavras/ })).toHaveAttribute("aria-current", "location");
+    expect(mocks.routerReplace).not.toHaveBeenCalled();
+  });
+
+  test("navegação durante refetch da criação permanece selecionada", async () => {
+    let finishRefetch!: (value: BookOutline) => void;
+    mocks.getOutline.mockResolvedValueOnce(outline).mockReturnValue(new Promise<BookOutline>((resolve) => { finishRefetch = resolve; }));
+    mocks.createScene.mockResolvedValue(alternateSceneForPlanning);
+    mocks.getScene.mockImplementation((id: string) => Promise.resolve(id === alternateSceneForPlanning.id ? alternateSceneForPlanning : sceneForPlanning));
+    const { rerender } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    await waitFor(() => expect(mocks.routerPush).toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false }));
+    mocks.searchParams = new URLSearchParams(`sceneId=${alternateSceneForPlanning.id}`);
+    rerender(<BookWorkspace bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(`${sceneForPlanning.title}.*palavras`) }));
+    mocks.searchParams = new URLSearchParams(`sceneId=${sceneForPlanning.id}`);
+    rerender(<BookWorkspace bookId="book-1" />);
+    await act(async () => { finishRefetch(outlineWithAlternateScene); });
+    expect(await screen.findByRole("button", { name: new RegExp(`${sceneForPlanning.title}.*palavras`) })).toHaveAttribute("aria-current", "location");
+    expect(screen.getByRole("heading", { name: sceneForPlanning.title })).toBeInTheDocument();
+  });
+
+  test("resposta tardia da criação não substitui navegação posterior", async () => {
+    let finishCreate!: (value: typeof alternateSceneForPlanning) => void;
+    mocks.createScene.mockReturnValue(new Promise((resolve) => { finishCreate = resolve; }));
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    fireEvent.click(screen.getByRole("button", { name: "Personagens" }));
+    await act(async () => { finishCreate(alternateSceneForPlanning); });
+    expect(mocks.routerPush).not.toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false });
+    expect(screen.getByRole("heading", { name: "Personagens" })).toBeInTheDocument();
+  });
+
+  test("navegação de histórico vence criação mesmo antes da URL ser renderizada", async () => {
+    let finishCreate!: (value: typeof alternateSceneForPlanning) => void;
+    mocks.createScene.mockReturnValue(new Promise(resolve => { finishCreate = resolve; }));
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    await act(async () => { finishCreate(alternateSceneForPlanning); });
+    expect(mocks.routerPush).not.toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false });
+  });
+
+  test("confirmação atrasada da URL da primeira criação não cancela a segunda", async () => {
+    let finishSecond!: (value: typeof alternateSceneForPlanning) => void;
+    mocks.getOutline.mockResolvedValueOnce(outline).mockReturnValue(new Promise<BookOutline>(() => {}));
+    mocks.createScene.mockResolvedValueOnce(alternateSceneForPlanning).mockReturnValueOnce(new Promise(resolve => { finishSecond = resolve; }));
+    const second = { ...alternateSceneForPlanning, id: "scene-second", title: "Segunda cena" };
+    const { rerender } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    await waitFor(() => expect(mocks.routerPush).toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false }));
+    fireEvent.change(input, { target: { value: "Segunda cena" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    mocks.searchParams = new URLSearchParams(`sceneId=${alternateSceneForPlanning.id}`);
+    rerender(<BookWorkspace bookId="book-1" />);
+    await act(async () => { finishSecond(second); });
+    await waitFor(() => expect(mocks.routerPush).toHaveBeenCalledWith("/books/book-1?sceneId=scene-second", { scroll: false }));
+  });
+
+  test("URL antiga chegando após a segunda criação não substitui a seleção mais recente", async () => {
+    let finishSecond!: (value: typeof alternateSceneForPlanning) => void;
+    mocks.getOutline.mockResolvedValueOnce(outline).mockReturnValue(new Promise<BookOutline>(() => {}));
+    mocks.createScene.mockResolvedValueOnce(alternateSceneForPlanning).mockReturnValueOnce(new Promise(resolve => { finishSecond = resolve; }));
+    const second = { ...alternateSceneForPlanning, id: "scene-second", title: "Segunda cena" };
+    mocks.getScene.mockImplementation((id: string) => Promise.resolve(id === second.id ? second : sceneForPlanning));
+    const { rerender } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    await waitFor(() => expect(mocks.routerPush).toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false }));
+    fireEvent.change(input, { target: { value: "Segunda cena" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    await act(async () => { finishSecond(second); });
+    await screen.findByRole("heading", { name: "Segunda cena" });
+    mocks.searchParams = new URLSearchParams(`sceneId=${alternateSceneForPlanning.id}`);
+    rerender(<BookWorkspace bookId="book-1" />);
+    expect(mocks.routerReplace).toHaveBeenCalledWith("/books/book-1?sceneId=scene-second", { scroll: false });
+    expect(screen.getByRole("heading", { name: "Segunda cena" })).toBeInTheDocument();
+  });
+
+  test("reconcilia o outline quando retorna ao livro antes da criação terminar", async () => {
+    let finishCreate!: (value: typeof alternateSceneForPlanning) => void;
+    mocks.getOutline.mockResolvedValueOnce(outline).mockResolvedValue(outlineWithAlternateScene);
+    mocks.createScene.mockReturnValue(new Promise((resolve) => { finishCreate = resolve; }));
+    const { rerender, queryClient } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    queryClient.setDefaultOptions({ queries: { staleTime: 10_000, retry: false } });
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    rerender(<></>);
+    rerender(<BookWorkspace bookId="book-1" />);
+    await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    await act(async () => { finishCreate(alternateSceneForPlanning); });
+    expect(await screen.findByRole("button", { name: /Cena alternativa.*palavras/ })).toBeInTheDocument();
+    expect(mocks.routerPush).not.toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false });
+  });
+
+  test("reconcilia após remontagem e validação da mesma sessão", async () => {
+    let finishCreate!: (value: typeof alternateSceneForPlanning) => void;
+    mocks.getOutline.mockResolvedValueOnce(outline).mockResolvedValue(outlineWithAlternateScene);
+    mocks.createScene.mockReturnValue(new Promise(resolve => { finishCreate = resolve; }));
+    const { rerender, queryClient } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    queryClient.setDefaultOptions({ queries: { staleTime: 10_000, retry: false } });
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    rerender(<></>);
+    rerender(<BookWorkspace bookId="book-1" />);
+    await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    const token = beginSessionValidation();
+    await act(async () => { finishCreate(alternateSceneForPlanning); });
+    await act(async () => { endSessionValidation(token); });
+    expect(await screen.findByRole("button", { name: /Cena alternativa.*palavras/ })).toBeInTheDocument();
+    expect(mocks.routerPush).not.toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false });
+  });
+
+  test("criação de sessão anterior não dispara refetch na nova sessão", async () => {
+    let finishCreate!: (value: typeof alternateSceneForPlanning) => void;
+    mocks.createScene.mockReturnValue(new Promise((resolve) => { finishCreate = resolve; }));
+    const { rerender, queryClient } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    queryClient.setDefaultOptions({ queries: { staleTime: 10_000, retry: false } });
+    queryClient.setQueryData(SESSION_QUERY_KEY, { draftScope: "session-a" });
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    rerender(<></>);
+    queryClient.setQueryData(SESSION_QUERY_KEY, { draftScope: "session-b" });
+    rerender(<BookWorkspace bookId="book-1" />);
+    await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    const requestsBefore = mocks.getOutline.mock.calls.length;
+    await act(async () => { finishCreate(alternateSceneForPlanning); });
+    expect(mocks.getOutline).toHaveBeenCalledTimes(requestsBefore);
+    expect(mocks.routerPush).not.toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false });
+  });
+
+  test("validação de sessão durante criação impede seleção da resposta antiga", async () => {
+    let finishCreate!: (value: typeof alternateSceneForPlanning) => void;
+    mocks.getOutline.mockResolvedValueOnce(outline).mockResolvedValue(outlineWithAlternateScene);
+    mocks.createScene.mockReturnValue(new Promise((resolve) => { finishCreate = resolve; }));
+    renderWithClient(<BookWorkspace bookId="book-1" />);
+    const input = await screen.findByRole("textbox", { name: "Nova cena em Capitulo 1" });
+    fireEvent.change(input, { target: { value: "Cena alternativa" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cena" }));
+    const token = beginSessionValidation();
+    await act(async () => { finishCreate(alternateSceneForPlanning); });
+    expect(mocks.getOutline).toHaveBeenCalledTimes(1);
+    await act(async () => { endSessionValidation(token); });
+    expect(await screen.findByRole("button", { name: /Cena alternativa.*palavras/ })).toBeInTheDocument();
+    expect(mocks.routerPush).not.toHaveBeenCalledWith(`/books/book-1?sceneId=${alternateSceneForPlanning.id}`, { scroll: false });
+  });
+
   test("limpa sceneId invalido da URL depois que o outline carrega", async () => {
     mocks.searchParams = new URLSearchParams("sceneId=scene-inexistente");
     renderWithClient(<BookWorkspace bookId="book-1" initialSceneId="scene-inexistente" />);
@@ -717,6 +906,20 @@ describe("BookWorkspace initial scene selection", () => {
       expect(mocks.routerReplace).toHaveBeenCalledWith("/books/book-1", { scroll: false });
     });
     expect(await screen.findByText("Selecione uma cena")).toBeInTheDocument();
+  });
+
+  test("seleção repetida não impede validação se a cena desaparece", async () => {
+    const { rerender, queryClient } = renderWithClient(<BookWorkspace bookId="book-1" />);
+    const scene = await screen.findByRole("button", { name: new RegExp(`${sceneForPlanning.title}.*palavras`) });
+    fireEvent.click(scene);
+    fireEvent.click(scene);
+    mocks.searchParams = new URLSearchParams(`sceneId=${sceneForPlanning.id}`);
+    rerender(<BookWorkspace bookId="book-1" />);
+    act(() => queryClient.setQueryData(queryKeys.outline("book-1"), {
+      ...outline,
+      sections: outline.sections.map(section => ({ ...section, chapters: section.chapters.map(chapter => ({ ...chapter, scenes: [] })) })),
+    }));
+    await waitFor(() => expect(mocks.routerReplace).toHaveBeenCalledWith("/books/book-1", { scroll: false }));
   });
 
   test("limpa novamente o mesmo sceneId invalido apos URL sem sceneId e ainda aceita sceneId valido", async () => {

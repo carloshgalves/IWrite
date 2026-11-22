@@ -31,6 +31,35 @@ async function stubWorkspace(page: Page) {
 
 test.beforeEach(async ({ page }) => { await stubScene(page); });
 
+for (const width of [375, 768, 1440]) test(`sidebar control shares existing headers at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await stubWorkspace(page);
+  await page.goto("/workspace");
+  const collapse = page.getByRole("button", { name: "Recolher estrutura" });
+  const outline = page.getByRole("complementary", { name: "Esboço do livro" });
+  const label = outline.getByText("Livro", { exact: true });
+  const [controlBox, labelBox] = await Promise.all([collapse.boundingBox(), label.boundingBox()]);
+  expect(controlBox).not.toBeNull();
+  expect(labelBox).not.toBeNull();
+  expect(controlBox!.y).toBeLessThan(labelBox!.y + labelBox!.height);
+  const editor = page.getByTestId("scene-content-editor");
+  const paragraph = editor.locator("p").nth(80);
+  await paragraph.scrollIntoViewIfNeeded();
+  const before = await paragraph.boundingBox();
+  await editor.evaluate(element => { element.dataset.identity = "sidebar-test"; });
+  await collapse.focus();
+  await page.keyboard.press("Enter");
+  const expand = page.getByRole("button", { name: "Expandir estrutura" });
+  await expect(expand).toBeFocused();
+  await expect(page.locator("main > header").getByRole("button", { name: "Expandir estrutura" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Recolher estrutura" })).toBeFocused();
+  await expect(editor).toHaveAttribute("data-identity", "sidebar-test");
+  const after = await paragraph.boundingBox();
+  expect(Math.abs(after!.y - before!.y)).toBeLessThan(12);
+});
+
 async function expectToolbarAtTop(page: Page) {
   const editor = page.getByTestId("scene-content-editor");
   const scrollport = page.getByTestId("scene-scrollport");

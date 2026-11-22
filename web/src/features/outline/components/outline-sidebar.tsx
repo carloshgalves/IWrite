@@ -56,6 +56,7 @@ type OutlineSidebarProps = {
   /** The effective access could not be loaded, so the missing controls are unknown, not denied. */
   capabilitiesUnavailable?: boolean;
   onSelectScene: (sceneId: string | null) => void;
+  onStartSceneCreation?: () => (sceneId: string, refresh: () => Promise<void>) => void;
 };
 
 const sectionTypes: SectionType[] = ["PART", "PROLOGUE", "INTERLUDE", "EPILOGUE", "OTHER"];
@@ -67,6 +68,7 @@ export function OutlineSidebar({
   canMutateStructure,
   capabilitiesUnavailable = false,
   onSelectScene,
+  onStartSceneCreation,
 }: OutlineSidebarProps) {
   const queryClient = useQueryClient();
   const [successMessage, setSuccessMessage] = useState("");
@@ -247,11 +249,17 @@ export function OutlineSidebar({
   const sceneMutation = useMutation({
     mutationFn: ({ chapterId, title }: { chapterId: string; title: string }) =>
       createScene(chapterId, { title, status: "IDEA", contentText: "", contentJson: "" }),
-    onMutate: () => setSuccessMessage(""),
-    onSuccess: (scene) => {
+    onMutate: () => {
+      setSuccessMessage("");
+      return onStartSceneCreation?.();
+    },
+    onSuccess: (scene, _variables, selectCreated) => {
       setSuccessMessage("Cena criada com sucesso.");
-      invalidateOutline();
-      onSelectScene(scene.id);
+      // Mark even an inactive outline stale if the user left while creation was in flight.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.outline(bookId), refetchType: "none" });
+      const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.outline(bookId) });
+      if (selectCreated) selectCreated(scene.id, refresh);
+      else { void refresh(); onSelectScene(scene.id); }
     },
   });
 
@@ -465,7 +473,7 @@ export function OutlineSidebar({
 
   return (
     <aside aria-label="Esboço do livro" className="flex h-full min-h-0 min-w-0 flex-col bg-surface-panel text-ink-primary">
-      <div className="border-b border-line-subtle bg-surface-panel px-4 py-5">
+      <div className="border-b border-line-subtle bg-surface-panel py-5 pl-4 pr-14">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-medium uppercase text-ink-muted">Livro</p>
