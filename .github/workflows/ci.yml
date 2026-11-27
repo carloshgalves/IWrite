@@ -11,9 +11,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend:
-    name: Backend tests
+    name: Backend and frontend tests and build
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -54,16 +58,6 @@ jobs:
           DB_PASSWORD: postgres
         run: ./mvnw -s .mvn/local-settings.xml test
 
-  frontend:
-    name: Frontend tests and build
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Set up Node 20
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
@@ -75,15 +69,19 @@ jobs:
       # Check agent skill/bridge integrity with the already-configured Node runtime.
       # No npm installation, network service or manuscript data is required.
       - name: Validate IWrite agent skills
+        working-directory: web
         run: node ../.agents/validate-skills.mjs
 
       - name: Install frontend dependencies
+        working-directory: web
         run: npm ci
 
       - name: Run frontend tests
+        working-directory: web
         run: npm test
 
       - name: Build frontend
+        working-directory: web
         run: npm run build
 
       # Diagnostic/reproducibility artifact only. It preserves the actual Next.js build output
