@@ -47,7 +47,7 @@ Também permanecem abertas frentes de revisão editorial, busca, publicação PD
 ### Backend
 
 - Java 21;
-- Spring Boot 3.4.1;
+- Spring Boot 4.0.11;
 - Spring Security;
 - Spring Data JPA / Hibernate;
 - PostgreSQL 16;

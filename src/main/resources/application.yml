@@ -1,8 +1,8 @@
 spring:
-  http:
-    client:
-      connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
-      read-timeout: ${OPENAI_READ_TIMEOUT:60s}
+  jackson:
+    # Jackson 3 mudou padrões (ordem das propriedades, null em primitivos, enums). Mantém o
+    # contrato JSON que a API já publicava com o Jackson 2.
+    use-jackson2-defaults: true
   ai:
     model:
       chat: ${SPRING_AI_MODEL_CHAT:none}
@@ -13,33 +13,40 @@ spring:
         speech: none
         transcription: none
 
-    retry:
-      max-attempts: 2
-
     # branch feature/umami-mcp (#128): servidor MCP desabilitado por padrão.
     mcp:
       server:
         enabled: ${IWRITE_MCP_ENABLED:false}
         name: iwrite-mcp
         version: 0.0.1
+        # Fixado: o padrão do Spring AI 2 é streamable em /mcp, caminho que o McpLoopbackGuard e a
+        # exceção de CSRF não cobrem. Mudar o transporte exige rever os dois.
+        protocol: sse
+        # As tools são registradas explicitamente em IwriteMcpServerConfiguration.
+        annotation-scanner:
+          enabled: false
 
     openai:
-      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      # O SDK acrescenta só /chat/completions; o prefixo da versão da API faz parte da URL base.
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}${OPENAI_API_PATH:/v1}
       api-key: ${OPENAI_API_KEY:}
-
+      timeout: ${OPENAI_READ_TIMEOUT:60s}
+      # Novas tentativas além da primeira chamada: 1 mantém o limite de 2 chamadas por análise.
+      max-retries: 1
       chat:
-        completions-path: ${OPENAI_COMPLETIONS_PATH:/v1/chat/completions}
-        options:
-          model: ${OPENAI_MODEL:gpt-4o-mini}
+        timeout: ${OPENAI_READ_TIMEOUT:60s}
+        max-retries: 1
+        model: ${OPENAI_MODEL:gpt-4o-mini}
 
     anthropic:
       base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
       api-key: ${ANTHROPIC_API_KEY:}
+      timeout: ${OPENAI_READ_TIMEOUT:60s}
+      max-retries: 1
       chat:
-        options:
-          model: ${ANTHROPIC_MODEL:claude-sonnet-4-20250514}
-          temperature: ${ANTHROPIC_TEMPERATURE:0.2}
-          max-tokens: ${ANTHROPIC_MAX_TOKENS:1200}
+        model: ${ANTHROPIC_MODEL:claude-sonnet-4-20250514}
+        temperature: ${ANTHROPIC_TEMPERATURE:0.2}
+        max-tokens: ${ANTHROPIC_MAX_TOKENS:1200}
   application:
     name: iwrite-backend
   datasource:
@@ -77,7 +84,6 @@ server:
 logging:
   level:
     org.springframework.ai.converter.BeanOutputConverter: OFF
-    org.springframework.ai.retry.autoconfigure.SpringAiRetryAutoConfiguration: OFF
   pattern:
     # Renderiza o llmExecutionId (UUID da linha de auditoria da execução LLM)
     # apenas na linha do console: o Java Agent exporta a mensagem formatada, não

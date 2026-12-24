@@ -7,7 +7,7 @@ import org.springframework.ai.retry.TransientAiException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 
-import java.net.SocketTimeoutException;
+import java.io.InterruptedIOException;
 import java.net.http.HttpTimeoutException;
 import java.util.concurrent.TimeoutException;
 
@@ -52,7 +52,9 @@ public class LlmErrorClassifier {
     private boolean causedByTimeout(Throwable failure) {
         Throwable current = failure;
         for (int depth = 0; current != null && depth < MAX_CAUSE_DEPTH; depth++) {
-            if (current instanceof SocketTimeoutException
+            // Covers SocketTimeoutException and the plain InterruptedIOException that OkHttp, used by
+            // the provider SDKs, raises when the whole call exceeds its deadline.
+            if (current instanceof InterruptedIOException
                     || current instanceof HttpTimeoutException
                     || current instanceof TimeoutException) {
                 return true;

@@ -1,6 +1,6 @@
 package com.iwrite.auth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.iwrite.auth.dto.AuthenticatedUserResponse;
 import com.iwrite.support.TestDatabaseInitializer;
 import com.iwrite.tenant.repository.TenantMembershipRepository;
@@ -12,7 +12,7 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -432,8 +432,7 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
         @Bean
         @Primary
         AuthenticationManager racyAuthenticationManager(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
-            DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-            provider.setUserDetailsService(userDetailsService);
+            DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
             provider.setPasswordEncoder(passwordEncoder);
             provider.setHideUserNotFoundExceptions(true);
             AuthenticationManager delegate = new ProviderManager(provider);

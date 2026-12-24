@@ -1,6 +1,6 @@
 package com.iwrite.auth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.iwrite.support.TestDatabaseInitializer;
 import com.iwrite.tenant.entity.TenantMembership;
 import com.iwrite.tenant.repository.TenantMembershipRepository;
@@ -14,7 +14,7 @@ import com.iwrite.user.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -477,16 +477,11 @@ class RegistrationIntegrationTest {
         assertThat(userRepository.findByEmail(email)).isEmpty();
     }
 
-    // #149 review, fresh finding — not reproduced as described. The finding's own HTTP example (a
-    // displayName consisting only of a NUL) does not reach RegistrationService: @NotBlank on
-    // RegisterRequest already rejects it, because Hibernate Validator's current @NotBlank
-    // implementation itself calls CharSequence.toString().trim().length() > 0, which trims the sole
-    // NUL away to nothing before RegistrationService#validateDisplayName is ever invoked. This pins
-    // that contract at the HTTP layer; RegistrationServiceTest
-    // #displayNameQueNormalizaParaVazioAposTrimRetornaBadRequestSemQualquerInteracao covers the
-    // service-level defense in depth added alongside it, for a value @NotBlank does not itself catch.
+    // #149 review. Since Hibernate Validator 9, @NotBlank uses String.isBlank(), which does not count
+    // a NUL as whitespace, so a displayName consisting only of a NUL now passes RegisterRequest and is
+    // refused by RegistrationService#validateDisplayName, the defense in depth added for this case.
     @Test
-    void displayNameFeitoSoDeNulJaEhRecusadoPorNotBlankAntesDoServico() throws Exception {
+    void displayNameFeitoSoDeNulEhRecusadoPeloServico() throws Exception {
         String email = uniqueEmail();
 
         String json = literalDisplayNameRegisterBody("\\u0000", email);
@@ -497,7 +492,7 @@ class RegistrationIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(responseBody).contains("displayName");
+        assertThat(responseBody).contains(RegistrationMessages.INVALID_DISPLAY_NAME);
         assertThat(userRepository.findByEmail(email)).isEmpty();
     }
 

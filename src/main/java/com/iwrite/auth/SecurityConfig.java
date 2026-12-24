@@ -8,7 +8,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
-import org.springframework.security.config.annotation.ObjectPostProcessor;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -46,7 +46,7 @@ public class SecurityConfig {
         csrfTokenRequestHandler.setCsrfRequestAttributeName(null);
 
         var csrfCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        if (secureCookies) csrfCookies.setSecure(true);
+        if (secureCookies) csrfCookies.setCookieCustomizer(cookie -> cookie.secure(true));
 
         return http
                 .addFilterAfter(new SessionScopeHeaderFilter(), AnonymousAuthenticationFilter.class)
@@ -101,8 +101,7 @@ public class SecurityConfig {
 
     @Bean
     AuthenticationManager authenticationManager(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-        provider.setUserDetailsService(userDetailsService);
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
         // Explicit even though it is the default: a missing account must be indistinguishable from
         // a wrong password, and the provider's dummy hash keeps the timing indistinguishable too.

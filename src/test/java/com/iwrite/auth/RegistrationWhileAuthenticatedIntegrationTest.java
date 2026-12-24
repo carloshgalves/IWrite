@@ -1,13 +1,13 @@
 package com.iwrite.auth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.iwrite.support.TestDatabaseInitializer;
 import com.iwrite.user.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -157,6 +157,11 @@ class RegistrationWhileAuthenticatedIntegrationTest {
         String originalSessionId = sessionBeforeRegistration.getId();
 
         mockMvc.perform(withCsrf(post("/api/auth/register")).session(sessionBeforeRegistration)
+                        // A returning client presents its cookie; only a session requested by id is rotated.
+                        .with(request -> {
+                            request.setRequestedSessionId(originalSessionId);
+                            return request;
+                        })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(registerBody(email, "Alguém", "WRITER", "America/Sao_Paulo"))))
                 .andExpect(status().isUnauthorized());
