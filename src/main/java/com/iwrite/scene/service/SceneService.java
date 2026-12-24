@@ -438,9 +438,10 @@ public class SceneService {
 
     @Transactional
     public SceneResponse updatePlanning(UUID sceneId, ScenePlanningRequest request) {
-        Scene scene = getSceneForLegacyEdit(sceneId);
-        UUID bookId = scene.getBook().getId();
-        BookAccessContext access = bookAccessService.resolveAccessContext(bookId);
+        LockedScene locked = requireSceneForLegacyEditUnderLock(sceneId);
+        Scene scene = locked.scene();
+        UUID bookId = locked.book().getId();
+        BookAccessContext access = locked.access();
         List<String> gapsBefore = scene.getStatus() == SceneStatus.PLANNED
                 ? planningCompletenessService.planningGaps(scene)
                 : List.of();
@@ -625,20 +626,25 @@ public class SceneService {
         return bookId;
     }
 
-    /** Pre-migration guard kept for the Scene planning surface of #209. */
-    private Scene getSceneForLegacyEdit(UUID sceneId) {
-        Scene scene = sceneRepository.findByIdAndTenantId(sceneId, currentUserProvider.tenantId())
-                .orElseThrow(() -> sceneNotFound(sceneId));
-        requireSceneBookLegacyEditAccess(scene, sceneId);
-        return scene;
-    }
-
-    private void requireSceneBookLegacyEditAccess(Scene scene, UUID sceneId) {
+    /**
+     * Pre-migration guard kept for the Scene planning surface of #209, taking the Book row lock and then
+     * the Scene row lock like every other surface that writes a Scene.
+     *
+     * <p>The Scene is read for the first time under the lock: Hibernate writes the whole row back, so a
+     * Scene loaded earlier would restore the text and the revision it held before a content save that
+     * committed in between.
+     */
+    private LockedScene requireSceneForLegacyEditUnderLock(UUID sceneId) {
+        UUID bookId = requireSceneBookId(sceneId);
+        Book lockedBook;
+        BookAccessContext access;
         try {
-            bookAccessService.requireBookEditAccess(scene.getBook().getId());
+            lockedBook = bookAccessService.requireBookEditAccessForUpdate(bookId);
+            access = bookAccessService.resolveAccessContext(bookId);
         } catch (ResourceNotFoundException exception) {
             throw sceneNotFound(sceneId);
         }
+        return new LockedScene(lockScene(sceneId, bookId), lockedBook, access);
     }
 
     private ResourceNotFoundException sceneNotFound(UUID sceneId) {
