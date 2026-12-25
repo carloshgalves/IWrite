@@ -19,7 +19,7 @@ A instrumentação está nos serviços, não nos controllers, e não altera idem
 | `io.opentelemetry:opentelemetry-sdk-testing` | 1.64.0 | **test** |
 | OpenTelemetry Java Agent (`Dockerfile`) | 2.30.0 | runtime do container |
 
-**Fonte de compatibilidade:** o `opentelemetry-instrumentation-bom` 2.30.0 — a mesma release do Java Agent embarcado no `Dockerfile` — importa `io.opentelemetry:opentelemetry-bom:1.64.0`. A versão é fixada no `pom.xml` pela propriedade `opentelemetry.version`, que sobrepõe o 1.43.0 gerenciado pelo Spring Boot 3.4.1.
+**Fonte de compatibilidade:** o `opentelemetry-instrumentation-bom` 2.30.0 — a mesma release do Java Agent embarcado no `Dockerfile` — importa `io.opentelemetry:opentelemetry-bom:1.64.0`. A versão é fixada no `pom.xml` pela propriedade `opentelemetry.version`, que sobrepõe a versão gerenciada pelo Spring Boot.
 
 Verificação:
 

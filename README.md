@@ -84,7 +84,7 @@ Next.js 15 / React 19
    |
    | proxy/rewrite server-side
    v
-Spring Boot 3.4.13 / Java 21
+Spring Boot 4.0.11 / Java 21
    |
    +----> PostgreSQL 16 / Flyway
    |

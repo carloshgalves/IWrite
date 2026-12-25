@@ -1,7 +1,6 @@
 package com.iwrite.scene.ai;
 
 import org.springframework.ai.model.openai.autoconfigure.OpenAiChatProperties;
-import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -19,17 +18,17 @@ class OpenAiChatOptionsConfiguration {
             @Override
             public Object postProcessBeforeInitialization(Object bean, String beanName) {
                 if (bean instanceof OpenAiChatProperties properties) {
-                    sanitize(properties.getOptions());
+                    sanitize(properties);
                 }
                 return bean;
             }
         };
     }
 
-    private static void sanitize(OpenAiChatOptions options) {
-        options.setTemperature(null);
-        options.setMaxTokens(null);
-        options.setMaxCompletionTokens(null);
-        options.setReasoningEffort(null);
+    private static void sanitize(OpenAiChatProperties properties) {
+        properties.setTemperature(null);
+        properties.setMaxTokens(null);
+        properties.setMaxCompletionTokens(null);
+        properties.setReasoningEffort(null);
     }
 }
