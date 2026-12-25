@@ -58,7 +58,7 @@ public class AnthropicWritingAssistant implements WritingAssistant {
             ChatClient.Builder chatClientBuilder,
             AnthropicChatProperties chatProperties) {
         this.chatClient = chatClientBuilder.build();
-        this.requestOptions = chatProperties.getOptions().copy();
+        this.requestOptions = chatProperties.toOptions();
         this.modelName = requestOptions.getModel();
     }
 
@@ -77,15 +77,15 @@ public class AnthropicWritingAssistant implements WritingAssistant {
 
     @Override
     public LlmCallResult<SceneAnalysisResponse> analyzeScene(SceneAnalysisPrompt prompt) {
-        ResponseEntity<ChatResponse, SceneAnalysisResponse> response = chatClient.prompt()
+        ResponseEntity<ChatResponse, SceneAnalysisResponse> response = ProviderFailureTranslator.translating(() -> chatClient.prompt()
                 .system(SYSTEM_PROMPT)
                 .user(user -> user.text(USER_PROMPT)
                         .param("truncated", prompt.truncated())
                         .param("focus", prompt.focus() == null ? "" : prompt.focus())
                         .param("sceneText", prompt.sceneText()))
-                .options(requestOptions.copy())
+                .options(requestOptions.mutate())
                 .call()
-                .responseEntity(outputConverter);
+                .responseEntity(outputConverter));
         if (response == null || response.response() == null || response.entity() == null) {
             throw new LlmInvalidResponseException(null);
         }

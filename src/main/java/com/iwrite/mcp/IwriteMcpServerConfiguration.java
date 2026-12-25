@@ -1,7 +1,7 @@
 package com.iwrite.mcp;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.iwrite.audit.entity.AuditAction;
 import com.iwrite.audit.entity.AuditResourceType;
 import com.iwrite.outline.dto.BookOutlineResponse;
@@ -104,7 +104,7 @@ public class IwriteMcpServerConfiguration {
     private String toJson(ObjectMapper objectMapper, BookOutlineResponse outline) {
         try {
             return objectMapper.writeValueAsString(outline);
-        } catch (JsonProcessingException exception) {
+        } catch (JacksonException exception) {
             throw new McpToolException(McpToolException.CATEGORY_INTERNAL, "Erro interno inesperado.");
         }
     }
