@@ -1,10 +1,10 @@
 package com.iwrite.character.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.iwrite.common.validation.NotBlankText;
 import jakarta.validation.constraints.PositiveOrZero;
 
 public record CharacterRequest(
-        @NotBlank String name,
+        @NotBlankText String name,
         String nickname,
         @PositiveOrZero Integer age,
         String sex,

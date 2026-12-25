@@ -99,6 +99,8 @@ iwrite:
       max-per-window: ${IWRITE_MCP_SCENE_ANALYSIS_MAX_PER_WINDOW:3}
       window: ${IWRITE_MCP_SCENE_ANALYSIS_WINDOW:1m}
   ai:
+    # Só o tempo para conectar ao provider; o limite da chamada inteira é OPENAI_READ_TIMEOUT.
+    connect-timeout: ${OPENAI_CONNECT_TIMEOUT:5s}
     audit:
       pricing:
         enabled: ${IWRITE_AI_PRICING_ENABLED:false}

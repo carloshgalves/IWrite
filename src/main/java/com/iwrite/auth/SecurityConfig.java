@@ -53,7 +53,8 @@ public class SecurityConfig {
                 // Reuses the CORS mapping already declared in WebConfig via the MVC introspector,
                 // so the cross-origin setup keeps working until the same-origin proxy is proven.
                 // Write security headers before downstream code can commit a response.
-                // See CVE-2026-22732; cache header overrides are covered by HTTP tests.
+                // Added for CVE-2026-22732, since fixed in the library, and kept as defense in depth: removing it
+                // changes which cache header wins. The overrides are covered by HTTP tests.
                 .headers(headers -> headers.addObjectPostProcessor(new ObjectPostProcessor<HeaderWriterFilter>() {
                     @Override
                     public <O extends HeaderWriterFilter> O postProcess(O filter) {

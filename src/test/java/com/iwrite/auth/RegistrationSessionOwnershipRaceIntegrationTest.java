@@ -30,6 +30,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.util.LinkedHashMap;
@@ -144,6 +145,7 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
         String existingEmail = registerNewAccount();
         String racingEmail = uniqueEmail();
         MockHttpSession sharedSession = new MockHttpSession();
+        String originalSessionId = sharedSession.getId();
 
         emailToPauseInAuthenticate = racingEmail;
         failAfterAuthenticatePause = true;
@@ -153,7 +155,7 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<MvcResult> registrationFuture = pool.submit(() ->
-                    mockMvc.perform(withCsrf(post("/api/auth/register")).session(sharedSession)
+                    mockMvc.perform(withCsrf(post("/api/auth/register")).session(sharedSession).with(presentingItsSessionId(sharedSession))
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(objectMapper.writeValueAsString(registerBody(racingEmail))))
                             .andReturn());
@@ -163,7 +165,7 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
                     .isTrue();
 
             // The concurrent login: same session, a different, already-existing account.
-            mockMvc.perform(withCsrf(post("/api/auth/login")).session(sharedSession)
+            mockMvc.perform(withCsrf(post("/api/auth/login")).session(sharedSession).with(presentingItsSessionId(sharedSession))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(Map.of("email", existingEmail, "password", VALID_PASSWORD))))
                     .andExpect(status().isOk())
@@ -177,6 +179,8 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
             pool.shutdown();
         }
 
+        // Without a real rotation the rollback would leave the session alone whoever owned it.
+        assertThat(sharedSession.getId()).isNotEqualTo(originalSessionId);
         assertThat(userRepository.findByEmail(racingEmail)).isEmpty();
         // The login's session survives registration's rollback intact.
         mockMvc.perform(get("/api/auth/me").session(sharedSession))
@@ -202,6 +206,7 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
         // mutated (same reasoning as RegistrationWhileAuthenticatedIntegrationTest's own fault-after-
         // mutation test).
         MockHttpSession sharedSession = new MockHttpSession();
+        String originalSessionId = sharedSession.getId();
 
         emailToPauseAfterSessionMutation = racingEmail;
         failAfterSessionMutationPause = true;
@@ -211,7 +216,7 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<MvcResult> registrationFuture = pool.submit(() ->
-                    mockMvc.perform(withCsrf(post("/api/auth/register")).session(sharedSession)
+                    mockMvc.perform(withCsrf(post("/api/auth/register")).session(sharedSession).with(presentingItsSessionId(sharedSession))
                                     .contentType(MediaType.APPLICATION_JSON)
                                     .content(objectMapper.writeValueAsString(registerBody(racingEmail))))
                             .andReturn());
@@ -220,7 +225,7 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
                     .as("registration reached revalidate, strictly after establishSession released its lock")
                     .isTrue();
 
-            mockMvc.perform(withCsrf(post("/api/auth/login")).session(sharedSession)
+            mockMvc.perform(withCsrf(post("/api/auth/login")).session(sharedSession).with(presentingItsSessionId(sharedSession))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(Map.of("email", existingEmail, "password", VALID_PASSWORD))))
                     .andExpect(status().isOk())
@@ -236,6 +241,8 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
             pool.shutdown();
         }
 
+        // Without a real rotation the rollback would leave the session alone whoever owned it.
+        assertThat(sharedSession.getId()).isNotEqualTo(originalSessionId);
         assertThat(userRepository.findByEmail(racingEmail)).isEmpty();
         mockMvc.perform(get("/api/auth/me").session(sharedSession))
                 .andExpect(status().isOk())
@@ -482,5 +489,14 @@ class RegistrationSessionOwnershipRaceIntegrationTest {
                 }
             };
         }
+    }
+
+    /** A returning client presents its cookie; only a session requested by its current id is rotated. */
+    private static RequestPostProcessor presentingItsSessionId(MockHttpSession session) {
+        String currentId = session.getId();
+        return request -> {
+            request.setRequestedSessionId(currentId);
+            return request;
+        };
     }
 }

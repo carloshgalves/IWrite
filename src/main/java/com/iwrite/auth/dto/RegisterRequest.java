@@ -1,6 +1,6 @@
 package com.iwrite.auth.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.iwrite.common.validation.NotBlankText;
 
 /**
  * Structural validation only (blank fields). Email format is checked in {@code RegistrationService}
@@ -14,12 +14,12 @@ import jakarta.validation.constraints.NotBlank;
  * read again after that and never reaches persistence.
  */
 public record RegisterRequest(
-        @NotBlank String displayName,
-        @NotBlank String email,
-        @NotBlank String password,
-        @NotBlank String passwordConfirmation,
-        @NotBlank String primaryPersona,
-        @NotBlank String timeZone,
+        @NotBlankText String displayName,
+        @NotBlankText String email,
+        @NotBlankText String password,
+        @NotBlankText String passwordConfirmation,
+        @NotBlankText String primaryPersona,
+        @NotBlankText String timeZone,
         String invitationToken
 ) {
     public RegisterRequest(String displayName, String email, String password, String passwordConfirmation,

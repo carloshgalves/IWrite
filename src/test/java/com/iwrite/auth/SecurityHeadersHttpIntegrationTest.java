@@ -99,4 +99,27 @@ class SecurityHeadersHttpIntegrationTest {
         }
         var other=HttpClient.newHttpClient(); var protectedExport=send(other,"GET","/api/books/"+f.book()+"/exports/manuscript",null,null); assertThat(protectedExport.statusCode()).isEqualTo(401); noStore(protectedExport); assertThat(new String(protectedExport.body(),StandardCharsets.UTF_8)).doesNotContain("synthetic manuscript canary");
     }
+
+    /** Session fixation: a login over an existing session must not keep the id the client arrived with. */
+    @Test void loginOverAnExistingSessionRotatesItsIdAndRetiresTheOldOne() throws Exception {
+        Fixture f = fixture();
+        var cookies = new CookieManager();
+        var client = HttpClient.newBuilder().cookieHandler(cookies).build();
+        String credentials = "{\"email\":\"" + f.email() + "\",\"password\":\"" + PASSWORD + "\"}";
+        send(client, "GET", "/api/auth/csrf", null, null);
+        assertThat(send(client, "POST", "/api/auth/login", credentials, cookie(cookies, "XSRF-TOKEN")).statusCode()).isEqualTo(200);
+        String firstId = cookie(cookies, "JSESSIONID");
+        send(client, "GET", "/api/auth/csrf", null, null);
+        assertThat(send(client, "POST", "/api/auth/login", credentials, cookie(cookies, "XSRF-TOKEN")).statusCode()).isEqualTo(200);
+
+        assertThat(cookie(cookies, "JSESSIONID")).isNotEqualTo(firstId);
+        assertThat(send(client, "GET", "/api/auth/me", null, null).statusCode()).isEqualTo(200);
+        var withRetiredId = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/me"))
+                .header("Cookie", "JSESSIONID=" + firstId).build();
+        assertThat(HttpClient.newHttpClient().send(withRetiredId, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(401);
+    }
+
+    private static String cookie(CookieManager cookies, String name) {
+        return cookies.getCookieStore().getCookies().stream().filter(c -> c.getName().equals(name)).findFirst().orElseThrow().getValue();
+    }
 }

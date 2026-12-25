@@ -477,11 +477,13 @@ class RegistrationIntegrationTest {
         assertThat(userRepository.findByEmail(email)).isEmpty();
     }
 
-    // #149 review. Since Hibernate Validator 9, @NotBlank uses String.isBlank(), which does not count
-    // a NUL as whitespace, so a displayName consisting only of a NUL now passes RegisterRequest and is
-    // refused by RegistrationService#validateDisplayName, the defense in depth added for this case.
+    // #149 review. A displayName consisting only of a NUL is refused by @NotBlankText on
+    // RegisterRequest, before RegistrationService#validateDisplayName is ever invoked. This pins that
+    // contract at the HTTP layer; RegistrationServiceTest
+    // #displayNameQueNormalizaParaVazioAposTrimRetornaBadRequestSemQualquerInteracao covers the
+    // service-level defense in depth.
     @Test
-    void displayNameFeitoSoDeNulEhRecusadoPeloServico() throws Exception {
+    void displayNameFeitoSoDeNulJaEhRecusadoPelaValidacaoAntesDoServico() throws Exception {
         String email = uniqueEmail();
 
         String json = literalDisplayNameRegisterBody("\\u0000", email);
@@ -492,7 +494,7 @@ class RegistrationIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(responseBody).contains(RegistrationMessages.INVALID_DISPLAY_NAME);
+        assertThat(responseBody).contains("displayName");
         assertThat(userRepository.findByEmail(email)).isEmpty();
     }
 

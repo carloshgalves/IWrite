@@ -1,5 +1,9 @@
 # #254 — reavaliação Spring em 03/11/2026
 
+## Atualização em 24/12/2026
+
+A migração para Spring Boot 4.0.11 leva Framework 7.0.12 e Security 7.0.10, versões que já trazem a correção. As conclusões abaixo valem para a base registrada neste documento e ficam como histórico. O estado atual das exceções está em [supply-chain-security.md](../supply-chain-security.md).
+
 Base: `master@0a905b609fcb2fadb91c8cd69adc38d43fd9621c`. Claim:
 [#254, comentário 6604882273](https://github.com/carloshgalves/IWrite/issues/254#issuecomment-6604882273).
 Status: **BLOCKED_FIX**. Esta entrega atualiza evidência e adiciona uma guarda de

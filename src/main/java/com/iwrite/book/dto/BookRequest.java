@@ -1,9 +1,9 @@
 package com.iwrite.book.dto;
 
+import com.iwrite.common.validation.NotBlankText;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.iwrite.book.entity.BookStatus;
 import com.iwrite.common.exception.BadRequestException;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
 import java.util.Set;
@@ -28,7 +28,7 @@ import java.util.Set;
  * also diverge from the header and query-parameter paths of the same attempt, which remain ignored.
  */
 public record BookRequest(
-        @NotBlank String title,
+        @NotBlankText String title,
         String subtitle,
         String description,
         BookStatus status,

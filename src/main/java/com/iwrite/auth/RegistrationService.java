@@ -168,10 +168,9 @@ public class RegistrationService {
     }
 
     private void validateDisplayName(String displayName) {
-        // Checked first, right after String.trim() (RegistrationService#register): @NotBlank on
-        // RegisterRequest uses String.isBlank(), which does not treat control characters such as NUL
-        // as whitespace, while trim() removes them. A displayName made up only of those passes the
-        // request validation and normalizes to an empty string here (#149 review).
+        // Checked first, right after String.trim() (RegistrationService#register). @NotBlankText on
+        // RegisterRequest already refuses a displayName that trims to nothing; this is defense in
+        // depth, so the rule never depends solely on the controller/validation layer (#149 review).
         if (displayName.isEmpty()) {
             throw new BadRequestException(RegistrationMessages.INVALID_DISPLAY_NAME);
         }
