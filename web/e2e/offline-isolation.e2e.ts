@@ -7,16 +7,28 @@ test.use({ storageState: { cookies: [], origins: [] }, trace: "off", video: "off
 test("backgrounding removes plaintext; resume after 72h cannot display it", async ({ page, context }) => {
   await prepareSyntheticScene(page);
   await context.setOffline(true);
+  // Installing the clock rewinds performance.now(). The document that prepared the scene remembers
+  // the real reading and rightly refuses it, so start from a fresh document as a returning reader does.
+  await page.reload({ waitUntil: "domcontentloaded" });
   await page.clock.install();
   await unlock(page);
   const other = await context.newPage();
   await other.goto("/offline/index.html");
   await other.bringToFront();
-  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("hidden");
+  // Headless Chromium keeps a covered tab "visible". Supply the browser's own signal in that case;
+  // hiding on a real tab or window switch still needs a person at a desktop browser.
+  const emulated = await page.evaluate(() => document.visibilityState !== "hidden");
+  const setHidden = (hidden: boolean) => page.evaluate(value => {
+    if (value) Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    else Reflect.deleteProperty(document, "visibilityState");
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  if (emulated) await setHidden(true);
   await expect(page.locator("article#scene")).toBeHidden();
   await expect(page.locator("article#scene")).not.toContainText(manuscriptCanary);
   await page.clock.fastForward(73 * 3600000);
   await page.bringToFront();
+  if (emulated) await setHidden(false);
   await page.getByLabel("Senha local da consulta offline").fill(localPassword);
   await page.getByRole("button", { name: "Desbloquear cena" }).click();
   await expect(page.locator("article#scene")).toBeHidden();

@@ -197,3 +197,48 @@ test("outbound reader telemetry contains no synthetic private values; a weakened
   await vi.waitFor(() => expect(weakened.article.hidden).toBe(false));
   expect(JSON.stringify(weakened.fetch.mock.calls)).toContain(grant.contentText);
 });
+
+// The vault notifies the document's own window; the simulated reader listens on a separate target.
+function forwardVaultNotices(target: EventTarget) {
+  const forward = () => target.dispatchEvent(new Event(vault.OFFLINE_CHANGED));
+  window.addEventListener(vault.OFFLINE_CHANGED, forward);
+  return () => window.removeEventListener(vault.OFFLINE_CHANGED, forward);
+}
+
+test.each(["while reading", "on unlock, known by the document", "on unlock, known by the worker"])(
+  "the cleanup that follows expiry does not replace its reason: %s", async moment => {
+  const a = reader(), stop = forwardVaultNotices(a.win);
+  try {
+    if (moment === "while reading") {
+      a.unlock();
+      await vi.waitFor(() => expect(a.article.hidden).toBe(false));
+    }
+    if (moment === "on unlock, known by the document") offlineRuntime();
+    vi.spyOn(Date, "now").mockReturnValue(start + duration);
+    if (moment === "while reading") a.win.dispatchEvent(new Event("focus")); else a.unlock();
+    await vi.waitFor(() => expect(localStorage.getItem("iwrite.offline.v2")).toBeNull());
+    await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toContain("expirada"));
+    expect(a.article.hidden).toBe(true);
+    expect(a.article.textContent).not.toContain(grant.contentText);
+  } finally { stop(); }
+});
+
+test("an invalidation notice hides an open scene and cannot let an unlock in flight through", async () => {
+  const a = reader(), stop = forwardVaultNotices(a.win);
+  try {
+    a.unlock();
+    await vi.waitFor(() => expect(a.article.hidden).toBe(false));
+    vault.suspendOfflineWorkingSet();
+    expect(a.article.hidden).toBe(true);
+    expect(a.article.textContent).not.toContain(grant.contentText);
+    expect(a.doc.querySelector("#status")!.textContent).toContain("invalidada");
+    const runtime = offlineRuntime(), reply = runtime.holdClockReply();
+    a.unlock();
+    await reply.reached;
+    vault.suspendOfflineWorkingSet();
+    reply.release();
+    await vi.waitFor(() => expect(a.doc.querySelector("#status")!.textContent).toMatch(/expirada|indisponível/));
+    expect(a.article.hidden).toBe(true);
+    expect(a.article.textContent).not.toContain(grant.contentText);
+  } finally { stop(); }
+});

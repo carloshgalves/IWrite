@@ -431,6 +431,31 @@ describe("sincronização de sessão entre abas", () => {
     vi.unstubAllGlobals();
   });
 
+  test.each(["new identity", "same identity with another role"])("a check begun after the other tab's login: %s", async change => {
+    offlineRuntime(); vi.stubGlobal("crypto", webcrypto);
+    renderTab(); await screen.findByText("Livro do Autor A");
+    const switched = change === "new identity";
+    const next = switched ? sessionB : { ...sessionA, activeWorkspace: { ...sessionA.activeWorkspace, role: "EDITOR" } };
+    // The other tab adopted its scope before this tab starts checking, unlike the late answer above.
+    adoptOfflineScope(next.draftScope);
+    let finish!: (session: typeof next) => void;
+    authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    authApi.fetchSession.mockResolvedValue(next);
+    booksApi.fetchBooks.mockResolvedValue(["Livro depois da troca"]);
+    act(() => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(finish).toBeDefined());
+    const now = Date.now();
+    const grant = { scope: next.draftScope, bookId: "book-b", sceneId: "scene-b", title: "SYNTHETIC B TITLE",
+      contentText: "SYNTHETIC B CONTENT", contentRevision: 1, capabilities: ["READ_MANUSCRIPT"],
+      validatedAt: new Date(now).toISOString(), expiresAt: new Date(now + 259200000).toISOString() };
+    expect(await saveOfflineScene(grant, beginOfflineValidation(grant.scope), "synthetic local password")).toBe(true);
+    act(() => finish(next));
+    await screen.findByText("Livro depois da troca");
+    // Only a real change of identity spares the copy; altered authority over the same one revokes it.
+    expect((await openOfflineScene("synthetic local password")).scene).toEqual(switched ? grant : null);
+    vi.unstubAllGlobals();
+  });
+
   test("1. outra aba faz logout: este tab recebe o evento, perde os dados de A e volta ao login", async () => {
     const { getClient } = renderTab();
     expect(await screen.findByText("Livro do Autor A")).toBeInTheDocument();
