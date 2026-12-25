@@ -70,11 +70,14 @@ test("registers, restores the session on reload, and only the new account's own 
   await expect(page).toHaveURL(/[?&]sceneId=[^&]+/);
   const sceneUrl = page.url();
   page.on("dialog", dialog => void dialog.accept());
-  await page.context().setOffline(true);
+  // Going offline replaces the editor, so the unsaved text must exist before the network is gone.
+  await page.route("**/api/scenes/*/content", route => route.abort("failed"));
   await editor.fill("Synthetic draft from an admitted account");
   await expect(page.getByText(/Há texto apenas neste dispositivo/)).toBeVisible();
+  await page.context().setOffline(true);
   await page.reload({ waitUntil: "domcontentloaded" }).catch(() => undefined);
   await page.context().setOffline(false);
+  await page.unroute("**/api/scenes/*/content");
   await page.goto(sceneUrl);
   await page.getByRole("button", { name: "Recuperar rascunho" }).click();
   await expect(editor).toContainText("Synthetic draft from an admitted account");
@@ -85,7 +88,9 @@ test("registers, restores the session on reload, and only the new account's own 
   await editor.fill("Synthetic pending text removed by logout");
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("iwrite.draft.v1:")).length)).toBeGreaterThan(0);
 
-  await page.getByRole("button", { name: "Sair" }).click();
+  // Inside a book, signing out lives in the account menu.
+  await page.getByLabel(/^Conta de Autora E2E /).click();
+  await page.getByRole("button", { name: "Sair", exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
   expect(await page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith("iwrite.draft.v1:")))).toEqual([]);
 

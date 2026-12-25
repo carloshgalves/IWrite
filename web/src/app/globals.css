@@ -145,7 +145,8 @@ select {
   font-size: 0.75rem;
 }
 
-@media (max-width: 1279px) {
+/* One row only fits from 1440px: below it the navigation and actions leave the book title no width. */
+@media (max-width: 1439px) {
   .book-shell-header {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "context actions" "navigation navigation";
