@@ -9,6 +9,8 @@ import com.iwrite.llm.gateway.LlmExecutionException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -19,15 +21,19 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(AdmissionDeniedException.class)
     public ResponseEntity<ApiErrorResponse> handleAdmissionDenied(AdmissionDeniedException exception) {
@@ -168,8 +174,18 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.BAD_REQUEST, List.of("Invalid value for " + exception.getName()));
     }
 
+    /**
+     * The only trace an unexpected failure leaves for whoever operates the service, so it says where
+     * it happened and what kind it was. Never the exception itself nor its message, which can quote a
+     * manuscript, an email or a rejected row; and the route template rather than the URL, which
+     * carries ids.
+     */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception exception) {
+    public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception exception, HttpServletRequest request) {
+        log.error("Unexpected error on {} {}: {}",
+                request.getMethod(),
+                Objects.requireNonNullElse(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE), "unmapped route"),
+                UnexpectedErrorSummary.of(exception));
         return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, List.of("Unexpected internal error"));
     }
 
