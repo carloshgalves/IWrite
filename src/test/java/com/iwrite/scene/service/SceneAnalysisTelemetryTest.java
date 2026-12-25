@@ -2,7 +2,7 @@ package com.iwrite.scene.service;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.iwrite.common.exception.ResourceNotFoundException;
 import com.iwrite.export.service.TipTapPlainTextRenderer;
 import com.iwrite.llm.gateway.LlmCallContext;

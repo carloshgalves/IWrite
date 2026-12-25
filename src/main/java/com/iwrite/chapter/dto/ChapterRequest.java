@@ -1,10 +1,10 @@
 package com.iwrite.chapter.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.iwrite.common.validation.NotBlankText;
 import jakarta.validation.constraints.PositiveOrZero;
 
 public record ChapterRequest(
-        @NotBlank String title,
+        @NotBlankText String title,
         String summary,
         @PositiveOrZero Integer sortOrder
 ) {

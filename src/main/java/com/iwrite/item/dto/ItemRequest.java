@@ -1,11 +1,11 @@
 package com.iwrite.item.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.iwrite.common.validation.NotBlankText;
 
 import java.util.UUID;
 
 public record ItemRequest(
-        @NotBlank String name,
+        @NotBlankText String name,
         String type,
         String description,
         String origin,

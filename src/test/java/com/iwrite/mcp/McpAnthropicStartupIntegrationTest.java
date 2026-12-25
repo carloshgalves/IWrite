@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 "spring.ai.model.chat=anthropic",
                 "spring.ai.anthropic.api-key=test-not-a-real-key",
                 "spring.ai.anthropic.base-url=http://127.0.0.1:1",
-                "spring.ai.anthropic.chat.options.model=claude-sonnet-4-20250514",
+                "spring.ai.anthropic.chat.model=claude-sonnet-4-20250514",
                 "server.address=127.0.0.1",
                 "iwrite.current-user.development.enabled=true",
                 "server.shutdown=immediate"

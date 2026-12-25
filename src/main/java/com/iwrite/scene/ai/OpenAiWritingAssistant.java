@@ -60,7 +60,7 @@ public class OpenAiWritingAssistant implements WritingAssistant {
             OpenAiChatProperties chatProperties,
             OpenAiChatGenerationProperties generationProperties) {
         this.chatClient = chatClientBuilder.build();
-        this.requestOptions = buildRequestOptions(chatProperties.getOptions(), generationProperties);
+        this.requestOptions = buildRequestOptions(chatProperties.getModel(), generationProperties);
         this.modelName = requestOptions.getModel();
     }
 
@@ -79,15 +79,15 @@ public class OpenAiWritingAssistant implements WritingAssistant {
 
     @Override
     public LlmCallResult<SceneAnalysisResponse> analyzeScene(SceneAnalysisPrompt prompt) {
-        ResponseEntity<ChatResponse, SceneAnalysisResponse> response = chatClient.prompt()
+        ResponseEntity<ChatResponse, SceneAnalysisResponse> response = ProviderFailureTranslator.translating(() -> chatClient.prompt()
                 .system(SYSTEM_PROMPT)
                 .user(user -> user.text(USER_PROMPT)
                         .param("truncated", prompt.truncated())
                         .param("focus", prompt.focus() == null ? "" : prompt.focus())
                         .param("sceneText", prompt.sceneText()))
-                .options(requestOptions.copy())
+                .options(requestOptions.mutate())
                 .call()
-                .responseEntity(outputConverter);
+                .responseEntity(outputConverter));
         if (response == null || response.response() == null || response.entity() == null) {
             throw new LlmInvalidResponseException(null);
         }
@@ -99,7 +99,7 @@ public class OpenAiWritingAssistant implements WritingAssistant {
     }
 
     private static OpenAiChatOptions buildRequestOptions(
-            OpenAiChatOptions configuredOptions,
+            String configuredModel,
             OpenAiChatGenerationProperties generationProperties) {
         Integer maxTokens = parseInteger(generationProperties.getMaxTokens(), "OPENAI_MAX_TOKENS");
         Integer maxCompletionTokens = parseInteger(
@@ -111,7 +111,7 @@ public class OpenAiWritingAssistant implements WritingAssistant {
         }
 
         OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder()
-                .model(configuredOptions.getModel());
+                .model(configuredModel);
         Double temperature = parseDouble(generationProperties.getTemperature(), "OPENAI_TEMPERATURE");
         if (temperature != null) {
             builder.temperature(temperature);

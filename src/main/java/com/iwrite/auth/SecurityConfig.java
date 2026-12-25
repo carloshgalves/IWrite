@@ -8,7 +8,7 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
-import org.springframework.security.config.annotation.ObjectPostProcessor;
+import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.web.header.HeaderWriterFilter;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -46,14 +46,15 @@ public class SecurityConfig {
         csrfTokenRequestHandler.setCsrfRequestAttributeName(null);
 
         var csrfCookies = CookieCsrfTokenRepository.withHttpOnlyFalse();
-        if (secureCookies) csrfCookies.setSecure(true);
+        if (secureCookies) csrfCookies.setCookieCustomizer(cookie -> cookie.secure(true));
 
         return http
                 .addFilterAfter(new SessionScopeHeaderFilter(), AnonymousAuthenticationFilter.class)
                 // Reuses the CORS mapping already declared in WebConfig via the MVC introspector,
                 // so the cross-origin setup keeps working until the same-origin proxy is proven.
                 // Write security headers before downstream code can commit a response.
-                // See CVE-2026-22732; cache header overrides are covered by HTTP tests.
+                // Added for CVE-2026-22732, since fixed in the library, and kept as defense in depth: removing it
+                // changes which cache header wins. The overrides are covered by HTTP tests.
                 .headers(headers -> headers.addObjectPostProcessor(new ObjectPostProcessor<HeaderWriterFilter>() {
                     @Override
                     public <O extends HeaderWriterFilter> O postProcess(O filter) {
@@ -101,8 +102,7 @@ public class SecurityConfig {
 
     @Bean
     AuthenticationManager authenticationManager(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
-        provider.setUserDetailsService(userDetailsService);
+        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder);
         // Explicit even though it is the default: a missing account must be indistinguishable from
         // a wrong password, and the provider's dummy hash keeps the timing indistinguishable too.

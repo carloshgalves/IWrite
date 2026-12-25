@@ -507,6 +507,8 @@ class AuthControllerSessionOwnershipConcurrencyTest {
     private MockHttpServletRequest requestWithSession(MockHttpSession session) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setSession(session);
+        // A returning client presents its cookie; the strategy only rotates a session requested by id.
+        request.setRequestedSessionId(session.getId());
         return request;
     }
 

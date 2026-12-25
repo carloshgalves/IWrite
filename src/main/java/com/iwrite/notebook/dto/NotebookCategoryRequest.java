@@ -1,9 +1,9 @@
 package com.iwrite.notebook.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.iwrite.common.validation.NotBlankText;
 
 public record NotebookCategoryRequest(
-        @NotBlank String name,
+        @NotBlankText String name,
         Integer sortOrder
 ) {
 }

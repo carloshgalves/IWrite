@@ -1,9 +1,9 @@
 package com.iwrite.location.dto;
 
-import jakarta.validation.constraints.NotBlank;
+import com.iwrite.common.validation.NotBlankText;
 
 public record LocationRequest(
-        @NotBlank String name,
+        @NotBlankText String name,
         String type,
         String description,
         String historyContext,
