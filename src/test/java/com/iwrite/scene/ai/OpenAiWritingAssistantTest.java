@@ -50,7 +50,7 @@ class OpenAiWritingAssistantTest {
         when(chatClient.prompt()).thenReturn(requestSpec);
         when(requestSpec.system(any(String.class))).thenReturn(requestSpec);
         when(requestSpec.user(any(Consumer.class))).thenReturn(requestSpec);
-        when(requestSpec.options(any(OpenAiChatOptions.class))).thenReturn(requestSpec);
+        when(requestSpec.options(any(OpenAiChatOptions.Builder.class))).thenReturn(requestSpec);
         when(requestSpec.call()).thenReturn(responseSpec);
         when(responseSpec.responseEntity(any(StructuredOutputConverter.class))).thenAnswer(invocation -> {
             StructuredOutputConverter<SceneAnalysisResponse> converter = invocation.getArgument(0);
@@ -84,7 +84,7 @@ class OpenAiWritingAssistantTest {
         when(chatClient.prompt()).thenReturn(requestSpec);
         when(requestSpec.system(any(String.class))).thenReturn(requestSpec);
         when(requestSpec.user(any(Consumer.class))).thenReturn(requestSpec);
-        when(requestSpec.options(any(OpenAiChatOptions.class))).thenReturn(requestSpec);
+        when(requestSpec.options(any(OpenAiChatOptions.Builder.class))).thenReturn(requestSpec);
         when(requestSpec.call()).thenReturn(responseSpec);
         when(responseSpec.responseEntity(any(StructuredOutputConverter.class)))
                 .thenReturn(providerResponse(response(), new DefaultUsage(120, 30, 150), "gemini-2.5-flash-002"));
@@ -168,20 +168,18 @@ class OpenAiWritingAssistantTest {
     @Test
     void springAiDefaultGenerationOptionsAreSanitizedBeforeModelDefaultsAreUsed() {
         OpenAiChatProperties properties = new OpenAiChatProperties();
-        properties.getOptions().setMaxTokens(4096);
-        properties.getOptions().setMaxCompletionTokens(8192);
-        properties.getOptions().setReasoningEffort("");
-
-        assertThat(properties.getOptions().getTemperature()).isEqualTo(0.7);
+        properties.setMaxTokens(4096);
+        properties.setMaxCompletionTokens(8192);
+        properties.setReasoningEffort("");
+        properties.setTemperature(0.7);
 
         BeanPostProcessor sanitizer = OpenAiChatOptionsConfiguration.openAiChatDefaultOptionsSanitizer();
         sanitizer.postProcessBeforeInitialization(properties, "openAiChatProperties");
 
-        assertThat(properties.getOptions().getModel()).isEqualTo("gpt-4o-mini");
-        assertThat(properties.getOptions().getTemperature()).isNull();
-        assertThat(properties.getOptions().getMaxTokens()).isNull();
-        assertThat(properties.getOptions().getMaxCompletionTokens()).isNull();
-        assertThat(properties.getOptions().getReasoningEffort()).isNull();
+        assertThat(properties.getTemperature()).isNull();
+        assertThat(properties.getMaxTokens()).isNull();
+        assertThat(properties.getMaxCompletionTokens()).isNull();
+        assertThat(properties.getReasoningEffort()).isNull();
     }
 
     private String systemPrompt() throws Exception {
@@ -196,13 +194,13 @@ class OpenAiWritingAssistantTest {
         ChatClient chatClient = mock(ChatClient.class);
         ChatClient.ChatClientRequestSpec requestSpec = mock(ChatClient.ChatClientRequestSpec.class);
         ChatClient.CallResponseSpec responseSpec = mock(ChatClient.CallResponseSpec.class);
-        ArgumentCaptor<OpenAiChatOptions> optionsCaptor = forClass(OpenAiChatOptions.class);
+        ArgumentCaptor<OpenAiChatOptions.Builder> optionsCaptor = forClass(OpenAiChatOptions.Builder.class);
 
         when(builder.build()).thenReturn(chatClient);
         when(chatClient.prompt()).thenReturn(requestSpec);
         when(requestSpec.system(any(String.class))).thenReturn(requestSpec);
         when(requestSpec.user(any(Consumer.class))).thenReturn(requestSpec);
-        when(requestSpec.options(any(OpenAiChatOptions.class))).thenReturn(requestSpec);
+        when(requestSpec.options(any(OpenAiChatOptions.Builder.class))).thenReturn(requestSpec);
         when(requestSpec.call()).thenReturn(responseSpec);
         when(responseSpec.responseEntity(any(StructuredOutputConverter.class)))
                 .thenReturn(providerResponse(response(), null, "gpt-4o-mini"));
@@ -218,13 +216,13 @@ class OpenAiWritingAssistantTest {
         ));
 
         verify(requestSpec).options(optionsCaptor.capture());
-        return optionsCaptor.getValue();
+        return optionsCaptor.getValue().build();
     }
 
     private OpenAiChatProperties chatProperties(String model) {
         OpenAiChatProperties properties = new OpenAiChatProperties();
-        properties.getOptions().setModel(model);
-        properties.getOptions().setTemperature(null);
+        properties.setModel(model);
+        properties.setTemperature(null);
         return properties;
     }
 

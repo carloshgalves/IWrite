@@ -1,14 +1,16 @@
 package com.iwrite.api;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.iwrite.scene.ai.DisabledWritingAssistant;
 import com.iwrite.scene.ai.WritingAssistant;
 import com.iwrite.scene.entity.SceneStatus;
 import com.iwrite.scene.repository.SceneRepository;
 import com.iwrite.support.PostgresIntegrationTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -646,6 +648,24 @@ class ControllerContractIntegrationTest extends PostgresIntegrationTest {
                         .content(json(Map.of("targetWordCount", -1))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.messages", hasItem(containsString("targetWordCount"))));
+    }
+
+    /** Text that only looks filled in is refused, instead of failing in PostgreSQL or being stored invisible. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\u0000", "\u0001", " \u0000 ", "\u3000", "  "})
+    void bookTitleWithNothingToReadIsRefusedOnCreateAndUpdate(String title) throws Exception {
+        var book = createBook("Readable title");
+
+        mockMvc.perform(post("/api/books")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("title", title))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messages", hasItem(containsString("title"))));
+        mockMvc.perform(patch("/api/books/{bookId}", book.id())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json(Map.of("title", title))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.messages", hasItem(containsString("title"))));
     }
 
     private String json(Object value) throws Exception {

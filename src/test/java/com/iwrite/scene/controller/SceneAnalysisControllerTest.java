@@ -1,6 +1,6 @@
 package com.iwrite.scene.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.iwrite.common.exception.GlobalExceptionHandler;
 import com.iwrite.common.exception.ResourceNotFoundException;
 import com.iwrite.common.exception.ServiceUnavailableException;

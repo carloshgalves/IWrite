@@ -1,13 +1,13 @@
 package com.iwrite.scene.dto;
 
+import com.iwrite.common.validation.NotBlankText;
 import com.iwrite.scene.entity.SceneStatus;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.PositiveOrZero;
 
 import java.util.UUID;
 
 public record SceneRequest(
-        @NotBlank String title,
+        @NotBlankText String title,
         String summary,
         SceneStatus status,
         @PositiveOrZero Integer sortOrder,
