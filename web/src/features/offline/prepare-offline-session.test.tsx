@@ -81,9 +81,9 @@ function draftFor(scope = sessionA.draftScope) {
   return draft;
 }
 
-test.each(["preparation", "query"])("current 401 from %s ends the session, hides the scene and clears prior caches and drafts", async source => {
+test.each(["preparation", "query"])("current 401 from %s ends the session, hides the scene and clears prior caches but keeps the owner's draft", async source => {
   const { client } = await renderScene();
-  draftFor();
+  const draft = draftFor();
   expect(await saveOfflineScene(grant, beginOfflineValidation(grant.scope), password)).toBe(true);
   expect((await openOfflineScene(password)).scene).toEqual(grant);
   client.setQueryData(["other-private-projection"], "SYNTHETIC PRIVATE CACHE");
@@ -102,7 +102,7 @@ test.each(["preparation", "query"])("current 401 from %s ends the session, hides
   expect(client.getQueryData(["other-private-projection"])).toBeUndefined();
   expect(screen.queryByRole("heading", { name: grant.title })).not.toBeInTheDocument();
   expect(navigation.replace).toHaveBeenCalledWith("/login?reason=expired");
-  expect(listDrafts(grant.scope, "book", "scene")).toEqual([]);
+  expect(listDrafts(grant.scope, "book", "scene")).toEqual([draft]);
   expect((await openOfflineScene(password)).scene).toBeNull();
   expect(localStorage.getItem("iwrite.offline.v2")).toBeNull();
 });

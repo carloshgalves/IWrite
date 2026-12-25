@@ -13,7 +13,7 @@ import {
 import { markReconciliationStart, purgeAuthenticatedCaches } from "@/features/auth/session-cache";
 import { announceSessionChanged } from "@/features/auth/session-sync";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
-import { adoptDraftScope, clearDrafts } from "@/features/scenes/drafts/draft-store";
+import { adoptDraftScope, clearDrafts, markLeaving } from "@/features/scenes/drafts/draft-store";
 import { clearSceneScrollPositions } from "@/features/workspace/scene-scroll";
 import { adoptOfflineScope, invalidateOfflineWorkingSet } from "@/features/offline/working-set";
 
@@ -90,6 +90,7 @@ export function useLogout() {
 
   return useMutation({
     mutationFn: logout,
+    onMutate: markLeaving,
     onSuccess: () => {
       // Everything cached was fetched as this user in this tenant. Dropping the whole cache is the
       // only version of "clear authenticated data" that cannot miss a key.

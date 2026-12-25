@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from "vitest";
-import { listDrafts, writeDraft, removeDraft, clearDrafts, adoptDraftScope, draftEpoch, type LocalDraft } from "./draft-store";
+import { listDrafts, writeDraft, removeDraft, clearDrafts, adoptDraftScope, draftEpoch, markLeaving, type LocalDraft } from "./draft-store";
 
 const draft: LocalDraft = {
   id: "tab-one", scope: "account-workspace-a", bookId: "book", sceneId: "scene", baseRevision: 3,
@@ -72,4 +72,63 @@ test("catalog snapshots share logout and scope-change cleanup", async () => {
   adoptDraftScope("scope-b");
   expect(listCatalogDrafts("scope-a", "book", "item", "new")).toHaveLength(0);
   expect(listCatalogDrafts("scope-b", "book", "item", "new")).toHaveLength(0);
+});
+
+test("an ended session keeps the owner's copies but no longer accepts writes prepared under it", () => {
+  adoptDraftScope(draft.scope); writeDraft(draft);
+  const epoch = draftEpoch();
+  adoptDraftScope(null);
+  expect(draftEpoch()).not.toBe(epoch);
+  adoptDraftScope(draft.scope);
+  expect(listDrafts(draft.scope, "book", "scene")).toEqual([draft]);
+});
+
+test("another account signing in after an ended session removes the previous owner's copies", () => {
+  adoptDraftScope(draft.scope); writeDraft(draft);
+  adoptDraftScope(null);
+  adoptDraftScope("other-account");
+  expect(Object.keys(localStorage).filter(key => key.startsWith("iwrite.draft.v1:"))).toEqual([]);
+});
+
+test("copies without a known owner are removed when a session ends", () => {
+  writeDraft(draft);
+  adoptDraftScope(null);
+  expect(listDrafts(draft.scope, "book", "scene")).toEqual([]);
+});
+
+test("one tab noticing the end of the session does not stop another tab from keeping its text", async () => {
+  adoptDraftScope(draft.scope);
+  vi.resetModules();
+  const otherTab = await import("./draft-store");
+  const epoch = otherTab.draftEpoch();
+  adoptDraftScope(null);
+  expect(otherTab.draftEpoch()).toBe(epoch);
+  clearDrafts();
+  expect(otherTab.draftEpoch()).not.toBe(epoch);
+});
+
+test("expired copies leave the device on the login screen, before anyone signs in", () => {
+  adoptDraftScope(draft.scope);
+  writeDraft({ ...draft, id: "old", updatedAt: Date.now() - 8 * 86400_000 });
+  localStorage.setItem("iwrite.catalog-draft.v1:broken", "{");
+  writeDraft(draft);
+  adoptDraftScope(null);
+  const kept = Object.keys(localStorage).filter(key => /^iwrite\.(catalog-)?draft\.v1:/.test(key));
+  expect(kept).toHaveLength(1);
+  expect(kept[0]).toContain("tab-one");
+});
+
+test("a logout whose answer never arrived still removes the copies", () => {
+  adoptDraftScope(draft.scope); writeDraft(draft);
+  markLeaving();
+  adoptDraftScope(null);
+  expect(listDrafts(draft.scope, "book", "scene")).toEqual([]);
+});
+
+test("writing after a failed logout means staying, so a later expiry keeps the copy", () => {
+  adoptDraftScope(draft.scope);
+  markLeaving();
+  writeDraft(draft);
+  adoptDraftScope(null);
+  expect(listDrafts(draft.scope, "book", "scene")).toEqual([draft]);
 });

@@ -89,7 +89,7 @@ describe("SessionGuard", () => {
     expect(drafts()).toEqual([]);
   });
 
-  test("a transient session failure retains recovery but an accepted revoked session clears it", async () => {
+  test("an outage and an ended session both retain recovery for the same account", async () => {
     seedDraft(); authApi.fetchSession.mockRejectedValueOnce(new ApiError("Synthetic outage", 500));
     authApi.fetchSession.mockResolvedValue(null);
     renderWithClient(<SessionGuard><p>Protected</p></SessionGuard>);
@@ -97,7 +97,7 @@ describe("SessionGuard", () => {
     expect(drafts()).toEqual([localDraft]);
     fireEvent.click(retry);
     await waitFor(() => expect(navigation.replace).toHaveBeenCalled());
-    expect(drafts()).toEqual([]);
+    expect(drafts()).toEqual([localDraft]);
   });
 
   test("restaura a sessão e mostra usuário e workspace resolvidos pelo backend", async () => {
