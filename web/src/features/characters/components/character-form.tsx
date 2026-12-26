@@ -3,6 +3,7 @@
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { catalogScrollKey, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
+import { FormSection } from "@/features/catalog/form-section";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
@@ -140,14 +141,14 @@ export function CharacterForm({
   const tabs = ["Identidade", "Motivação", "Descrição", "Notas"];
   const tabHasContent = [[form.name, form.nickname, form.age, form.sex, form.narrativeFunction], [form.goal, form.conflict, form.arc], [form.physicalDescription, form.personality, form.biography], [form.notes]].map(values => values.some(value => Boolean(value.trim())));
   const fields = (
-    <form id={formId} onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
-      <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)_and_(max-width:720px)]:sr-only" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
+    <form id={formId} onSubmit={handleSubmit} onInvalidCapture={event => { if (creationModal && event.target instanceof HTMLInputElement && event.target.type === "number") { setActiveTab(0); setValidationField("age"); setValidationMessage("A idade deve ser zero ou maior."); } }} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel" : "grid min-w-0 gap-4"}>
+      <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)_and_(max-width:720px)]:sr-only" : "flex flex-wrap items-center justify-between gap-3"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
           <p className="text-sm text-ink-muted [@media(max-height:550px)_and_(max-width:720px)]:hidden">{creationModal ? "Preencha a ficha narrativa antes de criar." : "Edite a ficha narrativa completa do personagem."}</p>
         </div>
 
-        {!creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
+        {!creationModal && <Button type="button" variant="secondary" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
       </div>
 
       {creationModal && <div role="tablist" aria-label="Seções do personagem" className="relative flex min-w-0 shrink-0 overflow-x-auto border-b border-line-subtle px-4 [scrollbar-color:var(--text-muted)_transparent] [scrollbar-width:thin]">
@@ -164,7 +165,7 @@ export function CharacterForm({
       <div data-character-form-scroll={creationModal ? "" : undefined} ref={creationModal ? contentScroll.ref : undefined} onScroll={creationModal ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5" : "grid gap-4"}>
       {creationModal && <details className="mt-3 [@media(min-width:900px)_and_(min-height:700px)]:hidden"><summary className="cursor-pointer rounded-editorial-control text-sm font-semibold text-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary">Prévia do personagem</summary><CharacterIdentityPreview form={form} /></details>}
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
-      <FormSection title="Dados básicos" compact={creationModal}>
+      <FormSection icon="person" title="Dados básicos" compact={creationModal}>
         <div className={`grid ${creationModal ? "gap-2.5" : "gap-3"} md:grid-cols-2`}>
           <Field label="Nome" className="md:col-span-2">
             <Input
@@ -220,7 +221,7 @@ export function CharacterForm({
 
       </div>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-1` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-1` : undefined} hidden={creationModal && activeTab !== 1}>
-      <FormSection title="Motivação narrativa" compact={creationModal}>
+      <FormSection icon="target" title="Motivação narrativa" compact={creationModal}>
         <TextAreaField
           soft={creationModal}
           label="Objetivo"
@@ -246,7 +247,7 @@ export function CharacterForm({
 
       </div>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-2` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-2` : undefined} hidden={creationModal && activeTab !== 2}>
-      <FormSection title="Descrição" compact={creationModal}>
+      <FormSection icon="text" title="Descrição" compact={creationModal}>
         <TextAreaField
           soft={creationModal}
           label="Descrição física"
@@ -272,7 +273,7 @@ export function CharacterForm({
 
       </div>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-3` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-3` : undefined} hidden={creationModal && activeTab !== 3}>
-      <FormSection title="Notas" compact={creationModal}>
+      <FormSection icon="note" title="Notas" compact={creationModal}>
         <TextAreaField
           soft={creationModal}
           label="Notas"
@@ -295,7 +296,7 @@ export function CharacterForm({
 
       {!creationModal && isPending ? <p role="status">Salvando personagem…</p> : !creationModal && successMessage && !dirty ? <FeedbackMessage variant="success">Alterações salvas</FeedbackMessage> : null}
       </div>
-      <div className={creationModal ? "flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle bg-surface-panel px-5 py-2 [@media(max-height:550px)_and_(max-width:720px)]:py-0 [@media(max-height:550px)_and_(max-width:720px)]:gap-1 [@media(max-height:550px)_and_(max-width:720px)]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:min-h-9 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:py-1 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:text-xs" : "border-t border-line-subtle pt-4"}>
+      <div className={creationModal ? "flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-line-subtle bg-surface-panel px-5 py-2 [@media(max-height:550px)_and_(max-width:720px)]:py-0 [@media(max-height:550px)_and_(max-width:720px)]:gap-1 [@media(max-height:550px)_and_(max-width:720px)]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:min-h-9 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:py-1 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:px-2 [@media(max-height:550px)_and_(max-width:720px)]:[&_button]:text-xs" : ""}>
         {creationModal && <p role="status" className={`mr-auto text-xs [@media(max-height:550px)_and_(max-width:720px)]:absolute [@media(max-height:550px)_and_(max-width:720px)]:left-2 [@media(max-height:550px)_and_(max-width:720px)]:-top-8 ${errorMessage || storageFailed || conflict ? "text-red-700" : "text-ink-muted"}`}><span className="[@media(max-height:550px)_and_(max-width:720px)]:hidden">{isPending ? "Salvando…" : errorMessage || conflict ? "Erro ao salvar" : storageFailed ? "Alterações não salvas" : dirty ? "Rascunho local" : "Novo rascunho"}</span><span className="hidden [@media(max-height:550px)_and_(max-width:720px)]:inline">{isPending ? "Salvando" : errorMessage || conflict || storageFailed ? "Erro" : dirty ? "Local" : "Novo"}</span></p>}
         {creationModal && <Button type="button" variant="ghost" disabled={isPending} onClick={handleCancel}>Cancelar</Button>}
         <Button type="submit" className={creationModal ? "[@media(min-width:900px)_and_(min-height:700px)]:hidden" : undefined} disabled={isPending || conflict}>
@@ -414,19 +415,10 @@ function keepFocusInside(event: KeyboardEvent<HTMLDialogElement>) {
   }
 }
 
-function FormSection({ title, children, compact = false }: { title: string; children: ReactNode; compact?: boolean }) {
-  return (
-    <section className={`grid border-t border-line-subtle ${compact ? "gap-2 pt-3" : "gap-3 pt-4"}`}>
-      <h3 className="text-sm font-semibold text-ink-primary">{title}</h3>
-      <div className={`grid ${compact ? "gap-2.5" : "gap-3"}`}>{children}</div>
-    </section>
-  );
-}
-
 function Field({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <label className={`grid gap-1 text-sm ${className}`}>
-      <span className="font-medium text-ink-primary">{label}</span>
+      <span className="font-semibold text-ink-primary">{label}</span>
       {children}
     </label>
   );

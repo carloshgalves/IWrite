@@ -12,13 +12,13 @@ export function Button({ className = "", variant = "primary", size = "md", ...pr
     ghost: "text-ink-primary hover:bg-surface-subtle active:bg-surface-subtle disabled:text-ink-disabled disabled:hover:bg-transparent disabled:active:bg-transparent",
   };
   const sizes = {
-    sm: "min-h-control-compact px-2 py-1",
-    md: "min-h-control px-3 py-2",
+    sm: "min-h-control-compact px-3 py-1",
+    md: "min-h-control px-4 py-2",
   };
 
   return (
     <button
-      className={`inline-flex items-center justify-center rounded-editorial-control text-sm font-medium transition duration-editorial-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas motion-reduce:transition-none disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-editorial-pill text-sm font-semibold transition duration-editorial-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-canvas motion-reduce:transition-none disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${className}`}
       {...props}
     />
   );

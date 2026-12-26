@@ -8,6 +8,8 @@ import { listCatalogDrafts } from "@/features/catalog/catalog-drafts";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { PageHeading } from "@/components/ui/page-heading";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
@@ -213,13 +215,10 @@ export function CharactersPanel({ bookId }: CharactersPanelProps) {
     <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-surface-canvas p-4 text-ink-primary md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="flex items-center gap-2 font-editorial text-2xl font-semibold text-ink-primary"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6"><circle cx="9" cy="7" r="3" /><path d="M3 21v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M18 12a6 6 0 0 1 3 6v3" /></svg>Personagens</h1>
-            <p className="mt-1 text-sm text-ink-muted">Organize o elenco narrativo deste livro.</p>
-          </div>
+          <PageHeading icon="characters" title="Personagens" description="Organize o elenco narrativo deste livro." />
 
           <Button type="button" onClick={startCreate} disabled={!charactersQuery.data || (charactersQuery.error instanceof ApiError && [401, 403, 404].includes(charactersQuery.error.status)) || updateMutation.isPending || deleteMutation.isPending}>
-            Novo personagem
+            <Icon name="plus" />Novo personagem
           </Button>
         </header>
 

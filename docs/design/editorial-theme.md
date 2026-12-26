@@ -8,6 +8,9 @@ O tema padrão é `editorial`, aplicado no `<html data-theme="editorial">`. Os c
 - Estrutura: fontes de identidade/interface, escala de espaços, alturas de controles, raios, sombras e durações de movimento.
 - O Tailwind 3 mapeia esses papéis para utilitários semânticos. Componentes compartilhados usam esses utilitários; páginas antigas podem migrar em fatias, sem trocar cores em massa.
 - A família serif é para títulos e identidade da interface. O tema não sobrescreve a tipografia escolhida para o texto do manuscrito.
+- Fontes da interface: **Literata** (títulos e identidade) e **Figtree** (navegação, campos e botões), escolhidas pelo proprietário. Os arquivos latinos e as licenças OFL ficam em `web/src/app/fonts/`; nada é buscado em servidor externo.
+- O texto do manuscrito usa `--font-manuscript`, separada da fonte da interface: trocar o tema não altera a página de escrita.
+- Blocos compartilhados: `Icon` (decorativo, sempre ao lado de um nome acessível), `PageHeading` (título da tela) e `SectionCard` (seção com ícone e título). Botões usam formato de pílula; item selecionado usa `surface-selected` com `line-selected`.
 - As cores de texto e ação foram escolhidas para contraste em superfícies claras. Bordas sutis são separadores; limites de controles usam borda mais forte, e o foco tem indicador próprio. O CSS respeita `prefers-reduced-motion`.
 
 ## Estado e opções futuras de persistência
@@ -22,6 +25,10 @@ Uma futura escolha de persistência pode avaliar separadamente:
 - API autenticada: pode sincronizar dispositivos, mas requer contrato de conta e resolução de conflito próprios.
 
 A escolha de persistência, sincronização entre dispositivos e UX de mudança de tema permanece para uma issue futura; nada aqui grava preferência ou altera a sessão.
+
+## Base visual aplicada aos catálogos
+
+Personagens foi aprovada pelo proprietário e serve de padrão; Itens e Localizações seguem a mesma linguagem. Dados sintéticos, 1440 × 900: Personagens [antes](./visual-foundation/personagens-antes.png) e [depois](./visual-foundation/personagens-depois.png), [Itens](./visual-foundation/itens-depois.png) e [Localizações](./visual-foundation/localizacoes-depois.png). As demais telas recebem as fontes e os botões, mas ainda não os cartões e títulos novos.
 
 ## Prova visual desta fatia
 

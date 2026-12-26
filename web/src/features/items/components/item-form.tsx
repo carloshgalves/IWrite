@@ -4,6 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useS
 import { CreationDialog } from "@/features/catalog/creation-dialog";
 import { catalogScrollKey, useScrollRestoration, useShortCatalogViewport } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
+import { FormSection } from "@/features/catalog/form-section";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
@@ -118,14 +119,14 @@ export function ItemForm({
 
   const tabs = ["Identidade", "Narrativa", "Notas"];
   const fields = (
-    <form ref={creationModal && shortViewport ? contentScroll.ref as React.RefObject<HTMLFormElement> : undefined} onScroll={creationModal && shortViewport ? contentScroll.onScroll : undefined} onSubmit={handleSubmit} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel [@media(max-height:350px)]:overflow-y-auto" : "grid min-w-0 gap-4 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel md:p-5"}>
-      <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)]:sr-only" : "flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4"}>
+    <form ref={creationModal && shortViewport ? contentScroll.ref as React.RefObject<HTMLFormElement> : undefined} onScroll={creationModal && shortViewport ? contentScroll.onScroll : undefined} onSubmit={handleSubmit} className={creationModal ? "relative flex min-h-0 min-w-0 flex-col bg-surface-panel [@media(max-height:350px)]:overflow-y-auto" : "grid min-w-0 gap-4"}>
+      <div className={creationModal ? "shrink-0 px-5 py-3 [@media(max-height:550px)]:sr-only" : "flex flex-wrap items-center justify-between gap-3"}>
         <div>
           <h2 id={titleId} className="font-editorial text-xl font-semibold text-ink-primary">{title}</h2>
           <p className="text-sm text-ink-muted">Organize objetos, pistas e artefatos importantes do livro.</p>
         </div>
 
-        {!creationModal && <div className="flex flex-wrap gap-2"><Button type="button" variant="ghost" onClick={handleCancel}>Cancelar</Button><Button type="submit" disabled={isPending || conflict}>{isPending ? "Salvando..." : isEditing ? "Salvar item" : "Criar item"}</Button></div>}
+        {!creationModal && <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" onClick={handleCancel}>Cancelar</Button><Button type="submit" disabled={isPending || conflict}>{isPending ? "Salvando..." : isEditing ? "Salvar item" : "Criar item"}</Button></div>}
       </div>
 
       {creationModal && <div role="tablist" aria-label="Seções da ficha" className="flex shrink-0 overflow-x-auto border-b border-line-subtle px-4">
@@ -141,7 +142,7 @@ export function ItemForm({
       </div>}
       <div data-catalog-form-scroll={creationModal ? "" : undefined} ref={creationModal && !shortViewport ? contentScroll.ref as React.RefObject<HTMLDivElement> : undefined} onScroll={creationModal && !shortViewport ? contentScroll.onScroll : undefined} className={creationModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 [@media(max-height:350px)]:min-h-[12rem] [@media(max-height:350px)]:flex-none [@media(max-height:350px)]:overflow-visible" : "grid gap-4"}>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-0` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-0` : undefined} hidden={creationModal && activeTab !== 0}>
-      <FormSection title="Dados básicos">
+      <FormSection icon="items" title="Dados básicos" compact={creationModal}>
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Nome" className="md:col-span-2">
             <Input
@@ -185,7 +186,7 @@ export function ItemForm({
 
       </div>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-1` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-1` : undefined} hidden={creationModal && activeTab !== 1}>
-      <FormSection title="Função narrativa">
+      <FormSection icon="target" title="Função narrativa" compact={creationModal}>
         <TextAreaField
           label="Descrição"
           value={form.description}
@@ -208,7 +209,7 @@ export function ItemForm({
 
       </div>
       <div role={creationModal ? "tabpanel" : undefined} id={creationModal ? `${tabId}-panel-2` : undefined} aria-labelledby={creationModal ? `${tabId}-tab-2` : undefined} hidden={creationModal && activeTab !== 2}>
-      <FormSection title="Notas">
+      <FormSection icon="note" title="Notas" compact={creationModal}>
         <TextAreaField
           label="Notas"
           value={form.notes}
@@ -252,19 +253,10 @@ export function ItemForm({
   </CreationDialog> : fields;
 }
 
-function FormSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-3 border-t border-line-subtle pt-4">
-      <h3 className="text-sm font-semibold text-ink-primary">{title}</h3>
-      <div className="grid gap-3">{children}</div>
-    </section>
-  );
-}
-
 function Field({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <label className={`grid gap-1 text-sm ${className}`}>
-      <span className="font-medium text-ink-primary">{label}</span>
+      <span className="font-semibold text-ink-primary">{label}</span>
       {children}
     </label>
   );

@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
+import { Icon } from "@/components/ui/icon";
+import { PageHeading } from "@/components/ui/page-heading";
 import { useCharacters } from "@/features/characters/api/characters-hooks";
 import { useCreateItem, useDeleteItem, useItems, useUpdateItem } from "@/features/items/api/items-hooks";
 import { ItemForm } from "@/features/items/components/item-form";
@@ -199,13 +201,10 @@ export function ItemsPanel({ bookId }: ItemsPanelProps) {
     <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-surface-canvas p-4 text-ink-primary md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-editorial text-2xl font-semibold text-ink-primary">Itens</h1>
-            <p className="mt-1 text-sm text-ink-muted">Organize objetos, pistas e artefatos deste livro.</p>
-          </div>
+          <PageHeading icon="items" title="Itens" description="Organize objetos, pistas e artefatos deste livro." />
 
           <Button type="button" onClick={startCreate} disabled={!itemsQuery.data || updateMutation.isPending || deleteMutation.isPending || (itemsQuery.error instanceof ApiError && [401, 403, 404].includes(itemsQuery.error.status))}>
-            Novo item
+            <Icon name="plus" />Novo item
           </Button>
         </header>
 

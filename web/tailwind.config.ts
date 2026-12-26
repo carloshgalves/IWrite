@@ -13,6 +13,8 @@ const config: Config = {
           canvas: "var(--surface-canvas)",
           panel: "var(--surface-panel)",
           subtle: "var(--surface-subtle)",
+          heading: "var(--surface-heading)",
+          selected: "var(--surface-selected)",
           disabled: "var(--surface-disabled)",
         },
         ink: {
@@ -24,6 +26,7 @@ const config: Config = {
         line: {
           subtle: "var(--border-subtle)",
           strong: "var(--border-strong)",
+          selected: "var(--border-selected)",
         },
         accent: {
           primary: "var(--accent-primary)",
