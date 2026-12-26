@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
+import { Icon } from "@/components/ui/icon";
+import { PageHeading } from "@/components/ui/page-heading";
 import {
   useCreateLocation,
   useDeleteLocation,
@@ -199,13 +201,10 @@ export function LocationsPanel({ bookId }: LocationsPanelProps) {
     <section ref={scroll.ref} onScroll={scroll.onScroll} className="h-full overflow-y-auto bg-surface-canvas p-4 text-ink-primary md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="font-editorial text-2xl font-semibold text-ink-primary">Localizações</h1>
-            <p className="mt-1 text-sm text-ink-muted">Organize os cenários e espaços narrativos deste livro.</p>
-          </div>
+          <PageHeading icon="locations" title="Localizações" description="Organize os cenários e espaços narrativos deste livro." />
 
           <Button type="button" onClick={startCreate} disabled={!locationsQuery.data || updateMutation.isPending || deleteMutation.isPending || (locationsQuery.error instanceof ApiError && [401, 403, 404].includes(locationsQuery.error.status))}>
-            Nova localização
+            <Icon name="plus" />Nova localização
           </Button>
         </header>
 

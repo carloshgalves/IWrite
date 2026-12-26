@@ -26,9 +26,9 @@ Uma futura escolha de persistência pode avaliar separadamente:
 
 A escolha de persistência, sincronização entre dispositivos e UX de mudança de tema permanece para uma issue futura; nada aqui grava preferência ou altera a sessão.
 
-## Base visual aplicada em Personagens
+## Base visual aplicada aos catálogos
 
-Dados sintéticos, 1440 × 900: [antes](./visual-foundation/personagens-antes.png) e [depois](./visual-foundation/personagens-depois.png). Itens, Localizações e as demais telas recebem as fontes e os botões, mas ainda não os cartões e títulos novos.
+Personagens foi aprovada pelo proprietário e serve de padrão; Itens e Localizações seguem a mesma linguagem. Dados sintéticos, 1440 × 900: Personagens [antes](./visual-foundation/personagens-antes.png) e [depois](./visual-foundation/personagens-depois.png), [Itens](./visual-foundation/itens-depois.png) e [Localizações](./visual-foundation/localizacoes-depois.png). As demais telas recebem as fontes e os botões, mas ainda não os cartões e títulos novos.
 
 ## Prova visual desta fatia
 

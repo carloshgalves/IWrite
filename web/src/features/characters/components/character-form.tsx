@@ -3,12 +3,11 @@
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { catalogScrollKey, useScrollRestoration } from "@/features/workspace/scene-scroll";
 import { DraftChoices } from "@/features/catalog/draft-choices";
+import { FormSection } from "@/features/catalog/form-section";
 import { useCatalogForm } from "@/features/catalog/use-catalog-form";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
-import type { IconName } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
-import { SectionCard } from "@/components/ui/section-card";
 import { Textarea } from "@/components/ui/textarea";
 import type { CharacterRequest, CharacterResponse } from "@/features/characters/types";
 
@@ -414,16 +413,6 @@ function keepFocusInside(event: KeyboardEvent<HTMLDialogElement>) {
     event.preventDefault();
     first.focus();
   }
-}
-
-function FormSection({ icon, title, children, compact = false }: { icon: IconName; title: string; children: ReactNode; compact?: boolean }) {
-  if (!compact) return <SectionCard icon={icon} title={title}>{children}</SectionCard>;
-  return (
-    <section className="grid gap-2 border-t border-line-subtle pt-3">
-      <h3 className="text-sm font-semibold text-ink-primary">{title}</h3>
-      <div className="grid gap-2.5">{children}</div>
-    </section>
-  );
 }
 
 function Field({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) {
