@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { Editor } from "@tiptap/react";
-import { EditorContent, useEditor, type JSONContent } from "@tiptap/react";
+import { EditorContent, useEditor, useEditorState, type JSONContent } from "@tiptap/react";
 import TextAlign from "@tiptap/extension-text-align";
 import StarterKit from "@tiptap/starter-kit";
 import { handleTiptapTabKey } from "@/features/scenes/editor/tab-keymap";
@@ -18,6 +18,7 @@ type TiptapEditorProps = {
   toolbarActions?: ReactNode;
   /** Ctrl/Cmd+S inside the editable surface saves without moving editor selection. */
   onSaveContent?: () => void;
+  onEscapeFocusMode?: () => void;
 };
 
 function plainTextToDocument(text: string): JSONContent {
@@ -63,16 +64,17 @@ function ToolbarButton({ label, ariaLabel, title, active, disabled, onClick }: T
     <button
       type="button"
       aria-label={ariaLabel}
+      aria-pressed={active}
       title={title}
       disabled={disabled}
       onClick={onClick}
       // Mouse click on the formatting toolbar must not collapse the current text selection.
       // Keyboard focus remains available via Tab/Shift+Tab from outside the editable surface.
       onMouseDown={(event) => event.preventDefault()}
-      className={`inline-flex min-h-8 items-center justify-center rounded-md border px-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${
+      className={`inline-flex min-h-control-compact shrink-0 items-center justify-center rounded-editorial-control border px-2.5 text-sm font-medium transition duration-editorial-fast motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 ${
         active
-          ? "border-zinc-900 bg-zinc-900 text-white"
-          : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-50"
+          ? "border-accent-primary bg-accent-primary text-accent-on-primary"
+          : "border-line-subtle bg-surface-panel text-ink-primary hover:border-line-strong hover:bg-surface-subtle"
       }`}
     >
       {label}
@@ -122,20 +124,38 @@ function AlignIcon({ align }: AlignIconProps) {
 }
 
 function TiptapToolbar({ editor, actions }: { editor: Editor | null; actions?: ReactNode }) {
+  // Selection-only transactions do not emit onChange. Subscribe within the toolbar so
+  // active formatting stays accurate without rerendering or rehydrating the manuscript.
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      bold: current?.isActive("bold"),
+      italic: current?.isActive("italic"),
+      paragraph: current?.isActive("paragraph"),
+      heading: current?.isActive("heading", { level: 2 }),
+      left: current?.isActive({ textAlign: "left" }),
+      center: current?.isActive({ textAlign: "center" }),
+      right: current?.isActive({ textAlign: "right" }),
+      justify: current?.isActive({ textAlign: "justify" }),
+      canUndo: current?.can().undo() ?? false,
+      canRedo: current?.can().redo() ?? false,
+    }),
+  });
+
   return (
-    <div role="toolbar" aria-label="Ferramentas de escrita" className="sticky top-0 z-20 flex w-full min-w-0 max-w-full items-center gap-1 rounded-t-lg border border-b-0 border-zinc-200 bg-zinc-50/95 p-2 shadow-sm backdrop-blur-sm">
-      <div role="group" aria-label="Formatação" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto overscroll-x-contain pb-1">
-      <ToolbarButton label="B" active={editor?.isActive("bold")} disabled={!editor} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).toggleBold().run()} />
-      <ToolbarButton label="I" active={editor?.isActive("italic")} disabled={!editor} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).toggleItalic().run()} />
+    <div role="toolbar" aria-label="Ferramentas de escrita" className="sticky top-0 z-20 flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 rounded-t-editorial-control border border-b-0 border-line-subtle bg-surface-subtle p-2 shadow-editorial-panel">
+      <div role="group" aria-label="Formatação" className="flex min-w-0 basis-full items-center gap-2 overflow-x-auto overscroll-x-contain pb-1 sm:basis-0 sm:flex-1">
+      <ToolbarButton label="B" ariaLabel="Negrito" title="Negrito" active={state?.bold} disabled={!editor} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).toggleBold().run()} />
+      <ToolbarButton label="I" ariaLabel="Itálico" title="Itálico" active={state?.italic} disabled={!editor} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).toggleItalic().run()} />
       <ToolbarButton
         label="Parágrafo"
-        active={editor?.isActive("paragraph")}
+        active={state?.paragraph}
         disabled={!editor}
         onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).setParagraph().run()}
       />
       <ToolbarButton
         label="Título"
-        active={editor?.isActive("heading", { level: 2 })}
+        active={state?.heading}
         disabled={!editor}
         onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).toggleHeading({ level: 2 }).run()}
       />
@@ -143,7 +163,7 @@ function TiptapToolbar({ editor, actions }: { editor: Editor | null; actions?: R
         label={<AlignIcon align="left" />}
         ariaLabel={"Alinhar \u00e0 esquerda"}
         title="Alinhar a esquerda"
-        active={editor?.isActive({ textAlign: "left" })}
+        active={state?.left}
         disabled={!editor}
         onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).setTextAlign("left").run()}
       />
@@ -151,7 +171,7 @@ function TiptapToolbar({ editor, actions }: { editor: Editor | null; actions?: R
         label={<AlignIcon align="center" />}
         ariaLabel="Centralizar"
         title="Centralizar"
-        active={editor?.isActive({ textAlign: "center" })}
+        active={state?.center}
         disabled={!editor}
         onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).setTextAlign("center").run()}
       />
@@ -159,7 +179,7 @@ function TiptapToolbar({ editor, actions }: { editor: Editor | null; actions?: R
         label={<AlignIcon align="right" />}
         ariaLabel={"Alinhar \u00e0 direita"}
         title="Alinhar a direita"
-        active={editor?.isActive({ textAlign: "right" })}
+        active={state?.right}
         disabled={!editor}
         onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).setTextAlign("right").run()}
       />
@@ -167,14 +187,14 @@ function TiptapToolbar({ editor, actions }: { editor: Editor | null; actions?: R
         label={<AlignIcon align="justify" />}
         ariaLabel="Justificar"
         title="Justificar"
-        active={editor?.isActive({ textAlign: "justify" })}
+        active={state?.justify}
         disabled={!editor}
         onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).setTextAlign("justify").run()}
       />
-      <ToolbarButton label="Desfazer" disabled={!editor || !editor.can().undo()} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).undo().run()} />
-      <ToolbarButton label="Refazer" disabled={!editor || !editor.can().redo()} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).redo().run()} />
+      <ToolbarButton label="Desfazer" disabled={!state?.canUndo} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).undo().run()} />
+      <ToolbarButton label="Refazer" disabled={!state?.canRedo} onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).redo().run()} />
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2 border-l border-zinc-200 pl-2">{actions}</div> : null}
+      {actions ? <div className="flex max-w-full flex-wrap items-center gap-2 sm:border-l sm:border-line-subtle sm:pl-2">{actions}</div> : null}
     </div>
   );
 }
@@ -187,6 +207,7 @@ export function TiptapEditor({
   className = "",
   toolbarActions,
   onSaveContent,
+  onEscapeFocusMode,
 }: TiptapEditorProps) {
   const initialContent = useMemo(
     () => parseContentJson(initialContentJson) ?? plainTextToDocument(initialContentText ?? ""),
@@ -195,8 +216,10 @@ export function TiptapEditor({
 
   const onSaveContentRef = useRef(onSaveContent);
   const readOnlyRef = useRef(readOnly);
+  const onEscapeFocusModeRef = useRef(onEscapeFocusMode);
   onSaveContentRef.current = onSaveContent;
   readOnlyRef.current = readOnly;
+  onEscapeFocusModeRef.current = onEscapeFocusMode;
 
   const editor = useEditor({
     extensions: [StarterKit, TextAlign.configure({ types: ["paragraph", "heading"] })],
@@ -205,11 +228,16 @@ export function TiptapEditor({
     immediatelyRender: false,
     editorProps: {
       attributes: {
-        class: `min-h-[320px] whitespace-pre-wrap rounded-lg border border-zinc-200 bg-white px-4 py-4 text-base leading-7 text-zinc-900 outline-none [tab-size:4] focus:border-zinc-800 ${className}`,
+        class: `min-h-[320px] whitespace-pre-wrap rounded-editorial-control border border-line-subtle bg-surface-panel px-4 py-4 text-base leading-7 text-ink-primary outline-none [tab-size:4] focus:border-accent-primary ${className}`,
         "aria-label": "Scene content editor",
         "data-testid": "scene-content-editor",
       },
       handleKeyDown: (view, event) => {
+        if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented && onEscapeFocusModeRef.current) {
+          event.preventDefault();
+          onEscapeFocusModeRef.current();
+          return true;
+        }
         if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "s" &&
             !readOnlyRef.current && onSaveContentRef.current) {
           event.preventDefault();

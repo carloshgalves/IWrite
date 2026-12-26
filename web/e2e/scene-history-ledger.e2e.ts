@@ -79,21 +79,19 @@ test("restores an earlier scene version without inflating productivity", async (
   await saveEditorContent(page, contentB);
 
   await page.getByRole("button", { name: /Hist/ }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Historico da cena" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Histórico da cena", exact: true })).toBeVisible();
   await dialog.getByRole("button").filter({ hasText: contentA }).click();
   // Both the version-list entry and its preview contain identical text; assert the preview.
   await expect(dialog.locator("div.whitespace-pre-wrap").filter({ hasText: contentA })).toBeVisible();
 
-  page.once("dialog", (confirmDialog) => {
-    void confirmDialog.accept();
-  });
   const restoreResponse = page.waitForResponse((response) =>
     response.url().includes(`/api/scenes/${seeded.scene.id}/versions/`) &&
     response.url().endsWith("/restore") &&
     response.request().method() === "POST"
   );
   await dialog.getByRole("button", { name: "Restaurar versao" }).click();
+  await dialog.getByRole("button", { name: "Confirmar restauração" }).click();
   await restoreResponse;
 
   const editor = page.getByTestId("scene-content-editor");
@@ -138,8 +136,8 @@ test("saves dirty local content before restoring and keeps it recoverable", asyn
   await expect(page.getByText("Digitando...").first()).toBeVisible();
 
   await page.getByRole("button", { name: /Hist/ }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Historico da cena" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Histórico da cena", exact: true })).toBeVisible();
   await dialog.getByRole("button").filter({ hasText: contentA }).click();
   await dialog.getByRole("button", { name: "Restaurar versao" }).click();
 
@@ -163,7 +161,7 @@ test("saves dirty local content before restoring and keeps it recoverable", asyn
   await expect(editor).not.toContainText(dirtyContent);
 
   await page.getByRole("button", { name: /Hist/ }).click();
-  const reopenedDialog = page.getByRole("dialog");
+  const reopenedDialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
   await expect(reopenedDialog.getByText(dirtyContent).first()).toBeVisible();
 });
 
@@ -232,8 +230,8 @@ test("older scene history pages remain accessible", async ({ page }) => {
 
   await openScene(page, seeded.book.id, scene.id, seeded.book.title);
   await page.getByRole("button", { name: /Hist/ }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Historico da cena" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Histórico da cena", exact: true })).toBeVisible();
   await expect(dialog.getByText(firstPage.items[0].contentTextPreview).first()).toBeVisible();
   await expect(dialog.getByText(olderPreview).first()).toBeHidden();
 

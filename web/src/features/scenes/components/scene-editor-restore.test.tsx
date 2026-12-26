@@ -1,10 +1,15 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SceneEditor } from "@/features/scenes/components/scene-editor";
 import type { SceneVersionRestoreMode } from "@/features/scenes/components/scene-version-history-panel";
 import { sceneForPlanning } from "@/test/fixtures";
 import { renderWithClient } from "@/test/test-utils";
+import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
+import { queryKeys } from "@/lib/query/keys";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import { listDrafts } from "@/features/scenes/drafts/draft-store";
 
 const mocks = vi.hoisted(() => ({
   getScene: vi.fn(),
@@ -52,14 +57,20 @@ vi.mock("@/features/scenes/components/scene-version-history-panel", () => ({
   SceneVersionHistoryPanel: ({
     onRestoreVersion,
     contentSaveInFlight,
+    restorePending,
+    restoreError,
   }: {
     contentSaveInFlight: boolean;
+    restorePending: boolean;
+    restoreError: string | null;
     onRestoreVersion: (versionId: string, mode: SceneVersionRestoreMode) => Promise<void>;
   }) => (
     <div>
-      <button type="button" onClick={() => void onRestoreVersion("version-1", "RESTORE")}>
+      {restoreError && <p role="alert">{restoreError}</p>}
+      <button type="button" disabled={restorePending} onClick={() => void onRestoreVersion("version-1", "RESTORE")}>
         Restore clean
       </button>
+      <button type="button" disabled={restorePending}>Close history</button>
       <button type="button" onClick={() => void onRestoreVersion("version-1", "SAVE_AND_RESTORE")}>
         Save and restore
       </button>
@@ -72,6 +83,7 @@ vi.mock("@/features/scenes/components/scene-version-history-panel", () => ({
 
 describe("SceneEditor restore orchestration", () => {
   beforeEach(() => {
+    localStorage.clear();
     vi.clearAllMocks();
     mocks.randomUUID.mockReset();
     mocks.updateSceneContent.mockReset();
@@ -100,6 +112,96 @@ describe("SceneEditor restore orchestration", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  test.each(["effect reconciled", "cache updated before effect"])("a delayed restore preserves the draft when a newer revision is %s", async timing => {
+    const restoring = createDeferred<typeof sceneForPlanning>();
+    mocks.restoreSceneVersion.mockReturnValueOnce(restoring.promise);
+    const { queryClient } = renderEditor(true);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Alterar conteudo" }));
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Discard and restore" }));
+    await waitFor(() => expect(mocks.restoreSceneVersion).toHaveBeenCalledTimes(1));
+
+    const newer = { ...sceneForPlanning, contentText: "Revisao remota mais recente", contentRevision: 5 };
+    if (timing === "effect reconciled") {
+      act(() => queryClient.setQueryData(queryKeys.scene(sceneForPlanning.id), newer));
+      await screen.findByText(/Existe uma revisão mais recente/);
+    }
+    await act(async () => {
+      if (timing === "cache updated before effect") queryClient.setQueryData(queryKeys.scene(sceneForPlanning.id), newer);
+      restoring.resolve({ ...sceneForPlanning, contentText: "Restauracao atrasada", contentRevision: 4 });
+      await restoring.promise;
+    });
+
+    expect(screen.getByTestId("editor-content")).toHaveTextContent("Novo texto");
+    expect(queryClient.getQueryData<typeof sceneForPlanning>(queryKeys.scene(sceneForPlanning.id))?.contentRevision).toBe(5);
+    expect(screen.getByText(/Nao foi possivel confirmar a revisao restaurada/)).toBeInTheDocument();
+    expect(listDrafts("restore-test-scope", "book-1", sceneForPlanning.id)[0]?.contentText).toBe("Novo texto");
+    expect(await screen.findByText(/Existe uma revisão mais recente/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Comparar versões" }));
+    expect(screen.getByLabelText("Texto no servidor")).toHaveValue("Revisao remota mais recente");
+    expect(screen.getByRole("button", { name: "Usar rascunho sobre a revisão atual" })).toBeEnabled();
+  });
+
+  test.each(["before", "after"])("same-account reconciliation %s restore settles releases its history controls without applying the obsolete response", async timing => {
+    const restoring = createDeferred<typeof sceneForPlanning>();
+    mocks.restoreSceneVersion.mockReturnValueOnce(restoring.promise);
+    renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Restore clean" }));
+    await waitFor(() => expect(mocks.restoreSceneVersion).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Close history" })).toBeDisabled();
+
+    let token!: symbol;
+    act(() => { token = beginSessionValidation(); });
+    try {
+      if (timing === "before") act(() => endSessionValidation(token));
+      await act(async () => {
+        restoring.resolve({ ...sceneForPlanning, contentText: "Obsolete synthetic restore", contentRevision: 8 });
+        await restoring.promise;
+      });
+    } finally {
+      act(() => endSessionValidation(token));
+    }
+
+    expect(screen.getByTestId("editor-content")).toHaveTextContent(sceneForPlanning.contentText!);
+    expect(screen.queryByText("Obsolete synthetic restore")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Close history" })).toBeEnabled());
+    expect(screen.getByRole("button", { name: "Restore clean" })).toBeEnabled();
+  });
+
+  test("an old restore cannot release a newer workflow after switching away and back to the same scene", async () => {
+    const oldRestore = createDeferred<typeof sceneForPlanning>();
+    const currentRestore = createDeferred<typeof sceneForPlanning>();
+    mocks.restoreSceneVersion.mockReturnValueOnce(oldRestore.promise).mockReturnValueOnce(currentRestore.promise);
+    const view = renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Restore clean" }));
+    await waitFor(() => expect(mocks.restoreSceneVersion).toHaveBeenCalledTimes(1));
+
+    view.rerender(<SceneEditor bookId="book-1" sceneId={null} canMutateStructure onSceneDeleted={vi.fn()} />);
+    view.rerender(<SceneEditor bookId="book-1" sceneId={sceneForPlanning.id} canMutateStructure onSceneDeleted={vi.fn()} />);
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Restore clean" }));
+    await waitFor(() => expect(mocks.restoreSceneVersion).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      oldRestore.resolve({ ...sceneForPlanning, contentText: "Obsolete synthetic restore", contentRevision: 8 });
+      await oldRestore.promise;
+    });
+    expect(screen.getByTestId("editor-content")).toHaveTextContent(sceneForPlanning.contentText!);
+    expect(screen.getByRole("button", { name: "Close history" })).toBeDisabled();
+    await act(async () => {
+      currentRestore.resolve({ ...sceneForPlanning, contentText: "Current synthetic restore", contentRevision: 9 });
+      await currentRestore.promise;
+    });
+    expect(screen.getByTestId("editor-content")).toHaveTextContent("Current synthetic restore");
+    expect(screen.queryByRole("button", { name: "Close history" })).not.toBeInTheDocument();
   });
 
   test("save and restore preserves text typed while its save is in flight", async () => {
@@ -215,8 +317,19 @@ function openHistory() {
   fireEvent.click(screen.getByRole("button", { name: /Hist/ }));
 }
 
-function renderEditor() {
-  renderWithClient(
+function renderEditor(withDraftScope = false) {
+  return renderWithClient(
+    withDraftScope ? <SeedEditor /> : <Editor />
+  );
+}
+
+function SeedEditor() {
+  useQueryClient().setQueryData(SESSION_QUERY_KEY, { draftScope: "restore-test-scope" });
+  return <Editor />;
+}
+
+function Editor() {
+  return (
     <SceneEditor
       bookId="book-1"
       sceneId={sceneForPlanning.id}

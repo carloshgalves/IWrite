@@ -35,13 +35,13 @@ export function InlineCreateForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex gap-2">
+    <form onSubmit={handleSubmit} className="flex min-w-0 flex-wrap gap-2">
       <Input
         aria-label={ariaLabel ?? placeholder}
         value={title}
         onChange={(event) => setTitle(event.target.value)}
         placeholder={placeholder}
-        className={`${compact ? "min-h-8 px-2 py-1 text-xs" : "min-h-9 px-3 py-2 text-sm"} min-w-0 flex-1`}
+        className={`${compact ? "min-h-control-compact px-2 py-1 text-xs" : "min-h-control-compact px-3 py-2 text-sm"} min-w-0 flex-1`}
       />
       <Button type="submit" variant="secondary" size="sm" disabled={disabled || !title.trim()} className="shrink-0">
         {buttonLabel}
