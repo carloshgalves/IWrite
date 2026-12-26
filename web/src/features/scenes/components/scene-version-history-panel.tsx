@@ -1,8 +1,9 @@
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
+import { isSessionValidationPending, subscribeSessionValidation } from "@/features/auth/session-validation";
 import { getSceneVersion, listSceneVersions } from "@/features/scenes/api/scenes-api";
 import type { SceneVersionSource } from "@/features/scenes/types";
 import { ApiError } from "@/lib/api/client";
@@ -127,6 +128,21 @@ export function SceneVersionHistoryPanel({
   useEffect(() => {
     if (authorizationFailed) setHistoryDenied(true);
   }, [authorizationFailed]);
+  // A session check cancels reads in flight and refetches only the ones that prove access. Resume
+  // the ones this opening still depends on, or the dialog stays blank with nothing to press.
+  const validationPending = useSyncExternalStore(subscribeSessionValidation, isSessionValidationPending, () => false);
+  const canResume = !validationPending && !historyBlocked;
+  const listInterrupted = canResume && !versionsQuery.isFetchedAfterMount && versionsQuery.fetchStatus === "idle";
+  const detailInterrupted = canResume && Boolean(selectedVersionId) &&
+    !detailQuery.isFetchedAfterMount && detailQuery.fetchStatus === "idle";
+  const { refetch: refetchVersions } = versionsQuery;
+  const { refetch: refetchDetail } = detailQuery;
+  useEffect(() => {
+    if (listInterrupted) void refetchVersions({ cancelRefetch: false });
+  }, [listInterrupted, refetchVersions]);
+  useEffect(() => {
+    if (detailInterrupted) void refetchDetail({ cancelRefetch: false });
+  }, [detailInterrupted, refetchDetail]);
   // A failed older page says nothing about the pages this session already loaded.
   const olderPageFailed = !historyBlocked && versionsQuery.isFetchNextPageError;
   const canList = !historyBlocked && versionsQuery.isFetchedAfterMount && (versionsQuery.isSuccess || olderPageFailed);
@@ -229,7 +245,7 @@ export function SceneVersionHistoryPanel({
         <div className="grid min-h-0 min-w-0 gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:p-5">
           <div role="region" aria-label="Versões da cena" tabIndex={0} className="max-h-64 min-h-0 min-w-0 overflow-y-auto rounded-editorial-control border border-line-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:max-h-none">
             {!historyBlocked && versionsQuery.isFetching && !canList ? <LoadingState label="Carregando histórico..." /> : null}
-            {(versionsQuery.isError && !olderPageFailed) || historyBlocked ? <ErrorState message="Não foi possível carregar o histórico." /> : null}
+            {(versionsQuery.isError && !olderPageFailed && !versionsQuery.isFetching) || historyBlocked ? <ErrorState message="Não foi possível carregar o histórico." /> : null}
             {historyBlocked ? <p className="p-4 text-sm text-ink-muted">Feche e abra o histórico para verificar o acesso novamente.</p> : null}
             {versions.length === 0 && canList ? (
               <p className="p-4 text-sm text-ink-muted">Nenhuma versão salva ainda.</p>
@@ -282,7 +298,7 @@ export function SceneVersionHistoryPanel({
             </div>
             <div role="region" aria-label="Prévia da versão" tabIndex={0} aria-busy={detailQuery.isFetching} className="max-h-80 min-h-[16rem] min-w-0 overflow-y-auto whitespace-pre-wrap rounded-editorial-control border border-line-subtle bg-surface-canvas p-4 text-sm leading-7 text-ink-primary [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:max-h-none md:min-h-0">
               {!historyBlocked && detailQuery.isFetching && !canPreview ? "Carregando prévia..." : null}
-              {detailQuery.isError ? "Não foi possível carregar esta versão." : null}
+              {detailQuery.isError && !detailQuery.isFetching ? "Não foi possível carregar esta versão." : null}
               {canPreview ? detailQuery.data.contentText || "Esta versão não tem texto simples." : null}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">

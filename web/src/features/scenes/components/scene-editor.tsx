@@ -5,6 +5,7 @@ import { isSessionValidationCurrent, isSessionValidationPending, sessionValidati
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { SceneLocalPlaceholder } from "@/features/workspace/components/workspace-local-placeholder";
 import { deleteScene, getScene, restoreSceneVersion, updateScene, updateSceneContent } from "@/features/scenes/api/scenes-api";
 import {
@@ -24,6 +25,7 @@ import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 import { ApiError } from "@/lib/api/client";
 import { clearSceneDrafts, draftEpoch, listDrafts, removeDraft, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
+import { clearRestoreNotice, readRestoreNotice, recordRestoreNotice, subscribeRestoreNotice, type RestoreNotice } from "@/features/scenes/restore-notice";
 import { DraftRecoveryPanel } from "@/features/scenes/drafts/draft-recovery-panel";
 import { PrepareOfflineScene } from "@/features/offline/prepare-offline-scene";
 import type { Book } from "@/features/books/types";
@@ -152,6 +154,10 @@ export function SceneEditor({
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreWorkflowPending, setRestoreWorkflowPending] = useState(false);
   const restoreWorkflowRef = useRef<symbol | null>(null);
+  const lastRestoreNotice = useSyncExternalStore(subscribeRestoreNotice, readRestoreNotice, () => null);
+  // While this editor still runs the restore, its own progress and result are what the author sees.
+  const restoreNotice = lastRestoreNotice && !restoreWorkflowPending && lastRestoreNotice.scope === (draftScope ?? "") &&
+    lastRestoreNotice.bookId === bookId && lastRestoreNotice.sceneId === sceneId ? lastRestoreNotice : null;
   const shellScroll = useSceneScrollRestoration<HTMLElement>(
     bookId,
     sceneId,
@@ -808,7 +814,10 @@ export function SceneEditor({
     restoreWorkflowRef.current = workflow;
     const ownsWorkflow = () => restoreWorkflowRef.current === workflow && activeSceneIdRef.current === targetSceneId;
     const canApplyWorkflow = () => ownsWorkflow() && isSessionValidationCurrent(sessionGeneration);
-    let restoreRequested = false;
+    // Recorded before anything can be interrupted: this editor may not exist when the answer comes.
+    let notice = recordRestoreNotice({
+      scope: draftScope ?? "", bookId, sceneId: targetSceneId, requested: false, keepsLocalText: mode === "DISCARD_AND_RESTORE",
+    });
     setRestoreWorkflowPending(true);
     cancelQueuedAutosaves();
 
@@ -840,7 +849,7 @@ export function SceneEditor({
 
       const contentBeforeRestore = currentContentJsonRef.current;
       const textBeforeRestore = currentContentTextRef.current;
-      restoreRequested = true;
+      notice = recordRestoreNotice({ ...notice, requested: true });
       const restoredScene = await restoreMutation.mutateAsync({
         targetSceneId,
         versionId,
@@ -870,17 +879,13 @@ export function SceneEditor({
         setRestoreError("Não foi possível restaurar. Recarregue a cena e tente novamente.");
       }
     } finally {
+      // The outcome was shown. Otherwise the notice stays until the author acknowledges it.
+      if (canApplyWorkflow()) clearRestoreNotice(notice);
       // Reconciliation can preserve this mounted scene while invalidating the response.
       // Release only this operation's busy state, independently of session generation.
       if (ownsWorkflow()) {
         restoreWorkflowRef.current = null;
         setRestoreWorkflowPending(false);
-        // The response was discarded, not refused: once requested, the server may have applied it.
-        if (!isSessionValidationCurrent(sessionGeneration)) {
-          setRestoreError(restoreRequested
-            ? "A sessão foi verificada durante a restauração, e o resultado não pôde ser confirmado. Confira o texto da cena antes de tentar novamente."
-            : "A versão não foi restaurada, porque a sessão foi verificada no meio da operação. Tente novamente.");
-        }
       }
     }
   }
@@ -993,6 +998,10 @@ export function SceneEditor({
         ? "saved"
         : contentSyncState;
 
+  const restoreNoticeMessage = restoreNotice
+    ? getRestoreNoticeMessage(restoreNotice, hasUnsavedContent || recoverableDrafts.length > 0)
+    : null;
+
   return (
     <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain [overflow-anchor:none] bg-surface-canvas ${isFocusMode ? "px-2 md:px-4 lg:px-6" : "px-4 md:px-6 lg:px-8"}`}>
       <Card
@@ -1023,6 +1032,13 @@ export function SceneEditor({
           }}
           onDeleteScene={handleDeleteScene}
         />
+
+        {restoreNoticeMessage && !isHistoryOpen ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-4 py-3 md:px-7">
+            <FeedbackMessage variant="error" className="min-w-0 flex-1 basis-72">{restoreNoticeMessage}</FeedbackMessage>
+            <Button type="button" size="sm" variant="secondary" onClick={() => clearRestoreNotice(restoreNotice)}>Entendi</Button>
+          </div>
+        ) : null}
 
         {queryClient.getQueryData<Book>(queryKeys.book(bookId))?.relationship === "OWNER" ?
           <PrepareOfflineScene key={scene.id} sceneId={scene.id} bookId={bookId} scope={draftScope} /> : null}
@@ -1152,13 +1168,26 @@ export function SceneEditor({
           contentSaveInFlight={contentMutation.isPending && activeContentMutationSceneId === scene.id}
           restoreDisabled={restoreWorkflowPending}
           restorePending={restoreWorkflowPending}
-          restoreError={restoreError}
-          onClose={() => setIsHistoryOpen(false)}
+          restoreError={restoreError ?? restoreNoticeMessage}
+          onClose={() => {
+            clearRestoreNotice(restoreNotice);
+            setIsHistoryOpen(false);
+          }}
           onRestoreVersion={handleRestoreVersion}
         />
       ) : null}
     </section>
   );
+}
+
+function getRestoreNoticeMessage(notice: RestoreNotice, hasLocalText: boolean) {
+  if (!notice.requested) {
+    return "A versão não foi restaurada, porque a operação foi interrompida antes do envio. Tente novamente.";
+  }
+  // The response was lost, not refused: the server may have applied it.
+  return notice.keepsLocalText && hasLocalText
+    ? "A restauração foi interrompida, e o resultado não pôde ser confirmado. Seu texto local foi mantido. Compare-o com o texto no servidor antes de tentar novamente."
+    : "A restauração foi interrompida, e o resultado não pôde ser confirmado. Confira o texto da cena antes de tentar novamente.";
 }
 
 function getPlanningSummary(scene: Scene) {

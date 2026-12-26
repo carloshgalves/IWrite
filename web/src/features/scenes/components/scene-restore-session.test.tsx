@@ -1,0 +1,203 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { QueryProvider } from "@/components/providers/query-provider";
+import { SessionGuard } from "@/features/auth/components/session-guard";
+import { SceneEditor } from "@/features/scenes/components/scene-editor";
+import type { Scene } from "@/features/scenes/types";
+import { ApiError } from "@/lib/api/client";
+import { sceneForPlanning } from "@/test/fixtures";
+
+// Real provider, guard, editor and history: only a full session check can remount the editor.
+const api = vi.hoisted(() => ({
+  listSceneVersions: vi.fn(), getSceneVersion: vi.fn(), getScene: vi.fn(), updateScene: vi.fn(),
+  updateSceneContent: vi.fn(), restoreSceneVersion: vi.fn(), deleteScene: vi.fn(),
+}));
+const authApi = vi.hoisted(() => ({ login: vi.fn(), fetchSession: vi.fn(), logout: vi.fn() }));
+vi.mock("@/features/scenes/api/scenes-api", () => api);
+vi.mock("@/features/auth/api/auth-api", () => authApi);
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/books/book-1" }));
+vi.mock("@/features/scenes/components/scene-ai-analysis-panel", () => ({ SceneAiAnalysisPanel: () => null }));
+vi.mock("@/features/scenes/components/scene-content-editor", () => ({
+  SceneContentEditor: ({ contentText, sourceSceneId, onContentChange }: {
+    contentText: string; sourceSceneId: string; onContentChange: (id: string, json: string, text: string) => void;
+  }) => <textarea aria-label="Editor sintético" value={contentText}
+    onChange={event => onContentChange(sourceSceneId, JSON.stringify({ text: event.target.value }), event.target.value)} />,
+}));
+
+const session = {
+  draftScope: "synthetic-scope-a",
+  user: { displayName: "Autor A", email: "autor-a@iwrite.local" },
+  activeWorkspace: { name: "Espaço A", role: "OWNER" },
+};
+const version = {
+  id: "version-1", sceneId: sceneForPlanning.id, originalSceneId: sceneForPlanning.id, sceneTitleSnapshot: "Cena",
+  source: "MANUAL_SAVE", wordCount: 2, createdAt: "2026-06-08T10:00:00Z", contentTextPreview: "Prévia sintética",
+};
+let serverScene: Scene;
+let finishRestore: (applied: boolean) => void;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+  serverScene = { ...sceneForPlanning, canEditContent: true, contentRevision: 3, contentText: "Texto original" };
+  api.getScene.mockImplementation(async () => ({ ...serverScene }));
+  api.listSceneVersions.mockImplementation(async () => ({ items: [version], page: 0, size: 20, hasNext: false }));
+  api.getSceneVersion.mockImplementation(async () => ({ ...version, contentJson: null, contentText: "Texto antigo" }));
+  api.restoreSceneVersion.mockImplementation(() => new Promise((resolve, reject) => {
+    finishRestore = applied => {
+      if (!applied) return reject(new ApiError("Synthetic failure", 500));
+      serverScene = { ...serverScene, contentRevision: serverScene.contentRevision + 1, contentText: "Texto restaurado" };
+      resolve({ ...serverScene });
+    };
+  }));
+  authApi.fetchSession.mockImplementation(async () => ({ ...session }));
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => { vi.useRealTimers(); });
+
+const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+async function switchWindow() {
+  act(() => { window.dispatchEvent(new Event("blur")); });
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+}
+async function openEditor() {
+  render(<QueryProvider><SessionGuard>
+    <SceneEditor bookId="book-1" sceneId={sceneForPlanning.id} canMutateStructure onSceneDeleted={vi.fn()} />
+  </SessionGuard></QueryProvider>);
+  return screen.findByLabelText("Editor sintético");
+}
+async function openRestorePrompt() {
+  fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
+  const restore = await screen.findByRole("button", { name: "Restaurar versão" });
+  await waitFor(() => expect(restore).toBeEnabled());
+  fireEvent.click(restore);
+}
+async function startRestore(choice = "Confirmar restauração") {
+  await openRestorePrompt();
+  fireEvent.click(screen.getByRole("button", { name: choice }));
+  await waitFor(() => expect(api.restoreSceneVersion).toHaveBeenCalledTimes(1));
+}
+async function retryAfterOutage() {
+  fireEvent.click(await screen.findByRole("button", { name: "Tentar novamente" }));
+  return screen.findByLabelText("Editor sintético");
+}
+
+describe("a restore interrupted by a session check", () => {
+  test("still warns after the check times out and the editor is recreated", async () => {
+    await openEditor();
+    await startRestore();
+    await switchWindow();
+    await advance(15_100);
+    await act(async () => finishRestore(true));
+
+    expect(await retryAfterOutage()).toHaveValue("Texto restaurado");
+    expect(screen.getByRole("alert")).toHaveTextContent("Confira o texto da cena antes de tentar novamente");
+    fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test("still warns when the scene cannot be read again after the restore answered", async () => {
+    await openEditor();
+    await startRestore();
+    await switchWindow();
+    api.getScene.mockRejectedValue(new ApiError("Synthetic outage", 503));
+    await act(async () => finishRestore(true));
+    await advance(8_000);
+    api.getScene.mockImplementation(async () => ({ ...serverScene }));
+
+    expect(await retryAfterOutage()).toHaveValue("Texto restaurado");
+    expect(screen.getByRole("alert")).toHaveTextContent("Confira o texto da cena antes de tentar novamente");
+  });
+
+  test("says that nothing was restored when it was lost while still saving", async () => {
+    let finishSave!: () => void;
+    api.updateSceneContent.mockImplementation(() => new Promise(resolve => {
+      finishSave = () => {
+        serverScene = { ...serverScene, contentRevision: 4, contentText: "Texto local", contentJson: JSON.stringify({ text: "Texto local" }) };
+        resolve({ ...serverScene });
+      };
+    }));
+    fireEvent.change(await openEditor(), { target: { value: "Texto local" } });
+    await openRestorePrompt();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações e restaurar" }));
+    await waitFor(() => expect(api.updateSceneContent).toHaveBeenCalledTimes(1));
+    await switchWindow();
+    await advance(15_100);
+    await act(async () => finishSave());
+    await retryAfterOutage();
+
+    expect(screen.getByText(/A versão não foi restaurada/)).toBeVisible();
+    expect(api.restoreSceneVersion).not.toHaveBeenCalled();
+  });
+
+  test("points to the server text while the editor keeps the local one", async () => {
+    const editor = await openEditor();
+    fireEvent.change(editor, { target: { value: "Texto local" } });
+    await startRestore("Descartar alterações locais e restaurar");
+    await switchWindow();
+    await act(async () => finishRestore(true));
+
+    const notice = await screen.findByText(/Seu texto local foi mantido/);
+    expect(notice).toHaveTextContent("Compare-o com o texto no servidor antes de tentar novamente");
+    expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto local");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    expect(screen.queryByText(/Seu texto local foi mantido/)).not.toBeInTheDocument();
+  });
+
+  test("is not announced to another account, nor to the first one when it comes back", async () => {
+    await openEditor();
+    await startRestore();
+    authApi.fetchSession.mockImplementation(async () => ({ ...session, draftScope: "synthetic-scope-b" }));
+    await switchWindow();
+    await act(async () => finishRestore(true));
+    await advance(100);
+    expect(await screen.findByLabelText("Editor sintético")).toBeVisible();
+    expect(screen.queryByText(/restauração foi interrompida/)).not.toBeInTheDocument();
+
+    authApi.fetchSession.mockImplementation(async () => ({ ...session }));
+    await switchWindow();
+    await advance(100);
+    expect(await screen.findByLabelText("Editor sintético")).toBeVisible();
+    expect(screen.queryByText(/restauração foi interrompida/)).not.toBeInTheDocument();
+  });
+
+  test("a restore whose outcome is shown leaves no notice behind", async () => {
+    await openEditor();
+    await startRestore();
+    await act(async () => finishRestore(true));
+    await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto restaurado"));
+    expect(screen.queryByText(/restauração foi interrompida/)).not.toBeInTheDocument();
+  });
+});
+
+test.each(["first", "second"])("history loads after a window switch interrupts its %s opening", async opening => {
+  await openEditor();
+  const history = screen.getByRole("button", { name: "Histórico" });
+  if (opening === "second") {
+    fireEvent.click(history);
+    await screen.findByText("Texto antigo");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  }
+  api.listSceneVersions.mockImplementation(() => new Promise(() => undefined));
+  fireEvent.click(history);
+  await screen.findByText("Carregando histórico...");
+  api.listSceneVersions.mockImplementation(async () => ({ items: [version], page: 0, size: 20, hasNext: false }));
+  await switchWindow();
+  await advance(100);
+
+  expect(await screen.findByText("Prévia sintética")).toBeVisible();
+  expect(await screen.findByText("Texto antigo")).toBeVisible();
+});
+
+test("a preview interrupted by a window switch loads again", async () => {
+  await openEditor();
+  api.getSceneVersion.mockImplementationOnce(() => new Promise(() => undefined));
+  fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
+  await screen.findByText("Carregando prévia...");
+  await switchWindow();
+  await advance(100);
+  expect(await screen.findByText("Texto antigo")).toBeVisible();
+});

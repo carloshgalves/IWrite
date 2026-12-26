@@ -335,6 +335,39 @@ test("a failed older page keeps the loaded history usable and can be retried", a
   expect(screen.queryByText("Não foi possível carregar as versões anteriores.")).not.toBeInTheDocument();
 });
 
+test.each(["older page", "preview"])("reopening after a failed %s shows only the loading state until the answer arrives", async failed => {
+  apiMocks.listSceneVersions.mockImplementation((_id: string, page: number) => page === 0
+    ? Promise.resolve(versionPage("version-1", "Primeira pagina sintetica", true, 0))
+    : Promise.reject(new ApiError("Synthetic unavailable", 500)));
+  const view = renderPanel();
+  await screen.findByText("Texto antigo completo");
+  if (failed === "older page") {
+    fireEvent.click(screen.getByRole("button", { name: "Carregar versões anteriores" }));
+    await screen.findByText("Não foi possível carregar as versões anteriores.");
+  } else {
+    apiMocks.getSceneVersion.mockRejectedValue(new ApiError("Synthetic unavailable", 500));
+    await act(async () => { await view.queryClient.refetchQueries({ queryKey: queryKeys.sceneVersion(sceneForPlanning.id, "version-1"), exact: true }); });
+    await screen.findByText("Não foi possível carregar esta versão.");
+  }
+
+  view.rerender(<p>Histórico fechado</p>);
+  const reopened = deferred<SceneVersionPage>();
+  const detail = deferred<ReturnType<typeof versionDetail>>();
+  apiMocks.listSceneVersions.mockReturnValue(failed === "older page" ? reopened.promise
+    : Promise.resolve(versionPage("version-1", "Primeira pagina sintetica", true, 0)));
+  apiMocks.getSceneVersion.mockReturnValue(detail.promise);
+  view.rerender(<SceneVersionHistoryPanel {...panelProps} />);
+  await screen.findByText(failed === "older page" ? "Carregando histórico..." : /Carregando prévia/);
+  expect(screen.queryByText(/Não foi possível carregar/)).not.toBeInTheDocument();
+
+  await act(async () => {
+    reopened.resolve(versionPage("version-1", "Primeira pagina sintetica", true, 0));
+    detail.resolve(versionDetail("version-1", "Texto antigo completo"));
+  });
+  expect(await screen.findByText("Texto antigo completo")).toBeVisible();
+  expect(screen.getByText("Primeira pagina sintetica")).toBeVisible();
+});
+
 test.each([401, 403, 404])("a %s on an older page still hides the whole history", async status => {
   apiMocks.listSceneVersions.mockImplementation((_id: string, page: number) => page === 0
     ? Promise.resolve(versionPage("version-1", "Primeira pagina sintetica", true, 0))
