@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { figtree, literata } from "./fonts";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { SessionGuard } from "@/features/auth/components/session-guard";
@@ -16,7 +17,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR" data-theme="editorial">
+    <html lang="pt-BR" data-theme="editorial" className={`${literata.variable} ${figtree.variable}`}>
       <body>
         <UmamiAnalytics />
         <ThemeProvider>

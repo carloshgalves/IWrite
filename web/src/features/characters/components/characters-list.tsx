@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -30,11 +31,12 @@ export function CharactersList({ characters, selectedCharacterId, deletePendingC
   ).sort((a, b) => order === "recent" ? Date.parse(b.updatedAt) - Date.parse(a.updatedAt) : order === "reverse" ? b.name.localeCompare(a.name, "pt-BR") : a.name.localeCompare(b.name, "pt-BR")), [characters, search, role, order]);
 
   return <section aria-label="Catálogo de personagens" className="grid min-w-0 gap-3 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel">
-    <label className="grid gap-1 text-sm text-ink-muted">
+    <label className="relative block text-sm text-ink-muted">
       <span className="sr-only">Buscar personagens</span>
-      <Input type="search" placeholder="Buscar personagens…" value={search} onChange={event => setSearch(event.target.value)} className="w-full min-w-0" />
+      <Icon name="search" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <Input type="search" placeholder="Buscar personagens…" value={search} onChange={event => setSearch(event.target.value)} className="w-full min-w-0 rounded-editorial-pill pl-10" />
     </label>
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-2 items-end gap-2">
       <label className="grid min-w-0 gap-1 text-xs text-ink-muted">Filtrar por função narrativa
         <Select className="w-full min-w-0 text-sm" value={role} onChange={event => setRole(event.target.value)}>
           <option value="">Todas as funções</option>
@@ -47,7 +49,7 @@ export function CharactersList({ characters, selectedCharacterId, deletePendingC
         </Select>
       </label>
     </div>
-    <ul ref={scroll.ref} onScroll={scroll.onScroll} className="grid max-h-[50vh] content-start gap-1 overflow-y-auto lg:max-h-[calc(100dvh-360px)]">
+    <ul ref={scroll.ref} onScroll={scroll.onScroll} className="grid max-h-[50vh] content-start gap-2 overflow-y-auto lg:max-h-[calc(100dvh-360px)]">
       {filtered.map(character => <CharacterRow key={character.id} character={character} selected={selectedCharacterId === character.id} deleting={deletePendingCharacterId === character.id} onSelect={() => onEditCharacter(character)} onDelete={() => onDeleteCharacter(character)} />)}
       {!characters.length ? <li><EmptyState title="Nenhum personagem ainda" description="Crie o primeiro personagem deste livro para começar a organizar o elenco da narrativa." /></li> : !filtered.length ? <li><EmptyState title="Nenhum personagem encontrado" description="Ajuste a busca ou o filtro de função narrativa." /></li> : null}
     </ul>
@@ -66,11 +68,11 @@ function CharacterRow({ character, selected, deleting, onSelect, onDelete }: { c
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, [open]);
   const initials = character.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toLocaleUpperCase("pt-BR");
-  return <li ref={root} className={`relative grid grid-cols-[minmax(0,1fr)_auto] rounded-editorial-control border transition duration-editorial-fast motion-reduce:transition-none ${selected ? "border-line-strong bg-selection" : "border-transparent hover:bg-surface-subtle"}`}
+  return <li ref={root} className={`relative grid grid-cols-[minmax(0,1fr)_auto] rounded-editorial-panel border transition duration-editorial-fast motion-reduce:transition-none ${selected ? "border-line-selected bg-surface-selected" : "border-line-subtle hover:bg-surface-subtle"}`}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
     onKeyDown={event => { if (event.key === "Escape" && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); focusTrigger(); } }}>
-    <button type="button" aria-label={`Selecionar ${character.name}`} aria-pressed={selected} onClick={onSelect} className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] gap-3 rounded-editorial-control p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-      <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-full bg-surface-subtle font-editorial text-base text-accent-primary">{initials}</span>
+    <button type="button" aria-label={`Selecionar ${character.name}`} aria-pressed={selected} onClick={onSelect} className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)] gap-3 rounded-editorial-panel p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      <span aria-hidden="true" className={`flex h-10 w-10 items-center justify-center rounded-full font-editorial text-base font-semibold text-accent-primary ${selected ? "bg-surface-panel" : "bg-accent-subtle"}`}>{initials}</span>
       <span className="grid min-w-0 gap-1">
         <span className="break-words font-editorial text-base font-semibold text-ink-primary">{character.name}</span>
         <span className="flex flex-wrap gap-x-2 text-xs text-ink-muted">{character.nickname ? <span>{character.nickname}</span> : null}{character.age !== null ? <span>{character.age} anos</span> : null}</span>

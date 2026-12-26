@@ -465,3 +465,35 @@ test("character detail height stays content-sized across zoom and dialog transit
   await dialog.getByRole("button", { name: "Cancelar" }).click();
   expect(Math.abs(await edit.evaluate(el => el.getBoundingClientRect().height) - createdHeight)).toBeLessThan(2);
 });
+
+test("interface fonts are served by the app and the manuscript keeps its own stack", async ({ page }) => {
+  const external: string[] = [];
+  page.on("request", request => { if (request.resourceType() === "font" && new URL(request.url()).hostname !== "127.0.0.1") external.push(request.url()); });
+  await fixture(page);
+  const heading = page.getByRole("heading", { name: "Personagens", level: 1 });
+  await expect(heading).toBeVisible();
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const root = getComputedStyle(document.documentElement);
+    const manuscript = document.createElement("div");
+    manuscript.className = "ProseMirror";
+    document.body.append(manuscript);
+    const result = {
+      loaded: [...document.fonts].filter(font => font.status === "loaded").map(font => font.family.replace(/["']/g, "")),
+      editorial: root.getPropertyValue("--font-literata").split(",")[0].replace(/["']/g, "").trim(),
+      ui: root.getPropertyValue("--font-figtree").split(",")[0].replace(/["']/g, "").trim(),
+      heading: getComputedStyle(document.querySelector("h1.text-3xl")!).fontFamily,
+      body: getComputedStyle(document.body).fontFamily,
+      manuscript: getComputedStyle(manuscript).fontFamily,
+    };
+    manuscript.remove();
+    return result;
+  });
+  expect(fonts.editorial).not.toBe("");
+  expect(fonts.ui).not.toBe("");
+  expect(fonts.loaded).toEqual(expect.arrayContaining([fonts.editorial, fonts.ui]));
+  expect(fonts.heading).toContain(fonts.editorial);
+  expect(fonts.body).toContain(fonts.ui);
+  expect(fonts.manuscript).not.toContain(fonts.ui);
+  expect(external).toEqual([]);
+});
