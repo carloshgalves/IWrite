@@ -56,8 +56,79 @@ for (const width of [375, 768, 1440]) test(`sidebar control shares existing head
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Recolher estrutura" })).toBeFocused();
   await expect(editor).toHaveAttribute("data-identity", "sidebar-test");
+  await outlineAtRest(page);
   const after = await paragraph.boundingBox();
   expect(Math.abs(after!.y - before!.y)).toBeLessThan(12);
+});
+
+async function outlineAtRest(page: Page) {
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter(item => item instanceof Animation && !(item instanceof CSSTransition) && !(item instanceof CSSAnimation) && item.playState === "running").length)).toBe(0);
+}
+
+/** Samples both panes on every frame of one toggle, inside the page so no frame is missed. */
+async function recordToggle(page: Page, name: string) {
+  return page.getByRole("button", { name }).evaluate(async button => {
+    const editor = document.querySelector<HTMLElement>('[data-testid="scene-content-editor"]')!;
+    const paragraph = editor.querySelectorAll("p")[80];
+    const outline = document.querySelector<HTMLElement>('aside[aria-label="Esboço do livro"]')!;
+    const frames: { time: number; left: number; right: number; shown: boolean; y: number; width: number }[] = [];
+    const started = performance.now();
+    (button as HTMLElement).click();
+    while (performance.now() - started < 450) {
+      await new Promise(requestAnimationFrame);
+      const box = outline.getBoundingClientRect();
+      frames.push({ time: performance.now() - started, left: box.left, right: box.right, shown: outline.getClientRects().length > 0, y: paragraph.getBoundingClientRect().y, width: document.documentElement.scrollWidth });
+    }
+    return frames;
+  });
+}
+
+for (const width of [768, 1440]) test(`outline slides without moving the reading position at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await stubWorkspace(page);
+  await page.goto("/workspace");
+  const editor = page.getByTestId("scene-content-editor");
+  await editor.locator("p").nth(80).scrollIntoViewIfNeeded();
+  await editor.evaluate(element => { element.dataset.identity = "motion-test"; });
+  const before = (await editor.locator("p").nth(80).boundingBox())!.y;
+
+  const closing = await recordToggle(page, "Recolher estrutura");
+  expect(closing.some(frame => frame.shown && frame.left < -20 && frame.right > 20)).toBe(true);
+  expect(closing.at(-1)!.shown).toBe(false);
+  const opening = await recordToggle(page, "Expandir estrutura");
+  expect(opening.some(frame => frame.left < -20 && frame.right > 20)).toBe(true);
+  expect(opening.at(-1)!.left).toBe(0);
+  // Each toggle reflows the text once, before its first frame; nothing drifts while the panes move.
+  for (const frames of [closing, opening]) {
+    const heights = frames.map(frame => frame.y);
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+    expect(Math.max(...frames.map(frame => frame.width))).toBeLessThanOrEqual(width);
+  }
+  expect(Math.abs(opening.at(-1)!.y - before)).toBeLessThan(12);
+  await outlineAtRest(page);
+  await expect(editor).toHaveAttribute("data-identity", "motion-test");
+});
+
+test("a quick second toggle settles open and stays operable", async ({ page }) => {
+  await stubWorkspace(page);
+  await page.goto("/workspace");
+  await page.getByRole("button", { name: "Recolher estrutura" }).focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await outlineAtRest(page);
+  const outline = page.getByRole("complementary", { name: "Esboço do livro" });
+  await expect(outline).toBeVisible();
+  expect((await outline.boundingBox())!.x).toBe(0);
+  await expect(page.getByRole("button", { name: "Recolher estrutura" })).toBeFocused();
+});
+
+test("reduced motion switches the outline at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await stubWorkspace(page);
+  await page.goto("/workspace");
+  await page.getByTestId("scene-content-editor").waitFor();
+  const frames = await recordToggle(page, "Recolher estrutura");
+  expect(frames[0].shown).toBe(false);
 });
 
 async function expectToolbarAtTop(page: Page) {
@@ -379,7 +450,7 @@ test("native history traps keyboard focus and returns to the scene without chang
   await page.keyboard.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Histórico da cena" });
   const close = dialog.getByRole("button", { name: "Fechar" });
-  const restore = dialog.getByRole("button", { name: "Restaurar versao" });
+  const restore = dialog.getByRole("button", { name: "Restaurar versão" });
   // Capture actual browser focus and tab stops without moving focus or exposing
   // preview/manuscript text. Keep this evidence even when a boundary assertion fails.
   async function expectFocus(target: Locator, phase: string) {
@@ -457,7 +528,7 @@ test("restore confirmation can be cancelled with Escape without a mutation", asy
   await page.goto("/history");
   await page.getByRole("button", { name: "Histórico", exact: true }).click();
   const history = page.getByRole("dialog", { name: "Histórico da cena" });
-  const restore = history.getByRole("button", { name: "Restaurar versao" });
+  const restore = history.getByRole("button", { name: "Restaurar versão" });
   await expect(restore).toBeEnabled();
   await restore.click();
   await expect(history.getByRole("button", { name: "Cancelar" })).toBeFocused();
@@ -478,7 +549,7 @@ test("failed restore leaves usable focus in history", async ({ page }) => {
   await page.goto("/history");
   await page.getByRole("button", { name: "Histórico", exact: true }).click();
   const history = page.getByRole("dialog", { name: "Histórico da cena" });
-  await history.getByRole("button", { name: "Restaurar versao" }).click();
+  await history.getByRole("button", { name: "Restaurar versão" }).click();
   await history.getByRole("button", { name: "Confirmar restauração" }).click();
   await expect(history.getByRole("alert")).toBeVisible();
   expect(restoreRequests).toBe(1);
@@ -506,7 +577,7 @@ for (const width of [1440, 820, 410, 320]) {
     await expect.poll(() => preview.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    const restore = dialog.getByRole("button", { name: "Restaurar versao" });
+    const restore = dialog.getByRole("button", { name: "Restaurar versão" });
     await restore.focus();
     await expect(restore).toBeInViewport();
     await page.screenshot({ path: `../target/issue-355/editorial-history-${width}.png` });

@@ -120,7 +120,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
             <PlanningTextarea
               label="Objetivo"
               value={goal}
-              placeholder="Objetivo dramatico da cena."
+              placeholder="Objetivo dramático da cena."
               onChange={(value) => {
                 planningMutation.reset();
                 setGoal(value);
@@ -129,7 +129,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
             <PlanningTextarea
               label="Conflito"
               value={conflict}
-              placeholder="Forca ou obstaculo em oposicao."
+              placeholder="Força ou obstáculo em oposição."
               onChange={(value) => {
                 planningMutation.reset();
                 setConflict(value);
@@ -138,7 +138,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
             <PlanningTextarea
               label="Resultado"
               value={outcome}
-              placeholder="Mudanca produzida pela cena."
+              placeholder="Mudança produzida pela cena."
               onChange={(value) => {
                 planningMutation.reset();
                 setOutcome(value);
@@ -147,7 +147,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
             <PlanningTextarea
               label="Notas da cena"
               value={planningNotes}
-              placeholder="Lembretes livres: revisar dialogo, pesquisar termo historico, corrigir continuidade."
+              placeholder="Lembretes livres: revisar diálogo, pesquisar termo histórico, corrigir continuidade."
               rows={4}
               onChange={(value) => {
                 planningMutation.reset();
@@ -158,7 +158,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
 
           <div className="grid gap-3">
             <label className="grid gap-1 text-xs">
-              <span className="font-medium text-zinc-600">Ponto de vista</span>
+              <span className="font-medium text-ink-muted">Ponto de vista</span>
               <Select
                 value={povCharacterId}
                 onChange={(event) => {
@@ -183,7 +183,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
             />
 
             <label className="grid gap-1 text-xs">
-              <span className="font-medium text-zinc-600">Localizacao principal</span>
+              <span className="font-medium text-ink-muted">Localização principal</span>
               <Select
                 value={mainLocationId}
                 onChange={(event) => {
@@ -204,7 +204,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
               isLoading={locationsQuery.isLoading}
               isError={locationsQuery.isError}
               isEmpty={(locationsQuery.data?.length ?? 0) === 0}
-              emptyMessage="Nenhuma localizacao cadastrada."
+              emptyMessage="Nenhuma localização cadastrada."
             />
           </div>
         </div>
@@ -237,7 +237,7 @@ export function ScenePlanningPanel({ formId, bookId, scene }: ScenePlanningPanel
         </div>
 
         {showPlanningFeedback ? (
-          <div className="-mx-4 border-t border-zinc-200 bg-zinc-50/95 px-4 py-3">
+          <div className="-mx-4 border-t border-line-subtle bg-surface-canvas px-4 py-3">
             {planningMutation.isSuccess && planningMutation.data?.id === scene.id ? (
               <FeedbackMessage variant="success">Planejamento salvo.</FeedbackMessage>
             ) : null}
@@ -294,15 +294,15 @@ function ParticipantSelector({
   const selectedSummary = selectedCharacters.map((character) => character.name).join(", ");
 
   return (
-    <div className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3">
+    <div className="rounded-editorial-control border border-line-subtle bg-surface-canvas p-3">
       <div className="grid gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Personagens participantes</h3>
-          <p className="mt-1 text-xs text-zinc-500">{selectedCount} {selectedCount === 1 ? "selecionado" : "selecionados"}</p>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Personagens participantes</h3>
+          <p className="mt-1 text-xs text-ink-muted">{selectedCount} {selectedCount === 1 ? "selecionado" : "selecionados"}</p>
         </div>
 
         {selectedSummary ? (
-          <p className="line-clamp-2 text-sm text-zinc-700">{selectedSummary}</p>
+          <p className="line-clamp-2 text-sm text-ink-muted">{selectedSummary}</p>
         ) : null}
       </div>
 
@@ -311,12 +311,12 @@ function ParticipantSelector({
         aria-expanded={expanded}
         aria-label={expanded ? "Recolher lista de personagens participantes" : "Expandir lista de personagens participantes"}
         onClick={() => onExpandedChange(!expanded)}
-        className="mt-3 flex min-h-9 w-full items-center justify-between gap-3 rounded-md border border-zinc-200 bg-white px-3 py-2 text-left text-sm font-medium text-zinc-800 transition hover:border-zinc-300 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-2"
+        className="mt-3 flex min-h-9 w-full items-center justify-between gap-3 rounded-editorial-control border border-line-subtle bg-surface-panel px-3 py-2 text-left text-sm font-medium text-ink-primary transition hover:border-line-strong hover:bg-surface-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span>Gerenciar participantes</span>
         <span
           aria-hidden="true"
-          className={`h-2.5 w-2.5 shrink-0 rotate-45 border-b-2 border-r-2 border-zinc-500 transition-transform ${
+          className={`h-2.5 w-2.5 shrink-0 rotate-45 border-b-2 border-r-2 border-line-strong transition-transform ${
             expanded ? "rotate-45" : "-rotate-45"
           }`}
         />
@@ -330,18 +330,18 @@ function ParticipantSelector({
               value={search}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Buscar personagem..."
-              className="min-h-9 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-800 focus:ring-2 focus:ring-zinc-200"
+              className="min-h-9 w-full rounded-editorial-control border border-line-strong bg-surface-panel px-3 py-1.5 text-sm text-ink-primary outline-none transition focus:border-accent-primary focus-visible:ring-2 focus-visible:ring-focus"
             />
           </label>
 
           <div className="grid max-h-72 gap-3 overflow-y-auto pr-1">
-            {isLoading ? <p className="text-xs text-zinc-500">Carregando lista...</p> : null}
+            {isLoading ? <p className="text-xs text-ink-muted">Carregando lista...</p> : null}
             {isError ? <FeedbackMessage variant="error">Não foi possível carregar esta lista.</FeedbackMessage> : null}
-            {!isLoading && !isError && characters?.length === 0 ? <p className="text-xs text-zinc-500">Nenhum personagem cadastrado.</p> : null}
+            {!isLoading && !isError && characters?.length === 0 ? <p className="text-xs text-ink-muted">Nenhum personagem cadastrado.</p> : null}
 
             {!isLoading && !isError && selectedCharacters.length > 0 ? (
               <div className="grid gap-1.5">
-                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Selecionados</h4>
+                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Selecionados</h4>
                 {selectedCharacters.map((character) => (
                   <ParticipantRow key={character.id} character={character} checked onToggle={onToggle} highlighted />
                 ))}
@@ -350,7 +350,7 @@ function ParticipantSelector({
 
             {!isLoading && !isError && characters && characters.length > 0 ? (
               <div className="grid gap-1.5">
-                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
                   {selectedCharacters.length > 0 ? "Outros personagens" : "Todos os personagens"}
                 </h4>
                 {otherCharacters.length > 0 ? (
@@ -363,7 +363,7 @@ function ParticipantSelector({
                     />
                   ))
                 ) : (
-                  <p className="text-xs text-zinc-500">Nenhum personagem encontrado.</p>
+                  <p className="text-xs text-ink-muted">Nenhum personagem encontrado.</p>
                 )}
               </div>
             ) : null}
@@ -384,20 +384,20 @@ type ParticipantRowProps = {
 function ParticipantRow({ character, checked, highlighted = false, onToggle }: ParticipantRowProps) {
   return (
     <label
-      className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-sm transition ${
-        highlighted ? "border-zinc-300 bg-white shadow-sm" : "border-zinc-200 bg-white/70 hover:border-zinc-300 hover:bg-white"
+      className={`flex cursor-pointer items-start gap-2 rounded-editorial-control border px-2.5 py-2 text-sm transition ${
+        highlighted ? "border-line-strong bg-surface-panel shadow-sm" : "border-line-subtle bg-surface-panel hover:border-line-strong hover:bg-surface-panel"
       }`}
     >
       <input
         type="checkbox"
         checked={checked}
         onChange={() => onToggle(character.id)}
-        className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-300 text-zinc-900"
+        className="mt-0.5 h-4 w-4 shrink-0 rounded border-line-strong text-ink-primary"
       />
       <span className="min-w-0">
-        <span className="block truncate font-medium text-zinc-900">{character.name}</span>
+        <span className="block truncate font-medium text-ink-primary">{character.name}</span>
         {character.nickname || character.narrativeFunction ? (
-          <span className="mt-0.5 block truncate text-xs text-zinc-500">
+          <span className="mt-0.5 block truncate text-xs text-ink-muted">
             {[character.nickname, character.narrativeFunction].filter(Boolean).join(" · ")}
           </span>
         ) : null}
@@ -449,15 +449,15 @@ function ItemSelector({
   const selectedSummary = selectedItems.map((item) => item.name).join(", ");
 
   return (
-    <div className="rounded-md border border-zinc-200 bg-zinc-50/60 p-3">
+    <div className="rounded-editorial-control border border-line-subtle bg-surface-canvas p-3">
       <div className="grid gap-2">
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Itens</h3>
-          <p className="mt-1 text-xs text-zinc-500">{selectedCount} {selectedCount === 1 ? "selecionado" : "selecionados"}</p>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">Itens</h3>
+          <p className="mt-1 text-xs text-ink-muted">{selectedCount} {selectedCount === 1 ? "selecionado" : "selecionados"}</p>
         </div>
 
         {selectedSummary ? (
-          <p className="line-clamp-2 text-sm text-zinc-700">{selectedSummary}</p>
+          <p className="line-clamp-2 text-sm text-ink-muted">{selectedSummary}</p>
         ) : null}
       </div>
 
@@ -466,12 +466,12 @@ function ItemSelector({
         aria-expanded={expanded}
         aria-label={expanded ? "Recolher lista de itens da cena" : "Expandir lista de itens da cena"}
         onClick={() => onExpandedChange(!expanded)}
-        className="mt-3 flex min-h-9 w-full items-center justify-between gap-3 rounded-md border border-zinc-200 bg-white px-3 py-2 text-left text-sm font-medium text-zinc-800 transition hover:border-zinc-300 hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-2"
+        className="mt-3 flex min-h-9 w-full items-center justify-between gap-3 rounded-editorial-control border border-line-subtle bg-surface-panel px-3 py-2 text-left text-sm font-medium text-ink-primary transition hover:border-line-strong hover:bg-surface-canvas focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span>Gerenciar itens</span>
         <span
           aria-hidden="true"
-          className={`h-2.5 w-2.5 shrink-0 rotate-45 border-b-2 border-r-2 border-zinc-500 transition-transform ${
+          className={`h-2.5 w-2.5 shrink-0 rotate-45 border-b-2 border-r-2 border-line-strong transition-transform ${
             expanded ? "rotate-45" : "-rotate-45"
           }`}
         />
@@ -485,18 +485,18 @@ function ItemSelector({
               value={search}
               onChange={(event) => onSearchChange(event.target.value)}
               placeholder="Buscar item..."
-              className="min-h-9 w-full rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none transition focus:border-zinc-800 focus:ring-2 focus:ring-zinc-200"
+              className="min-h-9 w-full rounded-editorial-control border border-line-strong bg-surface-panel px-3 py-1.5 text-sm text-ink-primary outline-none transition focus:border-accent-primary focus-visible:ring-2 focus-visible:ring-focus"
             />
           </label>
 
           <div className="grid max-h-72 gap-3 overflow-y-auto pr-1">
-            {isLoading ? <p className="text-xs text-zinc-500">Carregando lista...</p> : null}
+            {isLoading ? <p className="text-xs text-ink-muted">Carregando lista...</p> : null}
             {isError ? <FeedbackMessage variant="error">Não foi possível carregar esta lista.</FeedbackMessage> : null}
-            {!isLoading && !isError && items?.length === 0 ? <p className="text-xs text-zinc-500">Nenhum item cadastrado.</p> : null}
+            {!isLoading && !isError && items?.length === 0 ? <p className="text-xs text-ink-muted">Nenhum item cadastrado.</p> : null}
 
             {!isLoading && !isError && selectedItems.length > 0 ? (
               <div className="grid gap-1.5">
-                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Selecionados</h4>
+                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">Selecionados</h4>
                 {selectedItems.map((item) => (
                   <ItemRow
                     key={item.id}
@@ -512,7 +512,7 @@ function ItemSelector({
 
             {!isLoading && !isError && items && items.length > 0 ? (
               <div className="grid gap-1.5">
-                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                <h4 className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
                   {selectedItems.length > 0 ? "Outros itens" : "Todos os itens"}
                 </h4>
                 {otherItems.length > 0 ? (
@@ -526,7 +526,7 @@ function ItemSelector({
                     />
                   ))
                 ) : (
-                  <p className="text-xs text-zinc-500">Nenhum item encontrado.</p>
+                  <p className="text-xs text-ink-muted">Nenhum item encontrado.</p>
                 )}
               </div>
             ) : null}
@@ -548,20 +548,20 @@ type ItemRowProps = {
 function ItemRow({ item, ownerName, checked, highlighted = false, onToggle }: ItemRowProps) {
   return (
     <label
-      className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-sm transition ${
-        highlighted ? "border-zinc-300 bg-white shadow-sm" : "border-zinc-200 bg-white/70 hover:border-zinc-300 hover:bg-white"
+      className={`flex cursor-pointer items-start gap-2 rounded-editorial-control border px-2.5 py-2 text-sm transition ${
+        highlighted ? "border-line-strong bg-surface-panel shadow-sm" : "border-line-subtle bg-surface-panel hover:border-line-strong hover:bg-surface-panel"
       }`}
     >
       <input
         type="checkbox"
         checked={checked}
         onChange={() => onToggle(item.id)}
-        className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-300 text-zinc-900"
+        className="mt-0.5 h-4 w-4 shrink-0 rounded border-line-strong text-ink-primary"
       />
       <span className="min-w-0">
-        <span className="block truncate font-medium text-zinc-900">{item.name}</span>
+        <span className="block truncate font-medium text-ink-primary">{item.name}</span>
         {item.type || ownerName || item.origin || item.narrativeImportance ? (
-          <span className="mt-0.5 block truncate text-xs text-zinc-500">
+          <span className="mt-0.5 block truncate text-xs text-ink-muted">
             {[item.type, ownerName, item.origin, item.narrativeImportance].filter(Boolean).join(" · ")}
           </span>
         ) : null}
@@ -581,13 +581,13 @@ type PlanningTextareaProps = {
 function PlanningTextarea({ label, value, placeholder, rows = 2, onChange }: PlanningTextareaProps) {
   return (
     <label className="grid gap-1 text-xs">
-      <span className="font-medium text-zinc-600">{label}</span>
+      <span className="font-medium text-ink-muted">{label}</span>
       <Textarea
         value={value}
         rows={rows}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="resize-y bg-white text-sm text-zinc-900 focus:ring-2 focus:ring-zinc-200"
+        className="resize-y bg-surface-panel text-sm text-ink-primary"
       />
     </label>
   );
@@ -602,15 +602,15 @@ type PlanningListStateProps = {
 
 function PlanningListState({ isLoading, isError, isEmpty, emptyMessage }: PlanningListStateProps) {
   if (isLoading) {
-    return <p className="text-xs text-zinc-500">Carregando lista...</p>;
+    return <p className="text-xs text-ink-muted">Carregando lista...</p>;
   }
 
   if (isError) {
-    return <p className="text-xs text-red-600">Não foi possível carregar esta lista.</p>;
+    return <p className="text-xs text-status-error-text">Não foi possível carregar esta lista.</p>;
   }
 
   if (isEmpty) {
-    return <p className="text-xs text-zinc-500">{emptyMessage}</p>;
+    return <p className="text-xs text-ink-muted">{emptyMessage}</p>;
   }
 
   return null;

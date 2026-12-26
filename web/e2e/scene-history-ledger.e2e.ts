@@ -90,7 +90,7 @@ test("restores an earlier scene version without inflating productivity", async (
     response.url().endsWith("/restore") &&
     response.request().method() === "POST"
   );
-  await dialog.getByRole("button", { name: "Restaurar versao" }).click();
+  await dialog.getByRole("button", { name: "Restaurar versão" }).click();
   await dialog.getByRole("button", { name: "Confirmar restauração" }).click();
   await restoreResponse;
 
@@ -139,7 +139,7 @@ test("saves dirty local content before restoring and keeps it recoverable", asyn
   const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
   await expect(dialog.getByRole("heading", { name: "Histórico da cena", exact: true })).toBeVisible();
   await dialog.getByRole("button").filter({ hasText: contentA }).click();
-  await dialog.getByRole("button", { name: "Restaurar versao" }).click();
+  await dialog.getByRole("button", { name: "Restaurar versão" }).click();
 
   await expect(dialog.getByRole("button", { name: "Salvar alterações e restaurar" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Descartar alterações locais e restaurar" })).toBeVisible();

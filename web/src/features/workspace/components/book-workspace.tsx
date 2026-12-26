@@ -26,6 +26,25 @@ import { queryKeys } from "@/lib/query/keys";
 import { parseWorkspaceMode, workspaceHref, type WorkspaceMode } from "@/features/workspace/workspace-navigation";
 import { BookWorkspaceHeader } from "@/features/workspace/components/book-workspace-header";
 
+const OUTLINE_MOTION_MS = 220;
+
+/** Motion is an enhancement: without the API, or with reduced motion, the outline switches at once. */
+function canAnimateOutline() {
+  return typeof Element.prototype.animate === "function" &&
+    !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+}
+
+function visibleRect(element: HTMLElement | null) {
+  return element?.getClientRects().length ? element.getBoundingClientRect() : null;
+}
+
+function slide(element: HTMLElement, from: [number, number], to: [number, number]) {
+  return element.animate(
+    [{ transform: `translate(${from[0]}px, ${from[1]}px)` }, { transform: `translate(${to[0]}px, ${to[1]}px)` }],
+    { duration: OUTLINE_MOTION_MS, easing: "cubic-bezier(0.2, 0, 0, 1)", fill: "both" }
+  );
+}
+
 const FOCUS_MODE_STORAGE_KEY = "iwrite.focusMode.enabled";
 
 type BookWorkspaceProps = {
@@ -158,6 +177,12 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [focusTracking, setFocusTracking] = useState(false);
   const [isOutlineCollapsed, setIsOutlineCollapsed] = useState(false);
+  // While it slides out, the outline is already closed for keyboard and assistive technology.
+  const [leavingOutline, setLeavingOutline] = useState<{ width: number; height: number } | null>(null);
+  const outlinePaneRef = useRef<HTMLDivElement>(null);
+  const contentPaneRef = useRef<HTMLDivElement>(null);
+  const outlineMotion = useRef<{ outline: DOMRect | null; content: DOMRect } | null>(null);
+  const outlineAnimations = useRef<Animation[]>([]);
   const outlineId = useId();
   const outlineControlRef = useRef<HTMLButtonElement>(null);
   const restoreOutlineControlFocus = useRef(false);
@@ -219,6 +244,30 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
     anchor.element.scrollTop = nextTop !== undefined && anchor.rangeTop !== 0 && nextTop !== 0
       ? anchor.element.scrollTop + nextTop - anchor.rangeTop : anchor.top;
   }, [isFocusMode, isOutlineCollapsed]);
+  // Layout changes once, so the manuscript reflows and is re-anchored once; only transforms move
+  // afterwards. Runs after the anchor effect, which must measure the settled geometry.
+  useLayoutEffect(() => {
+    const before = outlineMotion.current;
+    outlineMotion.current = null;
+    const outlinePane = outlinePaneRef.current;
+    const contentPane = contentPaneRef.current;
+    if (!before || !outlinePane || !contentPane) return;
+    const content = contentPane.getBoundingClientRect();
+    const outline = outlinePane.getBoundingClientRect();
+    const offscreen: [number, number] = window.matchMedia("(min-width: 768px)").matches ? [-outline.width, 0] : [0, -outline.height];
+    const start: [number, number] = before.outline ? [before.outline.left - outline.left, before.outline.top - outline.top] : offscreen;
+    const animations = [
+      slide(contentPane, [before.content.left - content.left, before.content.top - content.top], [0, 0]),
+      slide(outlinePane, start, isOutlineCollapsed ? offscreen : [0, 0]),
+    ];
+    outlineAnimations.current = animations;
+    const settled = window.setTimeout(() => {
+      // Without the final frame's fill, neither pane keeps a transform (or its containing block).
+      animations.forEach(animation => animation.cancel());
+      setLeavingOutline(null);
+    }, OUTLINE_MOTION_MS);
+    return () => window.clearTimeout(settled);
+  }, [isOutlineCollapsed]);
   useEffect(() => {
     if (!focusTracking || mode !== "scenes") return;
     const element = workspaceRef.current?.querySelector<HTMLElement>('[data-testid="scene-scrollport"]');
@@ -343,8 +392,22 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
     exitNativeFullscreen();
   }, [captureScrollAnchor, exitNativeFullscreen]);
 
+  function handleToggleOutline() {
+    // Read the current visual position first: a quick second toggle continues from there.
+    const outline = visibleRect(outlinePaneRef.current);
+    const content = contentPaneRef.current?.getBoundingClientRect();
+    const animated = canAnimateOutline() && content;
+    outlineAnimations.current.forEach(animation => animation.cancel());
+    outlineAnimations.current = [];
+    outlineMotion.current = animated ? { outline, content } : null;
+    setLeavingOutline(animated && !isOutlineCollapsed && outline ? { width: outline.width, height: outline.height } : null);
+    captureScrollAnchor();
+    setIsOutlineCollapsed(value => !value);
+  }
+
+  const isOutlineHidden = isFocusMode || (isOutlineCollapsed && !leavingOutline);
   const outlineControl = (
-    <button ref={outlineControlRef} type="button" aria-label={isOutlineCollapsed ? "Expandir estrutura" : "Recolher estrutura"} aria-expanded={!isOutlineCollapsed} aria-controls={outlineId} onClick={event => { restoreOutlineControlFocus.current = document.activeElement === event.currentTarget; captureScrollAnchor(); setIsOutlineCollapsed(value => !value); }} className="inline-flex min-h-control-compact w-10 shrink-0 items-center justify-center rounded-editorial-control text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+    <button ref={outlineControlRef} type="button" aria-label={isOutlineCollapsed ? "Expandir estrutura" : "Recolher estrutura"} aria-expanded={!isOutlineCollapsed} aria-controls={outlineId} onClick={event => { restoreOutlineControlFocus.current = document.activeElement === event.currentTarget; handleToggleOutline(); }} className="inline-flex min-h-control-compact w-10 shrink-0 items-center justify-center rounded-editorial-control text-ink-primary hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /><path d={isOutlineCollapsed ? "m13 9 3 3-3 3" : "m16 9-3 3 3 3"} /></svg>
     </button>
   );
@@ -611,7 +674,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
   }, [handleExitFocusMode, handleToggleFocusMode, isScenesFocusMode]);
 
   return (
-    <main ref={workspaceRef} className={`grid min-h-0 flex-1 overflow-hidden bg-zinc-50 text-zinc-950 ${isScenesFocusMode ? "fixed inset-0 z-40" : ""} ${
+    <main ref={workspaceRef} className={`grid min-h-0 flex-1 overflow-hidden bg-surface-canvas text-ink-primary ${isScenesFocusMode ? "fixed inset-0 z-40" : ""} ${
       isScenesFocusMode
         ? capabilitiesUnavailable ? "grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[minmax(0,1fr)]"
         : capabilitiesUnavailable ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"
@@ -630,7 +693,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
       )}
 
       {capabilitiesUnavailable ? (
-        <div className="grid gap-2 border-b border-zinc-200 bg-white px-4 py-3 md:flex md:items-center md:justify-between">
+        <div className="grid gap-2 border-b border-line-subtle bg-surface-panel px-4 py-3 md:flex md:items-center md:justify-between">
           <FeedbackMessage variant="error">
             Não foi possível carregar suas permissões deste livro. As ações de edição ficam indisponíveis até isso ser resolvido.
           </FeedbackMessage>
@@ -640,11 +703,11 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
         </div>
       ) : null}
 
-      <div className={`grid min-h-0 min-w-0 grid-cols-1 overflow-hidden ${isScenesFocusMode || (isOutlineCollapsed && mode === "scenes") ? "" : "md:grid-cols-[340px_minmax(0,1fr)]"}`}>
+      <div className={`relative grid min-h-0 min-w-0 grid-cols-1 overflow-hidden ${isScenesFocusMode || (isOutlineCollapsed && mode === "scenes") ? "" : "md:grid-cols-[340px_minmax(0,1fr)]"}`}>
         {mode === "scenes" ? (
-          <div hidden={isScenesFocusMode || isOutlineCollapsed} className={`${isScenesFocusMode || isOutlineCollapsed ? "hidden" : "grid"} relative min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] overflow-hidden border-b border-line-subtle bg-surface-panel md:border-b-0 md:border-r`}>
+          <div ref={outlinePaneRef} hidden={isOutlineHidden} inert={isOutlineCollapsed} style={leavingOutline ?? undefined} className={`${isOutlineHidden ? "hidden" : "grid"} ${leavingOutline ? "absolute left-0 top-0" : "relative"} min-h-0 min-w-0 grid-rows-[minmax(0,1fr)] overflow-hidden border-b border-line-subtle bg-surface-panel md:border-b-0 md:border-r`}>
             {!isOutlineCollapsed && <div className="absolute right-1 top-1 z-10">{outlineControl}</div>}
-            <div id={outlineId} hidden={isOutlineCollapsed} className="min-h-0 min-w-0 overflow-hidden">
+            <div id={outlineId} hidden={isOutlineCollapsed && !leavingOutline} className="min-h-0 min-w-0 overflow-hidden">
             <OutlineSidebar
               bookId={bookId}
               selectedSceneId={selectedSceneId}
@@ -658,7 +721,7 @@ export function BookWorkspace({ bookId, initialSceneId }: BookWorkspaceProps) {
           </div>
         ) : null}
 
-        <div className={`min-h-0 min-w-0 overflow-hidden bg-surface-canvas ${mode !== "scenes" || isScenesFocusMode ? "md:col-span-2" : ""}`}>
+        <div ref={contentPaneRef} className={`min-h-0 min-w-0 overflow-hidden bg-surface-canvas ${mode !== "scenes" || isScenesFocusMode ? "md:col-span-2" : ""}`}>
           {mode === "overview" ? (
             <BookDashboard
               bookId={bookId}

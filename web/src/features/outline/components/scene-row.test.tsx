@@ -45,7 +45,7 @@ describe("SceneRow", () => {
   test("seleção editorial mantém indicação acessível e ações com foco visível", () => {
     renderSceneRow({ isSelected: true });
     const selected = screen.getByRole("button", { current: "location" });
-    expect(selected.parentElement).toHaveClass("border-accent-primary", "bg-selection", "text-ink-primary");
+    expect(selected.parentElement).toHaveClass("border-line-selected", "bg-surface-selected", "text-ink-primary");
     for (const button of screen.getAllByRole("button")) {
       expect(button).toHaveClass("focus-visible:ring-2", "focus-visible:ring-focus", "min-h-control-compact");
     }

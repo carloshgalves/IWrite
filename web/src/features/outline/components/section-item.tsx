@@ -1,3 +1,4 @@
+import { SECTION_TYPE_LABELS } from "@/features/outline/section-type";
 import { type FormEvent, useState } from "react";
 import {
   closestCenter,
@@ -166,7 +167,7 @@ export function SectionItem({
         isDragging ? "z-10 opacity-40" : ""
       }`}
     >
-      <div className="border-b border-line-subtle bg-surface-panel px-3 py-3">
+      <div className="rounded-t-editorial-panel border-b border-line-subtle bg-surface-panel px-3 py-3 last:rounded-b-editorial-panel last:border-b-0">
         {editingSectionId === section.id ? (
           <form onSubmit={(event) => onSubmitSection(event, section.id)} className="grid min-w-0 gap-2">
             <Field label="Nome da seção">
@@ -184,7 +185,7 @@ export function SectionItem({
               >
                 {sectionTypes.map((type) => (
                   <option key={type} value={type}>
-                    {type}
+                    {SECTION_TYPE_LABELS[type]}
                   </option>
                 ))}
               </Select>
@@ -219,7 +220,7 @@ export function SectionItem({
                   {...dragAttributes}
                   {...dragListeners}
                 >
-                  <p className="text-[11px] font-medium uppercase text-ink-muted">Seção · {section.type}</p>
+                  <p className="text-[11px] font-medium uppercase text-ink-muted">Seção · {SECTION_TYPE_LABELS[section.type]}</p>
                   <h2 className="truncate text-sm font-semibold text-ink-primary">{section.title}</h2>
                 </button>
               </div>
@@ -250,7 +251,7 @@ export function SectionItem({
       </div>
 
       {!isCollapsed ? (
-        <div className="grid gap-3 bg-surface-canvas p-3">
+        <div className="grid gap-3 rounded-b-editorial-panel bg-surface-canvas p-3">
           {canMutateStructure ? (
             <InlineCreateForm
               compact

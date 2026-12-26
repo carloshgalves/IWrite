@@ -77,7 +77,7 @@ function requireContentMutationResponse(response: Scene, sceneId: string, expect
       !(response.contentJson === null || typeof response.contentJson === "string") ||
       !(response.contentText === null || typeof response.contentText === "string") ||
       !Number.isSafeInteger(response.wordCount) || response.wordCount < 0) {
-    throw new Error("Nao foi possivel confirmar o conteudo retornado pelo servidor.");
+    throw new Error("Não foi possível confirmar o conteúdo retornado pelo servidor.");
   }
   return response;
 }
@@ -815,7 +815,7 @@ export function SceneEditor({
       const inFlightSaveSucceeded = await awaitInFlightContentSave();
       if (!canApplyWorkflow()) return;
       if (!inFlightSaveSucceeded) {
-        setRestoreError("Nao foi possivel confirmar o conteudo atual. Recarregue a cena e tente novamente.");
+        setRestoreError("Não foi possível confirmar o conteúdo atual. Recarregue a cena e tente novamente.");
         return;
       }
 
@@ -831,7 +831,7 @@ export function SceneEditor({
         if (!savedScene ||
             currentContentJsonRef.current !== (savedScene.contentJson ?? "") ||
             currentContentTextRef.current !== (savedScene.contentText ?? "")) {
-          setRestoreError("Nao foi possivel salvar as alteracoes locais antes de restaurar.");
+          setRestoreError("Não foi possível salvar as alterações locais antes de restaurar.");
           return;
         }
         expectedContentRevision = savedScene.contentRevision;
@@ -847,7 +847,7 @@ export function SceneEditor({
       });
       if (!canApplyWorkflow()) return;
       if (currentContentJsonRef.current !== contentBeforeRestore || currentContentTextRef.current !== textBeforeRestore) {
-        setRestoreError("O conteudo local mudou durante a restauracao. Ele foi preservado; compare com a cena no servidor antes de continuar.");
+        setRestoreError("O conteúdo local mudou durante a restauração. Ele foi preservado; compare com a cena no servidor antes de continuar.");
         return;
       }
       // A refetch may have observed a newer revision while the dirty editor deferred
@@ -859,13 +859,13 @@ export function SceneEditor({
         cachedScene?.id === targetSceneId ? cachedScene.contentRevision : 0
       );
       if (restoredScene.contentRevision < newestObservedRevision) {
-        setRestoreError("Nao foi possivel confirmar a revisao restaurada. Recarregue a cena e tente novamente.");
+        setRestoreError("Não foi possível confirmar a revisão restaurada. Recarregue a cena e tente novamente.");
         return;
       }
       handleVersionRestored(restoredScene);
     } catch {
       if (canApplyWorkflow()) {
-        setRestoreError("Nao foi possivel restaurar. Recarregue a cena e tente novamente.");
+        setRestoreError("Não foi possível restaurar. Recarregue a cena e tente novamente.");
       }
     } finally {
       // Reconciliation can preserve this mounted scene while invalidating the response.
@@ -1043,27 +1043,27 @@ export function SceneEditor({
           }}
         />
 
-        <section className={`border-b border-zinc-200 bg-white px-4 py-3 md:px-7 ${isFocusMode ? "hidden" : ""}`}>
-          <div className="rounded-lg border border-zinc-200 bg-zinc-50/70">
+        <section className={`border-b border-line-subtle bg-surface-panel px-4 py-3 md:px-7 ${isFocusMode ? "hidden" : ""}`}>
+          <div className="rounded-editorial-panel border border-line-subtle bg-surface-heading">
             <div className="flex flex-wrap items-center gap-3 px-3 py-3">
               <button
                 type="button"
                 aria-expanded={isPlanningPanelOpen}
                 aria-label={isPlanningPanelOpen ? "Recolher planejamento da cena" : "Expandir planejamento da cena"}
                 onClick={() => handlePlanningPanelOpenChange(!isPlanningPanelOpen)}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left transition hover:text-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-2"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-editorial-control text-left transition hover:text-ink-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span
                   aria-hidden="true"
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-600 transition ${
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-editorial-control border border-line-subtle bg-surface-panel text-ink-muted transition ${
                     isPlanningPanelOpen ? "rotate-90" : ""
                   }`}
                 >
                   <span className="h-2.5 w-2.5 rotate-45 border-r-2 border-t-2 border-current" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-zinc-950">Planejamento da cena</span>
-                  <span className="mt-0.5 block truncate text-xs text-zinc-500">{getPlanningSummary(scene)}</span>
+                  <span className="block text-sm font-semibold text-ink-primary">Planejamento da cena</span>
+                  <span className="mt-0.5 block truncate text-xs text-ink-muted">{getPlanningSummary(scene)}</span>
                 </span>
               </button>
 
@@ -1075,7 +1075,7 @@ export function SceneEditor({
             </div>
 
             {isPlanningPanelOpen ? (
-              <div className="border-t border-zinc-200 bg-zinc-50/60">
+              <div className="border-t border-line-subtle bg-surface-canvas">
                 <ScenePlanningPanel formId={PLANNING_FORM_ID} bookId={bookId} scene={scene} />
               </div>
             ) : null}
@@ -1092,7 +1092,7 @@ export function SceneEditor({
           />}</AiAvailability> : null}
         </div>
 
-        <div className="min-w-0 bg-surface-panel">
+        <div className="min-w-0 rounded-b-editorial-panel bg-surface-panel">
           {canEditContent ? <DraftRecoveryPanel
             drafts={recoverableDrafts}
             localText={contentText}

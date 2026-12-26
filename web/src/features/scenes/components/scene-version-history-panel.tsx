@@ -24,7 +24,7 @@ type SceneVersionHistoryPanelProps = {
 const sourceLabels: Record<SceneVersionSource, string> = {
   AUTO_SAVE: "Antes do salvamento automatico",
   MANUAL_SAVE: "Salvamento manual",
-  RESTORE_SAFETY: "Antes da restauracao",
+  RESTORE_SAFETY: "Antes da restauração",
   DELETE_SAFETY: "Antes da exclusao",
 };
 
@@ -216,11 +216,11 @@ export function SceneVersionHistoryPanel({
 
         <div className="grid min-h-0 min-w-0 gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:p-5">
           <div role="region" aria-label="Versões da cena" tabIndex={0} className="max-h-64 min-h-0 min-w-0 overflow-y-auto rounded-editorial-control border border-line-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:max-h-none">
-            {!historyBlocked && versionsQuery.isFetching && !canList ? <LoadingState label="Carregando historico..." /> : null}
-            {versionsQuery.isError || historyBlocked ? <ErrorState message="Nao foi possivel carregar o historico." /> : null}
+            {!historyBlocked && versionsQuery.isFetching && !canList ? <LoadingState label="Carregando histórico..." /> : null}
+            {versionsQuery.isError || historyBlocked ? <ErrorState message="Não foi possível carregar o histórico." /> : null}
             {historyBlocked ? <p className="p-4 text-sm text-ink-muted">Feche e abra o histórico para verificar o acesso novamente.</p> : null}
             {versions.length === 0 && canList ? (
-              <p className="p-4 text-sm text-ink-muted">Nenhuma versao salva ainda.</p>
+              <p className="p-4 text-sm text-ink-muted">Nenhuma versão salva ainda.</p>
             ) : null}
             {versions.map((version) => (
               <button
@@ -263,12 +263,12 @@ export function SceneVersionHistoryPanel({
           <section className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto_auto] gap-3">
             <div>
               <h3 className="font-editorial text-base font-semibold text-ink-primary">Prévia</h3>
-              <p className="text-xs text-ink-muted">A restauracao substitui o conteudo atual da cena.</p>
+              <p className="text-xs text-ink-muted">A restauração substitui o conteúdo atual da cena.</p>
             </div>
             <div role="region" aria-label="Prévia da versão" tabIndex={0} aria-busy={detailQuery.isFetching} className="max-h-80 min-h-[16rem] min-w-0 overflow-y-auto whitespace-pre-wrap rounded-editorial-control border border-line-subtle bg-surface-canvas p-4 text-sm leading-7 text-ink-primary [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:max-h-none md:min-h-0">
               {!historyBlocked && detailQuery.isFetching && !canPreview ? "Carregando previa..." : null}
-              {detailQuery.isError ? "Nao foi possivel carregar esta versao." : null}
-              {canPreview ? detailQuery.data.contentText || "Esta versao nao tem texto plain text." : null}
+              {detailQuery.isError ? "Não foi possível carregar esta versão." : null}
+              {canPreview ? detailQuery.data.contentText || "Esta versão não tem texto simples." : null}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-h-6 min-w-0 break-words">
@@ -281,14 +281,14 @@ export function SceneVersionHistoryPanel({
                 onClick={handleRestore}
                 disabled={!canRestore}
               >
-                {restorePending ? "Restaurando..." : "Restaurar versao"}
+                {restorePending ? "Restaurando..." : "Restaurar versão"}
               </Button>
             </div>
             {restorePromptOpen ? (
               <div role="group" aria-labelledby={promptId} className="min-w-0 rounded-editorial-control border border-status-warning-border bg-status-warning-surface p-3 text-status-warning-text">
                 <p id={promptId} className="text-sm font-semibold">{hasUnsavedContent ? "Existem alteracoes locais nao salvas." : "Restaurar esta versão?"}</p>
                 <p className="mt-1 text-xs leading-5">
-                  {hasUnsavedContent ? "Escolha como tratar o conteudo atual antes de restaurar a versao selecionada." : "O conteúdo atual será preservado no histórico antes da troca."}
+                  {hasUnsavedContent ? "Escolha como tratar o conteúdo atual antes de restaurar a versão selecionada." : "O conteúdo atual será preservado no histórico antes da troca."}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {hasUnsavedContent ? <><Button type="button" size="sm" onClick={() => void confirmRestore("SAVE_AND_RESTORE")} disabled={!canRestore}>

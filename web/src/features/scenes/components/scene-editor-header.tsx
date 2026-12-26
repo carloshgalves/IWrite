@@ -1,6 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
+import { SCENE_STATUS_LABELS } from "@/features/scenes/scene-status";
 import type { Scene } from "@/features/scenes/types";
 import { BookSessionMenu } from "@/features/auth/components/book-session-menu";
 import { SceneSaveStatus } from "@/features/scenes/components/scene-save-status";
@@ -47,13 +48,13 @@ export function SceneEditorHeader({
   onDeleteScene,
 }: SceneEditorHeaderProps) {
   return (
-    <header className="border-b border-line-subtle bg-surface-panel px-4 py-4 md:px-7">
+    <header className="rounded-t-editorial-panel border-b border-line-subtle bg-surface-panel px-4 py-4 md:px-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Cena</p>
-          <h1 className="mt-1 break-words font-editorial text-lg font-semibold text-ink-primary md:text-xl">{scene.title}</h1>
+          <h1 className="mt-1 break-words font-editorial text-2xl font-semibold leading-tight text-ink-primary md:text-3xl">{scene.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Badge>{scene.status}</Badge>
+            <Badge>{SCENE_STATUS_LABELS[scene.status]}</Badge>
             <Badge variant="outline">{scene.wordCount} palavras</Badge>
             {canEditContent ? (
               <SceneSaveStatus status={contentSaveStatus} />

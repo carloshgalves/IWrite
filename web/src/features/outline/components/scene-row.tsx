@@ -1,3 +1,4 @@
+import { SCENE_STATUS_LABELS } from "@/features/scenes/scene-status";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { OutlineScene } from "@/features/outline/types";
@@ -39,7 +40,7 @@ export function SceneRow({
       style={style}
       className={`group/scene grid min-w-0 grid-cols-[minmax(0,1fr)] items-stretch rounded-editorial-control border transition duration-editorial-fast motion-reduce:transition-none ${
         isSelected
-          ? "border-accent-primary bg-selection text-ink-primary shadow-editorial-panel"
+          ? "border-line-selected bg-surface-selected text-ink-primary shadow-editorial-panel"
           : "border-transparent bg-surface-panel text-ink-primary hover:border-line-subtle hover:bg-surface-subtle"
       } ${isDragging ? "z-10 opacity-40" : ""}`}
     >
@@ -56,7 +57,7 @@ export function SceneRow({
       >
         <span className="block truncate font-medium">{scene.title}</span>
         <span className="mt-0.5 flex flex-wrap items-center justify-between gap-x-2 text-[11px] text-ink-muted">
-          <span>{scene.status}</span>
+          <span>{SCENE_STATUS_LABELS[scene.status]}</span>
           <span className="tabular-nums">{scene.wordCount} palavras</span>
         </span>
       </button>

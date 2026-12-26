@@ -39,7 +39,7 @@ export function SceneContentEditor({
 }: SceneContentEditorProps) {
 
   return (
-    <div className={`grid min-w-0 w-full grid-cols-[minmax(0,1fr)] gap-4 bg-surface-panel ${isFocusMode ? "px-4 py-5 md:px-8 md:py-7" : "px-4 py-6 md:px-7"}`}>
+    <div className={`grid min-w-0 w-full grid-cols-[minmax(0,1fr)] gap-4 rounded-b-editorial-panel bg-surface-panel ${isFocusMode ? "px-4 py-5 md:px-8 md:py-7" : "px-4 py-6 md:px-7"}`}>
       <div className={`mx-auto grid min-w-0 w-full grid-cols-[minmax(0,1fr)] gap-4 ${isFocusMode ? "max-w-4xl" : "max-w-5xl"}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -47,11 +47,11 @@ export function SceneContentEditor({
             <p className="text-xs text-ink-muted">
               {readOnly
                 ? "Somente leitura: este livro não autoriza você a alterar o conteúdo desta cena."
-                : "Salvamento automático e manual. O contador é atualizado com o retorno do backend."}
+                : "Salvamento automático e manual. A contagem de palavras muda a cada salvamento."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-ink-muted">Word count oficial: {wordCount}</span>
+            <span className="text-sm text-ink-muted">{wordCount} palavras salvas</span>
             {readOnly ? null : (
               <SceneSaveStatus status={saveStatus} />
             )}
@@ -91,7 +91,7 @@ export function SceneContentEditor({
 
         <div className="min-h-10">
           {isSuccess ? (
-            <FeedbackMessage variant="success">Conteúdo salvo. Word count atualizado pelo backend.</FeedbackMessage>
+            <FeedbackMessage variant="success">Conteúdo salvo. Contagem de palavras atualizada.</FeedbackMessage>
           ) : null}
 
           {isError ? (

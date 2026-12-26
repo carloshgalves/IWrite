@@ -82,23 +82,23 @@ export function SceneLocalPlaceholder({
   label,
 }: LocalPanelProps & { label?: string }) {
   return (
-    <section aria-label="Área da cena" aria-busy={state === "loading"} className="h-full overflow-y-auto bg-zinc-100/70 p-4 md:p-6 lg:p-8">
-      <div className="mx-auto grid min-h-full max-w-7xl grid-rows-[auto_auto_1fr] rounded-md border border-zinc-200 bg-white shadow-xl shadow-zinc-200/70">
-        <div aria-hidden="true" className="grid gap-3 border-b border-zinc-200 px-4 py-5 md:px-7">
-          <div className="h-3 w-14 rounded bg-zinc-100" />
-          <div className="h-6 w-1/2 max-w-72 rounded bg-zinc-100" />
+    <section aria-label="Área da cena" aria-busy={state === "loading"} className="h-full overflow-y-auto bg-surface-canvas p-4 md:p-6 lg:p-8">
+      <div className="mx-auto grid min-h-full max-w-7xl grid-rows-[auto_auto_1fr] rounded-editorial-control border border-line-subtle bg-surface-panel shadow-editorial-raised">
+        <div aria-hidden="true" className="grid gap-3 border-b border-line-subtle px-4 py-5 md:px-7">
+          <div className="h-3 w-14 rounded bg-surface-subtle" />
+          <div className="h-6 w-1/2 max-w-72 rounded bg-surface-subtle" />
         </div>
-        <div aria-hidden="true" className="grid gap-3 border-b border-zinc-200 px-4 py-5 md:px-7">
-          <div className="h-3 w-28 rounded bg-zinc-100" />
-          <div className="h-9 w-full rounded bg-zinc-100" />
+        <div aria-hidden="true" className="grid gap-3 border-b border-line-subtle px-4 py-5 md:px-7">
+          <div className="h-3 w-28 rounded bg-surface-subtle" />
+          <div className="h-9 w-full rounded bg-surface-subtle" />
         </div>
         <div className="grid content-start gap-6 p-5 md:p-7">
           <LocalStateMessage state={state} label={label ?? sceneLabels[state]} onRetry={onRetry} />
           {state === "loading" ? (
             <div aria-hidden="true" className="grid gap-4">
-              <div className="h-5 w-4/5 rounded bg-zinc-100" />
-              <div className="h-5 w-full rounded bg-zinc-100" />
-              <div className="h-5 w-3/5 rounded bg-zinc-100" />
+              <div className="h-5 w-4/5 rounded bg-surface-subtle" />
+              <div className="h-5 w-full rounded bg-surface-subtle" />
+              <div className="h-5 w-3/5 rounded bg-surface-subtle" />
             </div>
           ) : null}
         </div>

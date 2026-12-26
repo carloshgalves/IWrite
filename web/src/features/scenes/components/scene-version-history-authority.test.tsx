@@ -36,12 +36,12 @@ test.each([401, 403, 404])("detail denial %s blocks selection of another cached 
   await screen.findByText("Synthetic detail two");
   fireEvent.click(screen.getByRole("button", { name: /Synthetic summary one/ }));
   await screen.findByText("Synthetic detail one");
-  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
 
   const key = queryKeys.sceneVersion("synthetic-scene", "one");
   api.getSceneVersion.mockRejectedValue(new ApiError("Synthetic denied", status));
   await act(async () => { await view.queryClient.refetchQueries({ queryKey: key, exact: true }); });
-  await screen.findByText("Nao foi possivel carregar esta versao.");
+  await screen.findByText("Não foi possível carregar esta versão.");
   expect(view.queryClient.getQueryData(key)).toEqual(detail("one"));
   expect(view.queryClient.getQueryData(queryKeys.sceneVersion("synthetic-scene", "two"))).toEqual(detail("two"));
   const pending = deferred<ReturnType<typeof detail>>();
@@ -49,11 +49,11 @@ test.each([401, 403, 404])("detail denial %s blocks selection of another cached 
   // Attempt the same click that exposed a different cached detail after denial.
   // A closed history gate removes this control, including its React event target.
   fireEvent.click(other);
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   expect(screen.queryByText(/Synthetic summary/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Synthetic detail/)).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Carregar versoes anteriores" })).not.toBeInTheDocument();
-  for (const name of ["Restaurar versao", "Salvar alterações e restaurar", "Descartar alterações locais e restaurar"]) {
+  for (const name of ["Restaurar versão", "Salvar alterações e restaurar", "Descartar alterações locais e restaurar"]) {
     const button = screen.getByRole("button", { name });
     expect(button).toBeDisabled();
     fireEvent.click(button);
@@ -68,7 +68,7 @@ test.each([401, 403, 404])("detail denial %s blocks selection of another cached 
   });
   await waitFor(() => expect(view.queryClient.isFetching()).toBe(0));
   expect(screen.queryByText(/Synthetic summary|Synthetic detail/)).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   expect(restore).not.toHaveBeenCalled();
 });
 
@@ -93,7 +93,7 @@ test.each([
     });
     await waitFor(() => expect(screen.queryByText("Synthetic detail one")).not.toBeInTheDocument());
     expect(screen.queryByText(/Synthetic summary/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
     await refetch;
     expect(request).toHaveBeenCalledTimes(2);
   } finally {

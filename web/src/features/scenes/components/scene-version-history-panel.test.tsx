@@ -51,20 +51,20 @@ test.each([
   const onRestoreVersion = vi.fn();
   const view = renderPanel({ hasUnsavedContent: true, onRestoreVersion });
   await screen.findByText("Texto antigo completo");
-  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
   const queryKey = target === "list" ? queryKeys.sceneVersions(sceneForPlanning.id) : queryKeys.sceneVersion(sceneForPlanning.id, "version-1");
   const cached = view.queryClient.getQueryData(queryKey);
   const api = target === "list" ? apiMocks.listSceneVersions : apiMocks.getSceneVersion;
   api.mockRejectedValue(new ApiError("Synthetic denied", status));
 
   await act(async () => { await view.queryClient.refetchQueries({ queryKey, exact: true }); });
-  await screen.findByText(target === "list" ? /Nao foi possivel carregar o historico\./ : /Nao foi possivel carregar esta versao\./);
+  await screen.findByText(target === "list" ? /Não foi possível carregar o histórico\./ : /Não foi possível carregar esta versão\./);
   // TanStack retains data after refetch errors. Exercise that real cache behavior.
   expect(view.queryClient.getQueryData(queryKey)).toEqual(cached);
   expect(screen.getByRole("region", { name: "Prévia da versão" })).not.toHaveTextContent("Texto antigo completo");
   expect(screen.queryByText("Synthetic cached list text")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Carregar versoes anteriores" })).not.toBeInTheDocument();
-  const restore = screen.getByRole("button", { name: "Restaurar versao" });
+  const restore = screen.getByRole("button", { name: "Restaurar versão" });
   const saveAndRestore = screen.getByRole("button", { name: "Salvar alterações e restaurar" });
   const discardAndRestore = screen.getByRole("button", { name: "Descartar alterações locais e restaurar" });
   for (const button of [restore, saveAndRestore, discardAndRestore]) {
@@ -95,9 +95,9 @@ test.each([
   const api = target === "list" ? apiMocks.listSceneVersions : apiMocks.getSceneVersion;
   api.mockRejectedValue(new ApiError("Synthetic denied", status));
   await act(async () => { await view.queryClient.refetchQueries({ queryKey, exact: true }); });
-  await screen.findByText(target === "list" ? /Nao foi possivel carregar o historico\./ : /Nao foi possivel carregar esta versao\./);
+  await screen.findByText(target === "list" ? /Não foi possível carregar o histórico\./ : /Não foi possível carregar esta versão\./);
   expect(screen.getByRole("region", { name: "Prévia da versão" })).not.toHaveTextContent("Texto antigo completo");
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
   expect(editor).toHaveValue("Synthetic local draft retained");
   expect(drafts()[0].contentText).toBe("Synthetic local draft retained");
@@ -111,14 +111,14 @@ test.each([
   fireEvent.click(screen.getByRole("button", { name: /Histórico/ }));
   expect(screen.queryByText("Synthetic cached list text")).not.toBeInTheDocument();
   expect(screen.queryByText("Texto antigo completo")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   await act(async () => { recoveredList.resolve(versionPage("version-1", "Synthetic recovered list", false, 0)); });
   expect(await screen.findByText("Synthetic recovered list")).toBeVisible();
   expect(screen.queryByText("Texto antigo completo")).not.toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   await act(async () => { recoveredDetail.resolve(versionDetail("version-1", "Synthetic recovered preview")); });
   expect(await screen.findByText("Synthetic recovered preview")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeEnabled();
   expect(editor).toHaveValue("Synthetic local draft retained");
   expect(drafts()[0].contentText).toBe("Synthetic local draft retained");
   expect(apiMocks.restoreSceneVersion).not.toHaveBeenCalled();
@@ -164,7 +164,7 @@ test("Tab and Shift+Tab wrap at the current dialog boundaries without consuming 
   renderPanel();
   await screen.findByText("Texto antigo completo");
   const close = screen.getByRole("button", { name: "Fechar" });
-  const restore = screen.getByRole("button", { name: "Restaurar versao" });
+  const restore = screen.getByRole("button", { name: "Restaurar versão" });
   expect(document.activeElement).toBe(close);
   expect(restore).toBeEnabled();
 
@@ -188,7 +188,7 @@ test("Tab boundaries follow asynchronous history and preview readiness without s
   apiMocks.getSceneVersion.mockReturnValue(detail.promise);
   renderPanel();
   const close = screen.getByRole("button", { name: "Fechar" });
-  const restore = screen.getByRole("button", { name: "Restaurar versao" });
+  const restore = screen.getByRole("button", { name: "Restaurar versão" });
   const preview = screen.getByRole("region", { name: "Prévia da versão" });
   expect(restore).toBeDisabled();
   expect(close).toHaveFocus();
@@ -214,7 +214,7 @@ test("Tab boundaries include dirty-restore choices and exclude controls disabled
   const onClose = vi.fn();
   const view = renderPanel({ hasUnsavedContent: true, contentSaveInFlight: true, onClose });
   await screen.findByText("Texto antigo completo");
-  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
   const cancel = screen.getByRole("button", { name: "Cancelar" });
   const close = screen.getByRole("button", { name: "Fechar" });
   expect(cancel).toHaveFocus();
@@ -225,7 +225,7 @@ test("Tab boundaries include dirty-restore choices and exclude controls disabled
   expect(fireEvent.keyDown(close, { key: "Tab", shiftKey: true })).toBe(false);
   expect(cancel).toHaveFocus();
   fireEvent.click(cancel);
-  const restore = screen.getByRole("button", { name: "Restaurar versao" });
+  const restore = screen.getByRole("button", { name: "Restaurar versão" });
   expect(restore).toHaveFocus();
   expect(fireEvent.keyDown(restore, { key: "Tab" })).toBe(false);
   expect(close).toHaveFocus();
@@ -253,12 +253,12 @@ test("a pending or failed preview cannot dispatch a restore and late detail cann
   const restore = vi.fn();
   renderPanel({ onRestoreVersion: restore });
   await waitFor(() => expect(apiMocks.getSceneVersion).toHaveBeenCalledWith(sceneForPlanning.id, "version-1"));
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: /Anterior/ }));
-  await screen.findByText("Nao foi possivel carregar esta versao.");
+  await screen.findByText("Não foi possível carregar esta versão.");
   await act(async () => { detail.resolve(versionDetail("version-1", "Resposta atrasada")); });
   expect(screen.queryByText("Resposta atrasada")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
   expect(restore).not.toHaveBeenCalled();
 });
 
@@ -268,7 +268,7 @@ test("dirty restore keeps both explicit choices, focuses Cancel and blocks dismi
   const onClose = vi.fn();
   const view = renderPanel({ hasUnsavedContent: true, contentSaveInFlight: true, onRestoreVersion: restore, onClose });
   await screen.findByText("Texto antigo completo");
-  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
   const prompt = screen.getByRole("group", { name: "Existem alteracoes locais nao salvas." });
   expect(prompt).toHaveClass("bg-status-warning-surface");
   expect(within(prompt).getByRole("button", { name: "Cancelar" })).toHaveFocus();
@@ -303,15 +303,15 @@ test("loading, empty and failed history never offer a restore", async () => {
   const page = deferred<SceneVersionPage>();
   apiMocks.listSceneVersions.mockReturnValue(page.promise);
   const view = renderPanel();
-  expect(screen.getByText("Carregando historico...")).toBeVisible();
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  expect(screen.getByText("Carregando histórico...")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   await act(async () => { page.resolve({ items: [], page: 0, size: 20, hasNext: false }); });
-  expect(await screen.findByText("Nenhuma versao salva ainda.")).toBeVisible();
+  expect(await screen.findByText("Nenhuma versão salva ainda.")).toBeVisible();
   expect(apiMocks.getSceneVersion).not.toHaveBeenCalled();
   apiMocks.listSceneVersions.mockRejectedValue(new Error("synthetic"));
   await act(async () => { await view.queryClient.refetchQueries(); });
-  expect(await screen.findByRole("alert")).toHaveTextContent("Nao foi possivel carregar o historico.");
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível carregar o histórico.");
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
 });
 
 test("Cancel returns to the restore control without dispatching a mutation", async () => {
@@ -319,7 +319,7 @@ test("Cancel returns to the restore control without dispatching a mutation", asy
   const restore = vi.fn();
   renderPanel({ hasUnsavedContent: true, onRestoreVersion: restore });
   await screen.findByText("Texto antigo completo");
-  const button = screen.getByRole("button", { name: "Restaurar versao" });
+  const button = screen.getByRole("button", { name: "Restaurar versão" });
   fireEvent.click(button);
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   expect(button).toHaveFocus();
@@ -334,7 +334,7 @@ test("clean restore requires an Editorial confirmation, Escape cancels and retur
   const nativeConfirm = vi.spyOn(window, "confirm");
   renderPanel({ onRestoreVersion: restore, onClose });
   await screen.findByText("Texto antigo completo");
-  const origin = screen.getByRole("button", { name: "Restaurar versao" });
+  const origin = screen.getByRole("button", { name: "Restaurar versão" });
   fireEvent.click(origin);
   expect(nativeConfirm).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
@@ -351,7 +351,7 @@ test("clean confirmation dispatches the selected version once while the request 
   const restore = vi.fn().mockReturnValue(pending.promise);
   renderPanel({ onRestoreVersion: restore });
   await screen.findByText("Texto antigo completo");
-  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
   const confirm = screen.getByRole("button", { name: "Confirmar restauração" });
   fireEvent.click(confirm);
   fireEvent.click(confirm);
@@ -365,7 +365,7 @@ test("an autosave completing while a dirty choice has focus leaves focus in the 
   const restore = vi.fn();
   const view = renderPanel({ hasUnsavedContent: true, onRestoreVersion: restore });
   await screen.findByText("Texto antigo completo");
-  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
   screen.getByRole("button", { name: "Salvar alterações e restaurar" }).focus();
   view.rerender(<SceneVersionHistoryPanel {...panelProps} hasUnsavedContent={false} onRestoreVersion={restore} />);
   expect(screen.getByRole("button", { name: "Cancelar" })).toHaveFocus();
@@ -377,11 +377,11 @@ test("cancel after a denied refetch focuses an available control", async () => {
   const restore = vi.fn();
   const view = renderPanel({ onRestoreVersion: restore });
   await screen.findByText("Texto antigo completo");
-  fireEvent.click(screen.getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
   apiMocks.listSceneVersions.mockRejectedValue(new ApiError("Synthetic denied", 403));
   await act(async () => { await view.queryClient.refetchQueries({ queryKey: queryKeys.sceneVersions(sceneForPlanning.id), exact: true }); });
-  await screen.findByText("Nao foi possivel carregar o historico.");
-  expect(screen.getByRole("button", { name: "Restaurar versao" })).toBeDisabled();
+  await screen.findByText("Não foi possível carregar o histórico.");
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
   expect(screen.getByRole("button", { name: "Fechar" })).toHaveFocus();
   expect(restore).not.toHaveBeenCalled();

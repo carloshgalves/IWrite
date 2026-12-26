@@ -198,6 +198,29 @@ html.session-shield [data-session-protected] {
   pointer-events: none !important;
 }
 
+/* The neutral stand-in appears at once with the shield and fades only after it is lifted. */
+.session-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  text-align: center;
+  background: var(--surface-canvas);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease-out, visibility 0s 180ms;
+}
+html.session-shield .session-veil {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
+}
+
 /* Native dialogs render in the top layer, outside ancestor opacity. */
 html.session-shield [data-session-protected] dialog {
   visibility: hidden !important;

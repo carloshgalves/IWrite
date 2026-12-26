@@ -221,6 +221,11 @@ describe("sincronização de sessão entre abas", () => {
       expect(document.documentElement).toHaveClass("session-shield");
       expect(book.closest("[data-session-protected]")).toHaveAttribute("inert");
       expect(book.closest("[data-session-protected]")).toHaveAttribute("aria-hidden", "true");
+      // Already mounted outside the shielded tree, so CSS can paint it in this same step.
+      const veil = document.querySelector("[data-session-veil]");
+      expect(veil?.closest("[data-session-protected]")).toBeNull();
+      expect(veil).toHaveTextContent("Página protegida enquanto a sessão é confirmada.");
+      expect(veil).not.toHaveTextContent("Autor A");
     });
     fireEvent.focus(window);
     await waitFor(() => expect(book).toBeVisible());

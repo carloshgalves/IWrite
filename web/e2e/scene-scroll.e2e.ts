@@ -10,6 +10,8 @@ import { withSceneScrollDiagnostics } from "./helpers/scene-scroll-diagnostics";
  */
 test("long scene scrolls in one surface across metadata, focus and small viewport", async ({ page }) => {
   test.setTimeout(120_000);
+  // Native fullscreen locks the window size; focus must also work where it is unavailable.
+  await page.addInitScript(() => Object.defineProperty(Element.prototype, "requestFullscreen", { value: undefined }));
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const bookTitle = `Scroll validation ${suffix}`;
   const sceneTitle = `Long scene ${suffix}`;

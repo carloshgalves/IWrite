@@ -137,7 +137,7 @@ describe("SceneEditor restore orchestration", () => {
 
     expect(screen.getByTestId("editor-content")).toHaveTextContent("Novo texto");
     expect(queryClient.getQueryData<typeof sceneForPlanning>(queryKeys.scene(sceneForPlanning.id))?.contentRevision).toBe(5);
-    expect(screen.getByText(/Nao foi possivel confirmar a revisao restaurada/)).toBeInTheDocument();
+    expect(screen.getByText(/Não foi possível confirmar a revisão restaurada/)).toBeInTheDocument();
     expect(listDrafts("restore-test-scope", "book-1", sceneForPlanning.id)[0]?.contentText).toBe("Novo texto");
     expect(await screen.findByText(/Existe uma revisão mais recente/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Comparar versões" }));

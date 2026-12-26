@@ -87,10 +87,9 @@ test("real session revocation followed by 401 cannot be lost to another tab's su
         vault.suspendOfflineWorkingSet();
       });
       release();
-      // The 401 first announces reconnection; its asynchronous locked deletion can then
-      // announce invalidation. Wait for that security effect instead of the transient text.
+      // The denial erases the local copy; its reason stays on screen (nothing was open to hide).
       await expect.poll(() => page.evaluate(() => localStorage.getItem("iwrite.offline.v2") === null)).toBe(true);
-      await expect(page.getByRole("status")).toHaveText("Consulta invalidada. Revalide online.");
+      await expect(page.getByRole("status")).toContainText("Conexão restabelecida");
       await expect(page.locator("article#scene")).toBeHidden();
       await context.setOffline(true);
       await page.getByLabel("Senha local da consulta offline").fill(localPassword);

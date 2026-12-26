@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { SCENE_STATUS_LABELS } from "@/features/scenes/scene-status";
+import { SECTION_TYPE_LABELS } from "@/features/outline/section-type";
 import type { OutlineChapter, OutlineScene, OutlineSection } from "@/features/outline/types";
 
 type SectionDragPreviewProps = {
@@ -17,8 +19,8 @@ export function SectionDragPreview({ section }: SectionDragPreviewProps) {
   const scenesCount = section.chapters.reduce((total, chapter) => total + chapter.scenes.length, 0);
 
   return (
-    <DragPreviewShell eyebrow={`Secao · ${section.type}`} title={section.title}>
-      <PreviewMetric label="capitulos" value={section.chapters.length} />
+    <DragPreviewShell eyebrow={`Seção · ${SECTION_TYPE_LABELS[section.type]}`} title={section.title}>
+      <PreviewMetric label="capítulos" value={section.chapters.length} />
       <PreviewMetric label="cenas" value={scenesCount} />
       <PreviewMetric label="palavras" value={section.wordCount} />
     </DragPreviewShell>
@@ -27,7 +29,7 @@ export function SectionDragPreview({ section }: SectionDragPreviewProps) {
 
 export function ChapterDragPreview({ chapter }: ChapterDragPreviewProps) {
   return (
-    <DragPreviewShell eyebrow="Capitulo" title={chapter.title}>
+    <DragPreviewShell eyebrow="Capítulo" title={chapter.title}>
       <PreviewMetric label="cenas" value={chapter.scenes.length} />
       <PreviewMetric label="palavras" value={chapter.wordCount} />
     </DragPreviewShell>
@@ -38,7 +40,7 @@ export function SceneDragPreview({ scene }: SceneDragPreviewProps) {
   return (
     <DragPreviewShell eyebrow="Cena" title={scene.title}>
       <span className="rounded-editorial-control border border-line-subtle bg-surface-subtle px-2 py-1 text-[11px] font-medium uppercase text-ink-muted">
-        {scene.status}
+        {SCENE_STATUS_LABELS[scene.status]}
       </span>
       <PreviewMetric label="palavras" value={scene.wordCount} />
     </DragPreviewShell>

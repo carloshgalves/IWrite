@@ -85,7 +85,7 @@ async function openHistory() {
 
 async function dirtyRestore(choice: "save" | "discard") {
   const { dialog } = await openHistory();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar versão" }));
   fireEvent.click(within(dialog).getByRole("button", { name: choice === "save"
     ? "Salvar alterações e restaurar" : "Descartar alterações locais e restaurar" }));
   return dialog;
@@ -138,7 +138,7 @@ test("restore sends the accepted revision and applies content only after a backe
   api.restoreSceneVersion.mockReturnValue(pending.promise);
   const { editable } = await mount();
   const { dialog } = await openHistory();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar versão" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar restauração" }));
   await waitFor(() => expect(api.restoreSceneVersion).toHaveBeenCalledWith(scene.id, detail.id, {
     expectedContentRevision: 3, operationId: expect.any(String),
@@ -158,7 +158,7 @@ test.each([new Error("synthetic network failure"), new ApiError("synthetic confl
     await typeDraft(editable);
     const before = drafts();
     await dirtyRestore("discard");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Nao foi possivel restaurar");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível restaurar");
     expect(screen.getByTestId("scene-content-editor")).toBe(editable);
     expect(editable).toHaveTextContent("rascunho sintético pendente");
     expect(drafts()).toEqual(before);
@@ -175,7 +175,7 @@ test.each([
   await typeDraft(editable);
   const before = drafts();
   await dirtyRestore("discard");
-  expect(await screen.findByRole("alert")).toHaveTextContent("Nao foi possivel restaurar");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível restaurar");
   expect(screen.getByTestId("scene-content-editor")).toBe(editable);
   expect(editable).toHaveTextContent("rascunho sintético pendente");
   expect(drafts()).toEqual(before);
@@ -187,7 +187,7 @@ test("a malformed manual-save response cannot confirm a save or proceed to resto
   const { editable } = await mount();
   await typeDraft(editable);
   await dirtyRestore("save");
-  await screen.findByText("Nao foi possivel salvar as alteracoes locais antes de restaurar.");
+  await screen.findByText("Não foi possível salvar as alterações locais antes de restaurar.");
   expect(api.restoreSceneVersion).not.toHaveBeenCalled();
   expect(editable).toHaveTextContent("rascunho sintético pendente");
   expect(drafts()).toHaveLength(1);
@@ -230,7 +230,7 @@ test("content arriving locally during a restore cannot be overwritten by its del
   await typeDraft(editable, " texto sintético mais novo");
   const before = drafts();
   await act(async () => { pending.resolve(restored); });
-  expect(await screen.findByRole("alert")).toHaveTextContent("conteudo local mudou");
+  expect(await screen.findByRole("alert")).toHaveTextContent("conteúdo local mudou");
   expect(editable).toHaveTextContent("texto sintético mais novo");
   expect(drafts()).toEqual(before);
 });
@@ -239,7 +239,7 @@ test("a no-op restore may return the same valid revision, as the backend contrac
   api.restoreSceneVersion.mockResolvedValue(scene);
   await mount();
   const { dialog } = await openHistory();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar versao" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Restaurar versão" }));
   fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar restauração" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   expect(screen.getByTestId("scene-content-editor")).toHaveTextContent(scene.contentText!);

@@ -146,6 +146,7 @@ export function SessionGuard({ children }: { children: ReactNode }) {
   return (
     <>
       <div aria-live="polite" className="sr-only">{isReconciling ? "Verificando sessão…" : ""}</div>
+      <SessionVeil />
       <div ref={protectedRoot} key={epoch} data-session-protected className="flex h-screen flex-col" inert={isReconciling} aria-hidden={isReconciling || undefined}
         style={isReconciling ? { opacity: 0 } : undefined}>
         <SessionPresentation.Provider value={displayedSession}>
@@ -154,6 +155,19 @@ export function SessionGuard({ children }: { children: ReactNode }) {
         </SessionPresentation.Provider>
       </div>
     </>
+  );
+}
+
+/**
+ * What a reader sees in place of the shielded tree. It holds no account or book data, so it can be
+ * painted before the session is confirmed. CSS shows it with the shield, in the same synchronous step.
+ */
+function SessionVeil() {
+  return (
+    <div aria-hidden="true" data-session-veil className="session-veil">
+      <p className="font-editorial text-2xl font-semibold text-ink-primary">IWrite</p>
+      <p className="text-sm text-ink-muted">Página protegida enquanto a sessão é confirmada.</p>
+    </div>
   );
 }
 
