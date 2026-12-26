@@ -22,10 +22,10 @@ type SceneVersionHistoryPanelProps = {
 };
 
 const sourceLabels: Record<SceneVersionSource, string> = {
-  AUTO_SAVE: "Antes do salvamento automatico",
+  AUTO_SAVE: "Antes do salvamento automático",
   MANUAL_SAVE: "Salvamento manual",
   RESTORE_SAFETY: "Antes da restauração",
-  DELETE_SAFETY: "Antes da exclusao",
+  DELETE_SAFETY: "Antes da exclusão",
 };
 
 function isAuthorizationFailure(error: unknown) {
@@ -240,7 +240,7 @@ export function SceneVersionHistoryPanel({
                 <p className="mt-1 text-sm font-semibold text-ink-primary">{new Date(version.createdAt).toLocaleString()}</p>
                 <p className="mt-1 text-xs text-ink-muted">{version.wordCount} palavras</p>
                 <p className="mt-2 max-h-16 overflow-hidden text-xs leading-5 text-ink-muted [overflow-wrap:anywhere]">
-                  {version.contentTextPreview || "Sem texto de previa."}
+                  {version.contentTextPreview || "Sem texto de prévia."}
                 </p>
               </button>
             ))}
@@ -254,7 +254,7 @@ export function SceneVersionHistoryPanel({
                   onClick={() => void versionsQuery.fetchNextPage()}
                   disabled={versionsQuery.isFetchingNextPage}
                 >
-                  {versionsQuery.isFetchingNextPage ? "Carregando..." : "Carregar versoes anteriores"}
+                  {versionsQuery.isFetchingNextPage ? "Carregando..." : "Carregar versões anteriores"}
                 </Button>
               </div>
             ) : null}
@@ -266,7 +266,7 @@ export function SceneVersionHistoryPanel({
               <p className="text-xs text-ink-muted">A restauração substitui o conteúdo atual da cena.</p>
             </div>
             <div role="region" aria-label="Prévia da versão" tabIndex={0} aria-busy={detailQuery.isFetching} className="max-h-80 min-h-[16rem] min-w-0 overflow-y-auto whitespace-pre-wrap rounded-editorial-control border border-line-subtle bg-surface-canvas p-4 text-sm leading-7 text-ink-primary [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:max-h-none md:min-h-0">
-              {!historyBlocked && detailQuery.isFetching && !canPreview ? "Carregando previa..." : null}
+              {!historyBlocked && detailQuery.isFetching && !canPreview ? "Carregando prévia..." : null}
               {detailQuery.isError ? "Não foi possível carregar esta versão." : null}
               {canPreview ? detailQuery.data.contentText || "Esta versão não tem texto simples." : null}
             </div>
@@ -286,7 +286,7 @@ export function SceneVersionHistoryPanel({
             </div>
             {restorePromptOpen ? (
               <div role="group" aria-labelledby={promptId} className="min-w-0 rounded-editorial-control border border-status-warning-border bg-status-warning-surface p-3 text-status-warning-text">
-                <p id={promptId} className="text-sm font-semibold">{hasUnsavedContent ? "Existem alteracoes locais nao salvas." : "Restaurar esta versão?"}</p>
+                <p id={promptId} className="text-sm font-semibold">{hasUnsavedContent ? "Existem alterações locais não salvas." : "Restaurar esta versão?"}</p>
                 <p className="mt-1 text-xs leading-5">
                   {hasUnsavedContent ? "Escolha como tratar o conteúdo atual antes de restaurar a versão selecionada." : "O conteúdo atual será preservado no histórico antes da troca."}
                 </p>
@@ -303,7 +303,7 @@ export function SceneVersionHistoryPanel({
                     disabled={!canRestore || contentSaveInFlight}
                     title={
                       contentSaveInFlight
-                        ? "Ha um salvamento em andamento. Aguarde a conclusao antes de descartar alteracoes locais."
+                        ? "Há um salvamento em andamento. Aguarde a conclusão antes de descartar alterações locais."
                         : undefined
                     }
                   >
@@ -311,7 +311,7 @@ export function SceneVersionHistoryPanel({
                   </Button>
                   {contentSaveInFlight ? (
                     <p className="basis-full text-xs leading-5">
-                      Ha um salvamento em andamento. Aguarde a conclusao antes de descartar alteracoes locais.
+                      Há um salvamento em andamento. Aguarde a conclusão antes de descartar alterações locais.
                     </p>
                   ) : null}</> : <Button type="button" size="sm" onClick={() => void confirmRestore("RESTORE")} disabled={!canRestore}>Confirmar restauração</Button>}
                   <Button

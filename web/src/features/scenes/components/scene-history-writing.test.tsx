@@ -109,7 +109,7 @@ test("browsing, pagination and refetch preserve the draft, real TipTap range, id
   fireEvent(document, new Event("selectionchange"));
   const before = drafts();
   const { dialog, opener } = await openHistory();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Carregar versoes anteriores" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Carregar versões anteriores" }));
   fireEvent.click((await within(dialog).findByText(older.contentTextPreview)).closest("button")!);
   await within(dialog).findByText(older.contentText!);
   const list = within(dialog).getByRole("region", { name: "Versões da cena" });

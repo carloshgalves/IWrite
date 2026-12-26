@@ -800,7 +800,7 @@ export function SceneEditor({
     setRestoreError(null);
 
     if (mode === "DISCARD_AND_RESTORE" && contentSavePromiseRef.current) {
-      setRestoreError("Ha um salvamento em andamento. Aguarde a conclusao antes de descartar alteracoes locais.");
+      setRestoreError("Há um salvamento em andamento. Aguarde a conclusão antes de descartar alterações locais.");
       return;
     }
 

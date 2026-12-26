@@ -52,7 +52,7 @@ test.each([401, 403, 404])("detail denial %s blocks selection of another cached 
   expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
   expect(screen.queryByText(/Synthetic summary/)).not.toBeInTheDocument();
   expect(screen.queryByText(/Synthetic detail/)).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Carregar versoes anteriores" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Carregar versões anteriores" })).not.toBeInTheDocument();
   for (const name of ["Restaurar versão", "Salvar alterações e restaurar", "Descartar alterações locais e restaurar"]) {
     const button = screen.getByRole("button", { name });
     expect(button).toBeDisabled();

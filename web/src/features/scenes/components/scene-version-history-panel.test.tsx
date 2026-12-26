@@ -63,7 +63,7 @@ test.each([
   expect(view.queryClient.getQueryData(queryKey)).toEqual(cached);
   expect(screen.getByRole("region", { name: "Prévia da versão" })).not.toHaveTextContent("Texto antigo completo");
   expect(screen.queryByText("Synthetic cached list text")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Carregar versoes anteriores" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Carregar versões anteriores" })).not.toBeInTheDocument();
   const restore = screen.getByRole("button", { name: "Restaurar versão" });
   const saveAndRestore = screen.getByRole("button", { name: "Salvar alterações e restaurar" });
   const discardAndRestore = screen.getByRole("button", { name: "Descartar alterações locais e restaurar" });
@@ -269,7 +269,7 @@ test("dirty restore keeps both explicit choices, focuses Cancel and blocks dismi
   const view = renderPanel({ hasUnsavedContent: true, contentSaveInFlight: true, onRestoreVersion: restore, onClose });
   await screen.findByText("Texto antigo completo");
   fireEvent.click(screen.getByRole("button", { name: "Restaurar versão" }));
-  const prompt = screen.getByRole("group", { name: "Existem alteracoes locais nao salvas." });
+  const prompt = screen.getByRole("group", { name: "Existem alterações locais não salvas." });
   expect(prompt).toHaveClass("bg-status-warning-surface");
   expect(within(prompt).getByRole("button", { name: "Cancelar" })).toHaveFocus();
   expect(within(prompt).getByRole("button", { name: "Descartar alterações locais e restaurar" })).toBeDisabled();
@@ -395,7 +395,7 @@ test("load more requests the next history page and appends older versions", asyn
   renderPanel();
 
   expect(await screen.findByText("Texto recente")).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Carregar versoes anteriores" }));
+  fireEvent.click(screen.getByRole("button", { name: "Carregar versões anteriores" }));
 
   expect(await screen.findByText("Texto antigo")).toBeInTheDocument();
   expect(screen.getByText("Texto recente")).toBeInTheDocument();
@@ -409,7 +409,7 @@ test("load more is hidden when the first history page has no next page", async (
 
   expect(await screen.findByText("Texto unico")).toBeInTheDocument();
   await waitFor(() => {
-    expect(screen.queryByRole("button", { name: "Carregar versoes anteriores" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Carregar versões anteriores" })).not.toBeInTheDocument();
   });
 });
 

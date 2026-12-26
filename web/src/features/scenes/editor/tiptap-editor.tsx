@@ -162,7 +162,7 @@ function TiptapToolbar({ editor, actions }: { editor: Editor | null; actions?: R
       <ToolbarButton
         label={<AlignIcon align="left" />}
         ariaLabel={"Alinhar \u00e0 esquerda"}
-        title="Alinhar a esquerda"
+        title="Alinhar à esquerda"
         active={state?.left}
         disabled={!editor}
         onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).setTextAlign("left").run()}
@@ -178,7 +178,7 @@ function TiptapToolbar({ editor, actions }: { editor: Editor | null; actions?: R
       <ToolbarButton
         label={<AlignIcon align="right" />}
         ariaLabel={"Alinhar \u00e0 direita"}
-        title="Alinhar a direita"
+        title="Alinhar à direita"
         active={state?.right}
         disabled={!editor}
         onClick={() => editor?.chain().focus(undefined, { scrollIntoView: false }).setTextAlign("right").run()}

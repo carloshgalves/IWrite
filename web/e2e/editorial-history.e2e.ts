@@ -389,8 +389,7 @@ test("passage stays visible when viewport resizes after entering focus", async (
   await page.getByRole("button", { name: "Modo foco" }).evaluate(element => element.focus({ preventScroll: true }));
   await page.keyboard.press("Enter");
   await page.setViewportSize({ width: 1280, height: 900 });
-  const afterResize = await paragraph.boundingBox();
-  expect(Math.abs(afterResize!.y - before!.y)).toBeLessThan(20);
+  await expect.poll(async () => Math.abs((await paragraph.boundingBox())!.y - before!.y)).toBeLessThan(20);
   const scroll = page.getByTestId("scene-scrollport");
   const box = await scroll.boundingBox();
   await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
@@ -405,8 +404,8 @@ test("passage stays visible when viewport resizes after entering focus", async (
     return range.getBoundingClientRect().top;
   });
   await page.setViewportSize({ width: 900, height: 768 });
-  const userPositionAfter = await page.evaluate(() => (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top);
-  expect(Math.abs(userPositionAfter - userPosition)).toBeLessThanOrEqual(32);
+  // The resize is re-anchored in the next frame; a sample taken before it is never painted.
+  await expect.poll(async () => Math.abs(await page.evaluate(() => (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top) - userPosition)).toBeLessThanOrEqual(32);
   const simultaneous = await page.evaluate(() => {
     const area = document.querySelector<HTMLElement>('[data-testid="scene-scrollport"]')!;
     window.dispatchEvent(new WheelEvent("wheel", { deltaY: 400 }));
@@ -426,8 +425,8 @@ test("passage stays visible when viewport resizes after entering focus", async (
   await page.evaluate(() => document.exitFullscreen());
   await expect(page.getByRole("button", { name: "Modo foco" })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
-  const afterExitResize = await page.evaluate(() => (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top);
-  expect(Math.abs(afterExitResize - beforeExit)).toBeLessThanOrEqual(32);
+  // The resize is re-anchored in the next frame; a sample taken before it is never painted.
+  await expect.poll(async () => Math.abs(await page.evaluate(() => (window as Window & { syntheticAnchor?: Range }).syntheticAnchor!.getBoundingClientRect().top) - beforeExit)).toBeLessThanOrEqual(32);
 });
 
 test("native history traps keyboard focus and returns to the scene without changing its range or scroll", async ({ page }) => {

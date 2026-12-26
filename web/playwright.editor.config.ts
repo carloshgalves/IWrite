@@ -9,6 +9,8 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     baseURL: "http://127.0.0.1:3100",
     storageState: { cookies: [], origins: [] },
+    // Full Chromium: the headless shell refuses to resize a window in native fullscreen.
+    channel: process.env.E2E_BROWSER_EXECUTABLE ? undefined : "chromium",
     launchOptions: process.env.E2E_BROWSER_EXECUTABLE ? { executablePath: process.env.E2E_BROWSER_EXECUTABLE } : undefined,
   },
   webServer: {
