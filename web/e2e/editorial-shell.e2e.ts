@@ -29,6 +29,8 @@ async function mockWorkspace(page: Page, options: { outlineGate?: Promise<void>;
 
 for (const viewport of [
   { width: 1440, height: 900 },
+  { width: 1366, height: 768 },
+  { width: 1280, height: 720 },
   { width: 820, height: 540 },
   { width: 720, height: 450 },
   // Equivalent CSS viewport reflow at 200% browser zoom of 820 × 540.
@@ -39,7 +41,10 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await mockWorkspace(page);
     await page.goto("/books/shell-book?tab=characters&source=synthetic");
-    await expect(page.getByRole("navigation", { name: "Localização no workspace" }).getByRole("heading", { name: book.title })).toBeVisible();
+    const title = page.getByRole("navigation", { name: "Localização no workspace" }).getByRole("heading", { name: book.title });
+    await expect(title).toBeVisible();
+    // A few pixels already count as visible; the title must keep enough room to identify the book.
+    expect((await title.boundingBox())!.width).toBeGreaterThanOrEqual(120);
     const header = page.locator("main > header");
     if (viewport.width === 1440) {
       const box = await header.boundingBox();

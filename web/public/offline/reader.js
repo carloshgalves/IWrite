@@ -57,7 +57,9 @@ document.addEventListener("visibilitychange", () => {
   else if (reading) display();
 });
 window.addEventListener("focus", () => { if (reading) display(); });
-window.addEventListener(OFFLINE_CHANGED, () => lock("Consulta invalidada. Revalide online."));
+// The cleanup that follows a denial also notifies. With nothing open there is nothing to hide, and
+// replacing the message would erase the reason; an unlock in flight is refused by its epoch check.
+window.addEventListener(OFFLINE_CHANGED, () => { if (reading) lock("Consulta invalidada. Revalide online."); });
 window.addEventListener("storage", event => {
   // Checkpoint writes from a second reader do not expose or replace this reader's identity.
   if ((["iwrite.offline.v2", "iwrite.offline-clock.v2"].includes(event.key) ||

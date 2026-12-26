@@ -105,6 +105,13 @@ async function drainMutations(queryClient: QueryClient): Promise<void> {
   });
 }
 
+/** The offline copy already belongs to the identity that replaced this tab's: the login that brought
+ *  it in discarded the older one. Noticing the switch late is no evidence against the newer copy. */
+function offlineCopyIsOfNewIdentity(scope: string | null | undefined, previous: AuthenticatedSession | null | undefined,
+  current: AuthenticatedSession | null | undefined) {
+  return Boolean(current?.draftScope && scope === current.draftScope && previous?.draftScope !== current.draftScope);
+}
+
 async function reconcile(queryClient: QueryClient, requiredAuthorities: Map<string, Query>): Promise<boolean> {
   const validation = beginOfflineValidation();
   const previous = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
@@ -119,7 +126,7 @@ async function reconcile(queryClient: QueryClient, requiredAuthorities: Map<stri
   await refetchSession(queryClient);
   const current = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
   if (!sameSession(previous, current)) {
-    rejectOfflineValidation(validation);
+    if (!offlineCopyIsOfNewIdentity(validation.scope, previous, current)) rejectOfflineValidation(validation);
     requiredAuthorities.clear();
     purgeAuthenticatedCaches(queryClient, true);
     clearSceneScrollPositions();
@@ -148,7 +155,7 @@ async function reconcile(queryClient: QueryClient, requiredAuthorities: Map<stri
   await refetchSession(queryClient);
   const confirmed = queryClient.getQueryData<AuthenticatedSession | null>(SESSION_QUERY_KEY);
   if (!sameSession(current, confirmed)) {
-    rejectOfflineValidation(validation);
+    if (!offlineCopyIsOfNewIdentity(validation.scope, current, confirmed)) rejectOfflineValidation(validation);
     requiredAuthorities.clear();
     purgeAuthenticatedCaches(queryClient, true);
     clearSceneScrollPositions();

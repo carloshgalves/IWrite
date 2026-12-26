@@ -26,13 +26,18 @@ services:
       DB_PASSWORD: postgres
       APP_CORS_ALLOWED_ORIGINS: http://localhost:3001
       # The suite authenticates before it does anything, so the stack needs an account.
-      SPRING_PROFILES_ACTIVE: demo,beta
+      # Never add `beta` here: BetaSafetyConfiguration refuses to start it together with `demo`.
+      # Registration still requires an invitation, because that is the default outside `beta`.
+      SPRING_PROFILES_ACTIVE: demo
       IWRITE_DEMO_SEED_ENABLED: "true"
       IWRITE_DEMO_AUTOR_A_PASSWORD: ${IWRITE_DEMO_AUTOR_A_PASSWORD:?defina no .env, sem valor padrão}
       IWRITE_DEMO_AUTOR_B_PASSWORD: ${IWRITE_DEMO_AUTOR_B_PASSWORD:?defina no .env, sem valor padrão}
       # Same trust boundary as docker-compose.yml: only the frontend container may supply a
       # forwarded client address.
       IWRITE_AUTH_TRUSTED_PROXIES: frontend
+      # The whole suite signs in from one address, far more often than one person would. Only the
+      # per-origin budget is raised; login-rate-limit.e2e.ts proves the per-account one (default 8).
+      IWRITE_LOGIN_RATE_LIMIT_MAX_PER_ORIGIN: "500"
     ports:
       # docker/start.sh pins the Spring port at 8085 inside the image (the combined image proxies
       # to 127.0.0.1:8085), so SERVER_PORT here never took effect. Publish the real port instead.

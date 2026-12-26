@@ -119,9 +119,12 @@ for (const revocation of ["session", "scene"] as const) {
         expect((await ownerMutation(other, revocation === "session" ? "/api/auth/logout" : `/api/scenes/${scene.sceneId}`,
           revocation === "session" ? "POST" : "DELETE")).status()).toBe(204);
         release();
-        await expect(page.getByRole("status").filter({ hasText: "Não foi possível validar" })).toBeVisible();
+        // Losing the session leaves the book for the login screen, taking the form's message with it.
+        if (revocation === "session") await expect(page).toHaveURL(/\/login/);
+        else await expect(page.getByRole("status").filter({ hasText: "Não foi possível validar" })).toBeVisible();
         await context.setOffline(true);
-        await page.reload({ waitUntil: "domcontentloaded" });
+        if (revocation === "session") await page.goto("/offline/index.html");
+        else await page.reload({ waitUntil: "domcontentloaded" });
         await page.getByLabel("Senha local da consulta offline").fill(localPassword);
         await page.getByRole("button", { name: "Desbloquear cena" }).click();
         await expect(page.getByRole("status")).toContainText("indisponível");

@@ -22,6 +22,8 @@ test("workspace layout and instance stay stable through delayed session validati
       await route.fulfill({ json: [], headers: { "X-IWrite-Session-Scope": "synthetic-scope" } });
     }
   });
+  // Short enough for the creation form to overflow, so its scroll position can be proven below.
+  await page.setViewportSize({ width: 1280, height: 540 });
   await page.goto("/books/book-1?tab=kanban");
   const heading = page.getByRole("heading", { name: "Synthetic book" });
   await expect(heading).toBeVisible();
@@ -36,12 +38,13 @@ test("workspace layout and instance stay stable through delayed session validati
   expect(before.documentHeight).toBeLessThanOrEqual(before.viewportHeight);
   await page.getByRole("button", { name: "Personagens" }).click();
   await page.getByRole("button", { name: "Novo personagem" }).click();
-  const name = page.getByLabel("Nome");
+  const name = page.getByLabel("Nome", { exact: true });
   await name.fill("Rascunho sintético");
   await name.focus();
-  const catalogScroll = page.getByRole("heading", { name: "Personagens" }).locator("xpath=ancestor::section[1]");
-  await expect.poll(() => catalogScroll.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(30);
-  const scrollBefore = await catalogScroll.evaluate(element => { element.scrollTop = 100; return element.scrollTop; });
+  // The creation form is a modal with its own scroll area; the catalog behind it does not scroll.
+  const formScroll = page.getByRole("dialog").locator("[data-character-form-scroll]");
+  await expect.poll(() => formScroll.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(30);
+  const scrollBefore = await formScroll.evaluate(element => { element.scrollTop = 100; return element.scrollTop; });
   expect(scrollBefore).toBeGreaterThan(0);
   await name.evaluate(element => { (window as unknown as { savedInput: Element }).savedInput = element; });
   await page.evaluate(() => {
@@ -75,7 +78,7 @@ test("workspace layout and instance stay stable through delayed session validati
   await expect(name).toHaveValue("Rascunho sintético");
   expect(await name.evaluate(element => element === (window as unknown as { savedInput: Element }).savedInput)).toBe(true);
   await expect(name).toBeFocused();
-  expect(await catalogScroll.evaluate(element => element.scrollTop)).toBe(scrollBefore);
+  expect(await formScroll.evaluate(element => element.scrollTop)).toBe(scrollBefore);
   expect(await header.evaluate(element => element === (window as unknown as { savedHeader: Element }).savedHeader)).toBe(true);
   const after = await header.boundingBox();
   expect(after?.height).toBe(before.headerHeight);
