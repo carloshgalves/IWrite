@@ -4,6 +4,7 @@ import com.iwrite.common.dto.ReorderRequest;
 import com.iwrite.common.exception.ResourceNotFoundException;
 import com.iwrite.scene.dto.SceneContentRequest;
 import com.iwrite.scene.dto.SceneResponse;
+import com.iwrite.scene.dto.ScenePlanningRequest;
 import com.iwrite.scene.dto.SceneUpdateRequest;
 import com.iwrite.scene.entity.SceneStatus;
 import com.iwrite.sceneversion.dto.SceneVersionRestoreRequest;
@@ -42,6 +43,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -85,6 +88,7 @@ class ManuscriptLockOrderingConcurrencyIntegrationTest extends PostgresIntegrati
     private static final String RESTORED_TEXT = "texto que a versao guardava";
     private static final String SAVED_TEXT = "texto salvo durante a reestruturacao";
     private static final String RENAMED = "cena renomeada sob disputa";
+    private static final String PLANNED_GOAL = "objetivo planejado sob disputa";
 
     @Autowired
     private SqlInterleaveHook sqlInterleaveHook;
@@ -110,7 +114,8 @@ class ManuscriptLockOrderingConcurrencyIntegrationTest extends PostgresIntegrati
     @ValueSource(strings = {
             "rename Scene x content save",
             "reorder Scenes x content save",
-            "rename Scene x restore Scene Version"
+            "rename Scene x restore Scene Version",
+            "update planning x content save"
     })
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     void aStructureMutationAndAContentWriteOnTheSameSceneBothComplete(String pairing) {
@@ -164,6 +169,46 @@ class ManuscriptLockOrderingConcurrencyIntegrationTest extends PostgresIntegrati
     }
 
     /**
+     * The opposite interleaving for Scene planning: the planning update has already read the Scene and is
+     * about to write it when the content save arrives. The whole row is written back, so a planning
+     * update that read it without a lock would restore the old text and its old revision over a save the
+     * Author had already seen confirmed.
+     *
+     * <p>The pause ends as soon as the content save either finishes or is reported waiting on a lock, so
+     * a missing lock shows up here as the lost text itself rather than as a timeout.
+     */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void aPlanningUpdateDoesNotDiscardAContentSaveArrivingBeforeItsWrite() throws Exception {
+        RaceWorld world = createRaceWorld("planning first");
+        ExecutorService threads = Executors.newSingleThreadExecutor();
+        AtomicReference<Future<Throwable>> contentResult = new AtomicReference<>();
+        try {
+            sqlInterleaveHook.armOn(
+                    sql -> sql.startsWith("update scenes"),
+                    () -> {
+                        contentResult.set(threads.submit(() -> failureOf(() -> saveContent(world, SAVED_TEXT))));
+                        awaitBlockedBackend(contentResult.get()::isDone);
+                    }
+            );
+
+            updatePlanning(world);
+
+            assertThat(sqlInterleaveHook.hasFired())
+                    .describedAs("the planning update never reached its write")
+                    .isTrue();
+            assertThat(outcomeOf(contentResult.get())).isNull();
+        } finally {
+            threads.shutdownNow();
+        }
+
+        SceneResponse scene = readScene(world.sceneId());
+        assertThat(scene.contentText()).isEqualTo(SAVED_TEXT);
+        assertThat(scene.contentRevision()).isEqualTo(world.revisionBeforeTheRace() + 1);
+        assertThat(scene.goal()).isEqualTo(PLANNED_GOAL);
+    }
+
+    /**
      * Negative control. Uncontended, the same rename and the same content save both apply, so the cases
      * above are read as statements about lock ordering and not about a surface that stopped working.
      */
@@ -197,7 +242,17 @@ class ManuscriptLockOrderingConcurrencyIntegrationTest extends PostgresIntegrati
             sceneService.reorder(world.chapterId(), new ReorderRequest(List.of(world.otherSceneId(), world.sceneId())));
             return;
         }
+        if (pairing.startsWith("update planning")) {
+            updatePlanning(world);
+            return;
+        }
         sceneService.update(world.sceneId(), new SceneUpdateRequest(RENAMED, null, null, null));
+    }
+
+    private void updatePlanning(RaceWorld world) {
+        sceneService.updatePlanning(world.sceneId(), new ScenePlanningRequest(
+                PLANNED_GOAL, null, null, null, null, List.of(), null, List.of()
+        ));
     }
 
     private void contentWrite(String pairing, RaceWorld world) {
@@ -223,6 +278,10 @@ class ManuscriptLockOrderingConcurrencyIntegrationTest extends PostgresIntegrati
         if (pairing.startsWith("reorder Scenes")) {
             assertThat(readScene(world.sceneId()).sortOrder()).isEqualTo(1);
             assertThat(readScene(world.otherSceneId()).sortOrder()).isEqualTo(0);
+            return;
+        }
+        if (pairing.startsWith("update planning")) {
+            assertThat(readScene(world.sceneId()).goal()).isEqualTo(PLANNED_GOAL);
             return;
         }
         assertThat(readScene(world.sceneId()).title()).isEqualTo(RENAMED);
@@ -308,6 +367,11 @@ class ManuscriptLockOrderingConcurrencyIntegrationTest extends PostgresIntegrati
 
     /** Waits until PostgreSQL reports a backend blocked on a lock, which is the contention itself. */
     private boolean awaitBlockedBackend() {
+        return awaitBlockedBackend(() -> false);
+    }
+
+    /** Same wait, given up early once {@code finished} says there is nothing left that could block. */
+    private boolean awaitBlockedBackend(BooleanSupplier finished) {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(CONTENTION_TIMEOUT_SECONDS);
         try (Connection connection = TestDatabaseInitializer.openDirectConnection();
              PreparedStatement blocked = connection.prepareStatement("""
@@ -317,7 +381,7 @@ class ManuscriptLockOrderingConcurrencyIntegrationTest extends PostgresIntegrati
                        and pid <> pg_backend_pid()
                        and wait_event_type = 'Lock'
                      """)) {
-            while (System.nanoTime() < deadline) {
+            while (System.nanoTime() < deadline && !finished.getAsBoolean()) {
                 try (ResultSet rows = blocked.executeQuery()) {
                     if (rows.next() && rows.getInt(1) > 0) {
                         return true;
