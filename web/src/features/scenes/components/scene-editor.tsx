@@ -808,6 +808,7 @@ export function SceneEditor({
     restoreWorkflowRef.current = workflow;
     const ownsWorkflow = () => restoreWorkflowRef.current === workflow && activeSceneIdRef.current === targetSceneId;
     const canApplyWorkflow = () => ownsWorkflow() && isSessionValidationCurrent(sessionGeneration);
+    let restoreRequested = false;
     setRestoreWorkflowPending(true);
     cancelQueuedAutosaves();
 
@@ -839,6 +840,7 @@ export function SceneEditor({
 
       const contentBeforeRestore = currentContentJsonRef.current;
       const textBeforeRestore = currentContentTextRef.current;
+      restoreRequested = true;
       const restoredScene = await restoreMutation.mutateAsync({
         targetSceneId,
         versionId,
@@ -873,6 +875,12 @@ export function SceneEditor({
       if (ownsWorkflow()) {
         restoreWorkflowRef.current = null;
         setRestoreWorkflowPending(false);
+        // The response was discarded, not refused: once requested, the server may have applied it.
+        if (!isSessionValidationCurrent(sessionGeneration)) {
+          setRestoreError(restoreRequested
+            ? "A sessão foi verificada durante a restauração, e o resultado não pôde ser confirmado. Confira o texto da cena antes de tentar novamente."
+            : "A versão não foi restaurada, porque a sessão foi verificada no meio da operação. Tente novamente.");
+        }
       }
     }
   }

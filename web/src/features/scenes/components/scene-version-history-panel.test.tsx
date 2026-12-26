@@ -314,6 +314,73 @@ test("loading, empty and failed history never offer a restore", async () => {
   expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
 });
 
+test("a failed older page keeps the loaded history usable and can be retried", async () => {
+  apiMocks.listSceneVersions.mockImplementation((_id: string, page: number) => page === 0
+    ? Promise.resolve(versionPage("version-1", "Primeira pagina sintetica", true, 0))
+    : Promise.reject(new ApiError("Synthetic unavailable", 500)));
+  renderPanel();
+  await screen.findByText("Texto antigo completo");
+
+  fireEvent.click(screen.getByRole("button", { name: "Carregar versões anteriores" }));
+  expect(await screen.findByText("Não foi possível carregar as versões anteriores.")).toBeVisible();
+  expect(screen.getByText("Primeira pagina sintetica")).toBeVisible();
+  expect(screen.getByRole("region", { name: "Prévia da versão" })).toHaveTextContent("Texto antigo completo");
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeEnabled();
+  expect(screen.queryByText("Não foi possível carregar o histórico.")).not.toBeInTheDocument();
+
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-2", "Segunda pagina sintetica", false, 1));
+  fireEvent.click(screen.getByRole("button", { name: "Carregar versões anteriores" }));
+  expect(await screen.findByText("Segunda pagina sintetica")).toBeVisible();
+  expect(screen.getByText("Primeira pagina sintetica")).toBeVisible();
+  expect(screen.queryByText("Não foi possível carregar as versões anteriores.")).not.toBeInTheDocument();
+});
+
+test.each([401, 403, 404])("a %s on an older page still hides the whole history", async status => {
+  apiMocks.listSceneVersions.mockImplementation((_id: string, page: number) => page === 0
+    ? Promise.resolve(versionPage("version-1", "Primeira pagina sintetica", true, 0))
+    : Promise.reject(new ApiError("Synthetic denied", status)));
+  renderPanel();
+  await screen.findByText("Texto antigo completo");
+  fireEvent.click(screen.getByRole("button", { name: "Carregar versões anteriores" }));
+  await screen.findByText("Não foi possível carregar o histórico.");
+  expect(screen.queryByText("Primeira pagina sintetica")).not.toBeInTheDocument();
+  expect(screen.queryByText("Texto antigo completo")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
+});
+
+// Browsers may close a dialog without a cancelable "cancel" event (a repeated Escape, for example).
+function closeNatively(dialog: HTMLElement) {
+  dialog.removeAttribute("open");
+  fireEvent(dialog, new Event("close"));
+}
+
+test("a native close is reported, but a restore in flight brings the dialog back", async () => {
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Previa sintetica", false, 0));
+  const onClose = vi.fn();
+  const view = renderPanel({ onClose, restorePending: true });
+  const dialog = screen.getByRole("dialog");
+  closeNatively(dialog);
+  expect(dialog).toHaveAttribute("open");
+  expect(onClose).not.toHaveBeenCalled();
+
+  view.rerender(<SceneVersionHistoryPanel {...panelProps} onClose={onClose} />);
+  closeNatively(dialog);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test("the close caused by a session guard does not dismiss the history", async () => {
+  apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Previa sintetica", false, 0));
+  const onClose = vi.fn();
+  const { container } = renderPanel({ onClose });
+  const dialog = screen.getByRole("dialog");
+  container.setAttribute("inert", "");
+  await waitFor(() => expect(dialog).not.toHaveAttribute("open"));
+  fireEvent(dialog, new Event("close"));
+  container.removeAttribute("inert");
+  await waitFor(() => expect(dialog).toHaveAttribute("open"));
+  expect(onClose).not.toHaveBeenCalled();
+});
+
 test("Cancel returns to the restore control without dispatching a mutation", async () => {
   apiMocks.listSceneVersions.mockResolvedValue(versionPage("version-1", "Texto sintético", false, 0));
   const restore = vi.fn();

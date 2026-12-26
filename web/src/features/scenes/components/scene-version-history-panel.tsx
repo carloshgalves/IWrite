@@ -127,7 +127,9 @@ export function SceneVersionHistoryPanel({
   useEffect(() => {
     if (authorizationFailed) setHistoryDenied(true);
   }, [authorizationFailed]);
-  const canList = !historyBlocked && versionsQuery.isSuccess && versionsQuery.isFetchedAfterMount;
+  // A failed older page says nothing about the pages this session already loaded.
+  const olderPageFailed = !historyBlocked && versionsQuery.isFetchNextPageError;
+  const canList = !historyBlocked && versionsQuery.isFetchedAfterMount && (versionsQuery.isSuccess || olderPageFailed);
   const versions = useMemo(() => canList && versionsQuery.data ? versionsQuery.data.pages.flatMap((page) => page.items) : [], [versionsQuery.data, canList]);
   const canPreview = canList && detailQuery.isSuccess && detailQuery.isFetchedAfterMount && detailQuery.data?.id === selectedVersionId;
   const canRestore = Boolean(selectedVersionId && canPreview &&
@@ -173,6 +175,15 @@ export function SceneVersionHistoryPanel({
     }
   }
 
+  /** Browsers may close a dialog without a cancelable event, as Chromium does on a repeated Escape. */
+  function handleNativeClose() {
+    const dialog = dialogRef.current;
+    // A guard hiding the ancestors also closes it, and reopens it once access is confirmed.
+    if (!dialog || dialog.open || dialog.closest("[hidden], [inert]")) return;
+    if (restorePending || submittingRef.current) dialog.showModal();
+    else onClose();
+  }
+
   function handleDialogKeyDown(event: KeyboardEvent<HTMLDialogElement>) {
     if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
     const dialog = event.currentTarget;
@@ -200,6 +211,7 @@ export function SceneVersionHistoryPanel({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onKeyDown={handleDialogKeyDown}
+      onClose={handleNativeClose}
       onCancel={event => { event.preventDefault(); if (restorePending || submittingRef.current) return; if (restorePromptOpen) closeRestorePrompt(); else onClose(); }}
       className="fixed inset-4 m-auto h-[min(48rem,calc(100dvh-2rem))] max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-hidden rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 font-ui text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]"
     >
@@ -217,7 +229,7 @@ export function SceneVersionHistoryPanel({
         <div className="grid min-h-0 min-w-0 gap-4 overflow-y-auto p-4 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] md:p-5">
           <div role="region" aria-label="Versões da cena" tabIndex={0} className="max-h-64 min-h-0 min-w-0 overflow-y-auto rounded-editorial-control border border-line-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:max-h-none">
             {!historyBlocked && versionsQuery.isFetching && !canList ? <LoadingState label="Carregando histórico..." /> : null}
-            {versionsQuery.isError || historyBlocked ? <ErrorState message="Não foi possível carregar o histórico." /> : null}
+            {(versionsQuery.isError && !olderPageFailed) || historyBlocked ? <ErrorState message="Não foi possível carregar o histórico." /> : null}
             {historyBlocked ? <p className="p-4 text-sm text-ink-muted">Feche e abra o histórico para verificar o acesso novamente.</p> : null}
             {versions.length === 0 && canList ? (
               <p className="p-4 text-sm text-ink-muted">Nenhuma versão salva ainda.</p>
@@ -245,7 +257,10 @@ export function SceneVersionHistoryPanel({
               </button>
             ))}
             {canList && versionsQuery.hasNextPage ? (
-              <div className="border-t border-line-subtle p-3">
+              <div className="grid gap-2 border-t border-line-subtle p-3">
+                {olderPageFailed && !versionsQuery.isFetchingNextPage ? (
+                  <FeedbackMessage variant="error">Não foi possível carregar as versões anteriores.</FeedbackMessage>
+                ) : null}
                 <Button
                   type="button"
                   variant="secondary"

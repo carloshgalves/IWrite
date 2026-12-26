@@ -521,6 +521,29 @@ test("native history traps keyboard focus and returns to the scene without chang
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("Parágrafo");
 });
 
+test("repeated Escape during a restore cannot hide its failure or lock the history", async ({ page }) => {
+  let fail!: () => void;
+  const settled = new Promise<void>(resolve => { fail = resolve; });
+  await page.route("**/versions/*/restore", async route => { await settled; await route.fulfill({ status: 500, json: {} }); });
+  await page.goto("/history");
+  const opener = page.getByRole("button", { name: "Histórico", exact: true });
+  await opener.click();
+  const history = page.getByRole("dialog", { name: "Histórico da cena" });
+  await expect(history.getByRole("button", { name: "Restaurar versão" })).toBeEnabled();
+  await history.getByRole("button", { name: "Restaurar versão" }).click();
+  const request = page.waitForRequest(candidate => candidate.url().endsWith("/restore"));
+  await history.getByRole("button", { name: "Confirmar restauração" }).click();
+  await request;
+  for (let press = 0; press < 4; press++) await page.keyboard.press("Escape");
+  await expect(history).toBeVisible();
+  fail();
+  await expect(history.getByText(/Não foi possível restaurar/)).toBeVisible();
+  await history.getByRole("button", { name: "Fechar" }).click();
+  await expect(history).toHaveCount(0);
+  await opener.click();
+  await expect(history).toBeVisible();
+});
+
 test("restore confirmation can be cancelled with Escape without a mutation", async ({ page }) => {
   let mutations = 0;
   page.on("request", request => { if (request.url().includes("/api/scenes/") && request.method() !== "GET") mutations++; });

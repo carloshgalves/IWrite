@@ -81,6 +81,14 @@ vi.mock("@/features/scenes/components/scene-version-history-panel", () => ({
   ),
 }));
 
+/** Settles a request while the same account is being checked again, as a window switch does. */
+async function crossSessionCheck(settle: () => void) {
+  let token!: symbol;
+  act(() => { token = beginSessionValidation(); });
+  await act(async () => { settle(); await Promise.resolve(); });
+  act(() => endSessionValidation(token));
+}
+
 describe("SceneEditor restore orchestration", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -171,6 +179,40 @@ describe("SceneEditor restore orchestration", () => {
     expect(screen.queryByText("Obsolete synthetic restore")).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Close history" })).toBeEnabled());
     expect(screen.getByRole("button", { name: "Restore clean" })).toBeEnabled();
+  });
+
+  test.each(["resolved", "rejected"])("a session check during a restore that is later %s tells the author to verify the scene", async outcome => {
+    const restoring = createDeferred<typeof sceneForPlanning>();
+    mocks.restoreSceneVersion.mockReturnValueOnce(restoring.promise.then(value => {
+      if (outcome === "rejected") throw new Error("Synthetic failure");
+      return value;
+    }));
+    renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Restore clean" }));
+    await waitFor(() => expect(mocks.restoreSceneVersion).toHaveBeenCalledTimes(1));
+    await crossSessionCheck(() => restoring.resolve({ ...sceneForPlanning, contentText: "Obsolete synthetic restore", contentRevision: 8 }));
+
+    // The server may have applied it, so the notice must not claim that nothing changed.
+    expect(await screen.findByRole("alert")).toHaveTextContent("Confira o texto da cena antes de tentar novamente");
+    expect(screen.getByRole("button", { name: "Close history" })).toBeEnabled();
+  });
+
+  test("a session check while saving before a restore says that the scene was not replaced", async () => {
+    const saving = createDeferred<typeof sceneForPlanning>();
+    mocks.updateSceneContent.mockReturnValueOnce(saving.promise);
+    renderEditor();
+    await screen.findByRole("heading", { name: sceneForPlanning.title });
+    fireEvent.click(screen.getByRole("button", { name: "Alterar conteudo" }));
+    openHistory();
+    fireEvent.click(screen.getByRole("button", { name: "Save and restore" }));
+    await waitFor(() => expect(mocks.updateSceneContent).toHaveBeenCalledTimes(1));
+    await crossSessionCheck(() => saving.resolve({ ...sceneForPlanning, contentText: "Novo texto", contentRevision: 4 }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("A versão não foi restaurada");
+    expect(mocks.restoreSceneVersion).not.toHaveBeenCalled();
+    expect(screen.getByTestId("editor-content")).toHaveTextContent("Novo texto");
   });
 
   test("an old restore cannot release a newer workflow after switching away and back to the same scene", async () => {
