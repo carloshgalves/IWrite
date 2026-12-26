@@ -109,18 +109,49 @@ test("account replacement cleans local manuscript and returning to A cannot resu
   await expect(page.getByRole("button", { name: "Recuperar rascunho" })).toBeHidden();
 });
 
-test("a revoked session clears pending drafts before another account can render", async ({ page }) => {
+test("an ended session keeps the draft for its owner and removes it when another account signs in", async ({ page }) => {
   await seed(page);
   await page.getByTestId("scene-content-editor").fill("Synthetic revoked draft");
   await mutate(page.request, "/api/auth/logout", undefined);
   await page.getByRole("button", { name: "Salvar conteúdo", exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
-  expect(await localDraftCount(page)).toBe(0);
+  expect(await localDraftCount(page)).toBe(1);
+  await expect(page.getByText("Synthetic revoked draft")).toBeHidden();
   await page.getByLabel("Email").fill("autor-b@iwrite.local");
   await page.getByLabel("Senha").fill(process.env.IWRITE_DEMO_AUTOR_B_PASSWORD!);
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page).toHaveURL(/\/library/);
   await expect(page.getByText("Synthetic revoked draft")).toBeHidden();
+  await expect.poll(() => localDraftCount(page)).toBe(0);
+});
+
+test("text typed before the session ends is recovered and saved after signing in again", async ({ page }) => {
+  const { scene, url } = await seed(page);
+  const editor = page.getByTestId("scene-content-editor");
+  await editor.fill("Synthetic text typed before expiry");
+  await mutate(page.request, "/api/auth/logout", undefined);
+  await page.getByRole("button", { name: "Salvar conteúdo", exact: true }).click();
+  await expect(page).toHaveURL(/\/login/);
+  await page.reload();
+  await page.getByLabel("Email").fill("autor-a@iwrite.local");
+  await page.getByLabel("Senha").fill(process.env.IWRITE_DEMO_AUTOR_A_PASSWORD!);
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  await expect(page).toHaveURL(/\/library/);
+  await page.goto(url);
+  await page.getByRole("button", { name: "Recuperar rascunho" }).click();
+  await expect(editor).toContainText("Synthetic text typed before expiry");
+  await save(page, scene.id);
+  expect(await localDraftCount(page)).toBe(0);
+});
+
+test("leaving through Sair removes the draft from the device", async ({ page }) => {
+  await seed(page);
+  await page.getByTestId("scene-content-editor").fill("Synthetic draft before leaving");
+  await expect.poll(() => localDraftCount(page)).toBe(1);
+  await page.getByLabel(/^Conta de Autor A no workspace /).click();
+  await page.getByRole("button", { name: "Sair", exact: true }).click();
+  await expect(page).toHaveURL(/\/login/);
+  expect(await localDraftCount(page)).toBe(0);
 });
 
 test("two tabs retain separate pending copies of the same scene", async ({ page, context }) => {

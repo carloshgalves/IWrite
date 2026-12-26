@@ -99,6 +99,18 @@ test.each([401, 403, 404])("a delayed %s from an ended session cannot erase a ne
   expect(listDrafts("scope-a", scene.bookId, scene.id)).toEqual(newDrafts);
   expect(screen.getByLabelText("Editor sintético")).toHaveValue("Synthetic new session text");
 });
+test("a save refused because the session ended keeps the text for the same account", async () => {
+  api.updateSceneContent.mockRejectedValue(new ApiError("Session ended", 401));
+  await mount(); edit("Synthetic text typed before expiry"); save();
+  await waitFor(() => expect(api.updateSceneContent).toHaveBeenCalledTimes(1));
+  await screen.findByText("Erro ao salvar");
+  expect(listDrafts("scope-a", scene.bookId, scene.id).map(d => d.contentText)).toEqual(["Synthetic text typed before expiry"]);
+});
+test.each([403, 404])("a save refused with %s still removes the copies", async status => {
+  api.updateSceneContent.mockRejectedValue(new ApiError("Denied", status));
+  await mount(); edit(); save();
+  await waitFor(() => expect(listDrafts("scope-a", scene.bookId, scene.id)).toEqual([]));
+});
 test("revoked content authority destroys recovery instead of presenting a stale editable scene", async () => {
   const view = await mount(); edit(); view.unmount();
   api.getScene.mockResolvedValue({ ...scene, canEditContent: false }); await mount();

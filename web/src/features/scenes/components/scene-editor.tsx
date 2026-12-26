@@ -398,7 +398,8 @@ export function SceneEditor({
   }, [recoverableDrafts.length]);
 
   useEffect(() => {
-    const denied = sceneQuery.error instanceof ApiError && [401, 403, 404].includes(sceneQuery.error.status);
+    // Not 401: that ends the session, not this account's access to the scene.
+    const denied = sceneQuery.error instanceof ApiError && [403, 404].includes(sceneQuery.error.status);
     if (draftScope && sceneId && (denied || (projectedScene?.id === sceneId && !projectedScene.canEditContent))) {
       clearSceneDrafts(draftScope, bookId, sceneId);
       activeDraftRef.current = null;
@@ -669,7 +670,7 @@ export function SceneEditor({
       // Logout/relogin may already have created a new draft in this same account and scene.
       // A denial of the old request must not delete that copy or refetch under the new session.
       if (requestEpoch !== draftEpoch() || !isSessionValidationCurrent(sessionGeneration)) return null;
-      if (error instanceof ApiError && [401, 403, 404].includes(error.status) && draftScope) {
+      if (error instanceof ApiError && [403, 404].includes(error.status) && draftScope) {
         clearSceneDrafts(draftScope, bookId, targetSceneId);
         if (activeSceneIdRef.current === targetSceneId) {
           activeDraftRef.current = null;
