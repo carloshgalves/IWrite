@@ -75,6 +75,10 @@ Só existe quando MCP está habilitado. Registra tool/resource type, resultado, 
 
 Registra metadados de execução LLM: feature, provider categorizado, model family, prompt version, status, categoria de erro, duração, tokens e fallback. API keys e identificadores de modelo não passam diretamente para telemetria sem normalização.
 
+### Erros HTTP inesperados
+
+Toda resposta 500 do `GlobalExceptionHandler` gera uma linha `ERROR` começando por `Unexpected error on`. Ela traz método, modelo da rota (`/api/books/{bookId}`, nunca a URL), tipos das exceções da mais externa à causa raiz, SQLSTATE quando houver e os pontos do código do IWrite onde ocorreu. Não traz a mensagem da exceção nem o throwable, que podem citar conteúdo privado.
+
 ## Campos proibidos
 
 Não registrar em mensagem, atributos estruturados, MDC exportado, argumentos ou throwable tratado:
