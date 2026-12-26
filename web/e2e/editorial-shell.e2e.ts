@@ -140,6 +140,8 @@ test("loading, confirmed zero and one million preserve shell geometry through re
   expect(sessionRequests).toBe(1);
   blockSession = true;
   const protectedRoot = page.locator("[data-session-protected]");
+  const veil = page.locator("[data-session-veil]");
+  await expect(veil).toBeHidden();
   try {
     await page.evaluate(() => {
       window.dispatchEvent(new Event("blur"));
@@ -147,6 +149,10 @@ test("loading, confirmed zero and one million preserve shell geometry through re
     });
     await expect.poll(() => sessionRequests).toBe(2);
     await expect(page.locator("html")).toHaveClass(/session-shield/);
+    // The neutral stand-in covers the whole window in the theme colour and names no private data.
+    await expect(veil).toBeVisible();
+    await expect(veil).toHaveText("IWritePágina protegida enquanto a sessão é confirmada.");
+    expect(await veil.evaluate(element => { const box = element.getBoundingClientRect(), style = getComputedStyle(element); return [box.width === innerWidth, box.height === innerHeight, style.opacity, style.backgroundColor]; })).toEqual([true, true, "1", "rgb(248, 243, 236)"]);
     await expect(protectedRoot).toHaveAttribute("inert", "");
     await expect(protectedRoot).toHaveAttribute("aria-hidden", "true");
     expect(await protectedRoot.evaluate(element => getComputedStyle(element).opacity)).toBe("0");
@@ -157,6 +163,7 @@ test("loading, confirmed zero and one million preserve shell geometry through re
   await expect(protectedRoot).not.toHaveAttribute("inert");
   await expect(protectedRoot).not.toHaveAttribute("aria-hidden");
   await expect(page.locator("html")).not.toHaveClass(/session-shield/);
+  await expect(veil).toBeHidden();
   // Session revalidation preserves the last confirmed count until the outline is refreshed.
   expect(await protectedRoot.evaluate(element => getComputedStyle(element).opacity)).toBe("1");
   await expect(counter).toHaveText("0 palavras");

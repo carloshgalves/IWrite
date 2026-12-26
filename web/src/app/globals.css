@@ -87,7 +87,8 @@ select {
 
 .book-shell-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  /* Reserve book context; the navigation rail can scroll when its max-content track won't fit. */
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, auto) auto;
   align-items: center;
   gap: 0.75rem;
   min-width: 0;
@@ -119,6 +120,9 @@ select {
 
 .book-shell-navigation {
   overflow-x: auto;
+  /* Keep the 2px outline + 2px offset inside the rail, including fractional native scrolling. */
+  padding-inline: var(--space-2);
+  scroll-padding-inline: var(--space-2);
   overscroll-behavior-inline: contain;
   scrollbar-width: thin;
 }
@@ -192,6 +196,29 @@ select {
 html.session-shield [data-session-protected] {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+/* The neutral stand-in appears at once with the shield and fades only after it is lifted. */
+.session-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  text-align: center;
+  background: var(--surface-canvas);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease-out, visibility 0s 180ms;
+}
+html.session-shield .session-veil {
+  opacity: 1;
+  visibility: visible;
+  transition: none;
 }
 
 /* Native dialogs render in the top layer, outside ancestor opacity. */

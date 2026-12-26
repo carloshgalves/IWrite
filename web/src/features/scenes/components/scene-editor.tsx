@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isSessionValidationCurrent, isSessionValidationPending, sessionValidationGeneration, subscribeSessionValidation } from "@/features/auth/session-validation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -47,11 +47,8 @@ type SceneEditorProps = {
   canMutateStructure: boolean;
   canRequestAnalysis?: boolean;
   isFocusMode?: boolean;
-  isFullscreenAvailable?: boolean;
-  isFullscreenActive?: boolean;
   onEnterFocusMode?: () => void;
   onExitFocusMode?: () => void;
-  onToggleFullscreen?: () => void;
   onSceneDeleted: () => void;
   planningPanelOpenIntent?: PlanningPanelOpenIntent | null;
 };
@@ -71,6 +68,19 @@ type RestoreVersionVariables = {
   expectedContentRevision: number;
   operationId: string;
 };
+
+// Validate the coherent content snapshot before TanStack marks a mutation successful.
+// A transport success with an incomplete response must not confirm text or delete its draft.
+function requireContentMutationResponse(response: Scene, sceneId: string, expectedRevision: number): Scene {
+  if (!response || response.id !== sceneId ||
+      !Number.isSafeInteger(response.contentRevision) || response.contentRevision < expectedRevision ||
+      !(response.contentJson === null || typeof response.contentJson === "string") ||
+      !(response.contentText === null || typeof response.contentText === "string") ||
+      !Number.isSafeInteger(response.wordCount) || response.wordCount < 0) {
+    throw new Error("Não foi possível confirmar o conteúdo retornado pelo servidor.");
+  }
+  return response;
+}
 
 type PersistedContentSnapshot = {
   sceneId: string;
@@ -93,11 +103,8 @@ export function SceneEditor({
   canMutateStructure,
   canRequestAnalysis = false,
   isFocusMode = false,
-  isFullscreenAvailable = false,
-  isFullscreenActive = false,
   onEnterFocusMode,
   onExitFocusMode,
-  onToggleFullscreen,
   onSceneDeleted,
   planningPanelOpenIntent = null,
 }: SceneEditorProps) {
@@ -144,6 +151,7 @@ export function SceneEditor({
   const [editorContentVersion, setEditorContentVersion] = useState(0);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreWorkflowPending, setRestoreWorkflowPending] = useState(false);
+  const restoreWorkflowRef = useRef<symbol | null>(null);
   const shellScroll = useSceneScrollRestoration<HTMLElement>(
     bookId,
     sceneId,
@@ -195,23 +203,23 @@ export function SceneEditor({
   const resetMetadataMutation = metadataMutation.reset;
 
   const contentMutation = useMutation({
-    mutationFn: ({ targetSceneId, contentJson, contentText, source, expectedContentRevision, operationId }: SaveContentVariables) =>
-      updateSceneContent(targetSceneId, {
+    mutationFn: async ({ targetSceneId, contentJson, contentText, source, expectedContentRevision, operationId }: SaveContentVariables) =>
+      requireContentMutationResponse(await updateSceneContent(targetSceneId, {
         contentText,
         contentJson,
         source,
         expectedContentRevision,
         operationId,
-      }),
+      }), targetSceneId, expectedContentRevision),
   });
   const resetContentMutation = contentMutation.reset;
 
   const restoreMutation = useMutation({
-    mutationFn: ({ targetSceneId, versionId, expectedContentRevision, operationId }: RestoreVersionVariables) =>
-      restoreSceneVersion(targetSceneId, versionId, {
+    mutationFn: async ({ targetSceneId, versionId, expectedContentRevision, operationId }: RestoreVersionVariables) =>
+      requireContentMutationResponse(await restoreSceneVersion(targetSceneId, versionId, {
         expectedContentRevision,
         operationId,
-      }),
+      }), targetSceneId, expectedContentRevision),
   });
   const resetRestoreMutation = restoreMutation.reset;
 
@@ -437,6 +445,7 @@ export function SceneEditor({
     resetContentMutation();
     resetRestoreMutation();
     setRestoreError(null);
+    restoreWorkflowRef.current = null;
     setRestoreWorkflowPending(false);
     setTitle("");
     setSummary("");
@@ -791,17 +800,23 @@ export function SceneEditor({
     setRestoreError(null);
 
     if (mode === "DISCARD_AND_RESTORE" && contentSavePromiseRef.current) {
-      setRestoreError("Ha um salvamento em andamento. Aguarde a conclusao antes de descartar alteracoes locais.");
+      setRestoreError("Há um salvamento em andamento. Aguarde a conclusão antes de descartar alterações locais.");
       return;
     }
 
+    const workflow = Symbol("restore-workflow");
+    restoreWorkflowRef.current = workflow;
+    const ownsWorkflow = () => restoreWorkflowRef.current === workflow && activeSceneIdRef.current === targetSceneId;
+    const canApplyWorkflow = () => ownsWorkflow() && isSessionValidationCurrent(sessionGeneration);
+    let restoreRequested = false;
     setRestoreWorkflowPending(true);
     cancelQueuedAutosaves();
 
     try {
       const inFlightSaveSucceeded = await awaitInFlightContentSave();
-      if (!isSessionValidationCurrent(sessionGeneration) || !inFlightSaveSucceeded || activeSceneIdRef.current !== targetSceneId) {
-        setRestoreError("Nao foi possivel confirmar o conteudo atual. Recarregue a cena e tente novamente.");
+      if (!canApplyWorkflow()) return;
+      if (!inFlightSaveSucceeded) {
+        setRestoreError("Não foi possível confirmar o conteúdo atual. Recarregue a cena e tente novamente.");
         return;
       }
 
@@ -813,27 +828,60 @@ export function SceneEditor({
           currentContentTextRef.current,
           "MANUAL_SAVE"
         );
-        if (!isSessionValidationCurrent(sessionGeneration) || !savedScene || activeSceneIdRef.current !== targetSceneId ||
+        if (!canApplyWorkflow()) return;
+        if (!savedScene ||
             currentContentJsonRef.current !== (savedScene.contentJson ?? "") ||
             currentContentTextRef.current !== (savedScene.contentText ?? "")) {
-          setRestoreError("Nao foi possivel salvar as alteracoes locais antes de restaurar.");
+          setRestoreError("Não foi possível salvar as alterações locais antes de restaurar.");
           return;
         }
         expectedContentRevision = savedScene.contentRevision;
       }
 
+      const contentBeforeRestore = currentContentJsonRef.current;
+      const textBeforeRestore = currentContentTextRef.current;
+      restoreRequested = true;
       const restoredScene = await restoreMutation.mutateAsync({
         targetSceneId,
         versionId,
         expectedContentRevision,
         operationId: crypto.randomUUID(),
       });
-      if (!isSessionValidationCurrent(sessionGeneration)) return;
+      if (!canApplyWorkflow()) return;
+      if (currentContentJsonRef.current !== contentBeforeRestore || currentContentTextRef.current !== textBeforeRestore) {
+        setRestoreError("O conteúdo local mudou durante a restauração. Ele foi preservado; compare com a cena no servidor antes de continuar.");
+        return;
+      }
+      // A refetch may have observed a newer revision while the dirty editor deferred
+      // reconciliation, or may have updated the cache before its effect has run.
+      const cachedScene = queryClient.getQueryData<Scene>(queryKeys.scene(targetSceneId));
+      const newestObservedRevision = Math.max(
+        contentRevisionRef.current,
+        pendingRemoteContentRef.current?.contentRevision ?? 0,
+        cachedScene?.id === targetSceneId ? cachedScene.contentRevision : 0
+      );
+      if (restoredScene.contentRevision < newestObservedRevision) {
+        setRestoreError("Não foi possível confirmar a revisão restaurada. Recarregue a cena e tente novamente.");
+        return;
+      }
       handleVersionRestored(restoredScene);
     } catch {
-      setRestoreError("Nao foi possivel restaurar. Recarregue a cena e tente novamente.");
+      if (canApplyWorkflow()) {
+        setRestoreError("Não foi possível restaurar. Recarregue a cena e tente novamente.");
+      }
     } finally {
-      setRestoreWorkflowPending(false);
+      // Reconciliation can preserve this mounted scene while invalidating the response.
+      // Release only this operation's busy state, independently of session generation.
+      if (ownsWorkflow()) {
+        restoreWorkflowRef.current = null;
+        setRestoreWorkflowPending(false);
+        // The response was discarded, not refused: once requested, the server may have applied it.
+        if (!isSessionValidationCurrent(sessionGeneration)) {
+          setRestoreError(restoreRequested
+            ? "A sessão foi verificada durante a restauração, e o resultado não pôde ser confirmado. Confira o texto da cena antes de tentar novamente."
+            : "A versão não foi restaurada, porque a sessão foi verificada no meio da operação. Tente novamente.");
+        }
+      }
     }
   }
 
@@ -884,8 +932,12 @@ export function SceneEditor({
     window.localStorage.setItem(PLANNING_PANEL_STORAGE_KEY, String(isOpen));
   }
 
+  function withFocusExit(content: ReactNode) {
+    return isFocusMode ? <div className="h-full overflow-y-auto"><div className="flex justify-end p-3"><Button type="button" onClick={onExitFocusMode}>Sair do foco</Button></div>{content}</div> : content;
+  }
+
   if (!sceneId) {
-    return (
+    return withFocusExit(
       <SceneEmptyState
         title="Selecione uma cena"
         description="Selecione uma cena no esboço ou crie uma nova cena para começar a escrever."
@@ -897,19 +949,19 @@ export function SceneEditor({
   // Refetches with a currently valid projection leave the mounted editor intact (caret, drafts,
   // scroll); an error must withhold cached scene content until the server confirms access again.
   if (sceneQuery.isLoading) {
-    return <SceneLocalPlaceholder state="loading" />;
+    return withFocusExit(<SceneLocalPlaceholder state="loading" />);
   }
 
   if (sceneQuery.isError) {
-    return <SceneLocalPlaceholder state="error" onRetry={() => void sceneQuery.refetch()} />;
+    return withFocusExit(<SceneLocalPlaceholder state="error" onRetry={() => void sceneQuery.refetch()} />);
   }
 
   const scene = sceneQuery.data?.id === sceneId ? sceneQuery.data : null;
 
   if (!scene) {
-    return sceneQuery.isFetching
+    return withFocusExit(sceneQuery.isFetching
       ? <SceneLocalPlaceholder state="loading" />
-      : <SceneLocalPlaceholder state="empty" onRetry={() => void sceneQuery.refetch()} />;
+      : <SceneLocalPlaceholder state="empty" onRetry={() => void sceneQuery.refetch()} />);
   }
 
   const activeContentMutationSceneId = contentMutation.variables?.targetSceneId;
@@ -931,7 +983,7 @@ export function SceneEditor({
                 : "empty";
 
   if (contentSyncState === "loading" || acceptedContentRevision === null) {
-    return <SceneLocalPlaceholder state="loading" label="Preparando editor..." />;
+    return withFocusExit(<SceneLocalPlaceholder state="loading" label="Preparando editor..." />);
   }
 
   const contentSaveStatus: ContentSaveStatus =
@@ -942,12 +994,12 @@ export function SceneEditor({
         : contentSyncState;
 
   return (
-    <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain bg-zinc-100/70 ${isFocusMode ? "p-2 md:p-4 lg:p-6" : "p-4 md:p-6 lg:p-8"}`}>
+    <section data-testid="scene-scrollport" role="region" aria-label="Área de leitura da cena" tabIndex={0} ref={shellScroll.ref} onScroll={shellScroll.onScroll} className={`h-full min-h-0 overflow-y-auto overscroll-y-contain [overflow-anchor:none] bg-surface-canvas ${isFocusMode ? "px-2 md:px-4 lg:px-6" : "px-4 md:px-6 lg:px-8"}`}>
       <Card
-        className={`mx-auto grid min-h-full border-zinc-200 bg-white ${
+        className={`mx-auto grid min-h-full min-w-0 border-line-subtle bg-surface-panel ${isFocusMode ? "my-2 md:my-4 lg:my-6" : "my-4 md:my-6 lg:my-8"} ${
           isFocusMode
-            ? "max-w-6xl grid-rows-[auto_auto_auto] shadow-sm shadow-zinc-200/70"
-            : "max-w-7xl grid-rows-[auto_auto_auto_auto_auto] shadow-xl shadow-zinc-200/70"
+            ? "max-w-6xl grid-rows-[auto_auto_auto] shadow-editorial-panel"
+            : "max-w-7xl grid-rows-[auto_auto_auto_auto_auto] shadow-editorial-raised"
         }`}
       >
         <SceneEditorHeader
@@ -962,11 +1014,8 @@ export function SceneEditor({
           deletePending={deleteMutation.isPending}
           deleteError={deleteMutation.isError}
           isFocusMode={isFocusMode}
-          isFullscreenAvailable={isFullscreenAvailable}
-          isFullscreenActive={isFullscreenActive}
           onEnterFocusMode={onEnterFocusMode}
           onExitFocusMode={onExitFocusMode}
-          onToggleFullscreen={onToggleFullscreen}
           onSaveContent={() => handleSaveContent(scene.id)}
           onOpenHistory={() => {
             setRestoreError(null);
@@ -1002,27 +1051,27 @@ export function SceneEditor({
           }}
         />
 
-        <section className={`border-b border-zinc-200 bg-white px-4 py-3 md:px-7 ${isFocusMode ? "hidden" : ""}`}>
-          <div className="rounded-lg border border-zinc-200 bg-zinc-50/70">
+        <section className={`border-b border-line-subtle bg-surface-panel px-4 py-3 md:px-7 ${isFocusMode ? "hidden" : ""}`}>
+          <div className="rounded-editorial-panel border border-line-subtle bg-surface-heading">
             <div className="flex flex-wrap items-center gap-3 px-3 py-3">
               <button
                 type="button"
                 aria-expanded={isPlanningPanelOpen}
                 aria-label={isPlanningPanelOpen ? "Recolher planejamento da cena" : "Expandir planejamento da cena"}
                 onClick={() => handlePlanningPanelOpenChange(!isPlanningPanelOpen)}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left transition hover:text-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-2"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-editorial-control text-left transition hover:text-ink-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <span
                   aria-hidden="true"
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-600 transition ${
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-editorial-control border border-line-subtle bg-surface-panel text-ink-muted transition ${
                     isPlanningPanelOpen ? "rotate-90" : ""
                   }`}
                 >
                   <span className="h-2.5 w-2.5 rotate-45 border-r-2 border-t-2 border-current" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold text-zinc-950">Planejamento da cena</span>
-                  <span className="mt-0.5 block truncate text-xs text-zinc-500">{getPlanningSummary(scene)}</span>
+                  <span className="block text-sm font-semibold text-ink-primary">Planejamento da cena</span>
+                  <span className="mt-0.5 block truncate text-xs text-ink-muted">{getPlanningSummary(scene)}</span>
                 </span>
               </button>
 
@@ -1034,7 +1083,7 @@ export function SceneEditor({
             </div>
 
             {isPlanningPanelOpen ? (
-              <div className="border-t border-zinc-200 bg-zinc-50/60">
+              <div className="border-t border-line-subtle bg-surface-canvas">
                 <ScenePlanningPanel formId={PLANNING_FORM_ID} bookId={bookId} scene={scene} />
               </div>
             ) : null}
@@ -1051,7 +1100,7 @@ export function SceneEditor({
           />}</AiAvailability> : null}
         </div>
 
-        <div className="min-w-0 bg-white">
+        <div className="min-w-0 rounded-b-editorial-panel bg-surface-panel">
           {canEditContent ? <DraftRecoveryPanel
             drafts={recoverableDrafts}
             localText={contentText}
@@ -1074,6 +1123,7 @@ export function SceneEditor({
             isError={contentMutation.isError}
             saveStatus={contentSaveStatus}
             isFocusMode={isFocusMode}
+            onEscapeFocusMode={onExitFocusMode}
             onSaveContent={() => handleSaveContent(scene.id)}
             onContentChange={(sourceSceneId, nextContentJson, nextContentText) => {
               if (sourceSceneId !== activeSceneIdRef.current || !hasCurrentContentAuthority(sourceSceneId) || recoverableDrafts.length) {

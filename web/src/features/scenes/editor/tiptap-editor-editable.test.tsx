@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React, { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { TiptapEditor } from "@/features/scenes/editor/tiptap-editor";
@@ -16,6 +16,28 @@ import { TiptapEditor } from "@/features/scenes/editor/tiptap-editor";
  * edit must still be reported.
  */
 describe("TiptapEditor editability synchronization", () => {
+  test("formatting state follows selection alone without editing the manuscript", async () => {
+    const onChange = vi.fn();
+    render(<TiptapEditor onChange={onChange} initialContentJson={{
+      type: "doc",
+      content: [{ type: "paragraph", content: [
+        { type: "text", text: "negrito", marks: [{ type: "bold" }] },
+        { type: "text", text: " comum" },
+      ] }],
+    }} />);
+    const editable = await screen.findByTestId("scene-content-editor");
+    editable.focus();
+    const selection = document.getSelection();
+    selection?.collapse(editable.querySelector("strong")!.firstChild, 2);
+    fireEvent(document, new Event("selectionchange"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Negrito" })).toHaveAttribute("aria-pressed", "true"));
+
+    selection?.collapse(editable.querySelector("p")!.lastChild, 3);
+    fireEvent(document, new Event("selectionchange"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Negrito" })).toHaveAttribute("aria-pressed", "false"));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test("nao reidrata props ecoadas na mesma instancia do editor", async () => {
     const onChange = vi.fn();
     const originalText = "primeira linha\ntexto antigo no meio\nultima linha";

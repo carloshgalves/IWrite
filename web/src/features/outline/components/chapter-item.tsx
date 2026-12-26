@@ -123,15 +123,15 @@ export function ChapterItem({
     <article
       ref={setNodeRef}
       style={style}
-      className={`group/chapter grid gap-2 border-l-2 border-zinc-300 pl-3 ${isDragging ? "z-10 opacity-40" : ""}`}
+      className={`group/chapter grid min-w-0 gap-2 border-l-2 border-line-strong pl-3 ${isDragging ? "z-10 opacity-40" : ""}`}
     >
       {isEditing ? (
-        <form onSubmit={(event) => onSubmit(event, chapter.id)} className="grid gap-2">
+        <form onSubmit={(event) => onSubmit(event, chapter.id)} className="grid min-w-0 gap-2">
           <Field label="Título do capítulo">
             <input
               value={chapterTitle}
               onChange={(event) => onTitleChange(event.target.value)}
-              className="min-h-8 rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm outline-none focus:border-zinc-800"
+              className="min-h-control-compact min-w-0 w-full rounded-editorial-control border border-line-strong bg-surface-panel px-2 py-1 text-sm outline-none focus-visible:border-accent-primary"
             />
           </Field>
           <Field label="Resumo">
@@ -139,10 +139,10 @@ export function ChapterItem({
               value={chapterSummary}
               rows={2}
               onChange={(event) => onSummaryChange(event.target.value)}
-              className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm outline-none focus:border-zinc-800"
+              className="min-w-0 w-full rounded-editorial-control border border-line-strong bg-surface-panel px-2 py-1 text-sm outline-none focus-visible:border-accent-primary"
             />
           </Field>
-          <div className="flex gap-2">
+          <div className="flex min-w-0 flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={updatePending || !chapterTitle.trim()}>
               Salvar
             </Button>
@@ -153,7 +153,7 @@ export function ChapterItem({
         </form>
       ) : (
         <>
-          <div className="flex items-start justify-between gap-3 rounded-md bg-white px-2 py-2">
+          <div className="flex flex-wrap items-start justify-between gap-3 rounded-editorial-control bg-surface-panel px-2 py-2">
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
               <CollapseChevronButton
                 isExpanded={!isCollapsed}
@@ -163,7 +163,7 @@ export function ChapterItem({
               <button
                 type="button"
                 ref={setActivatorNodeRef}
-                className={`min-w-0 flex-1 rounded-md text-left transition hover:bg-zinc-50 focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-2 ${
+                className={`min-w-0 flex-1 rounded-editorial-control text-left transition duration-editorial-fast motion-reduce:transition-none hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${
                   canMutateStructure ? "cursor-grab active:cursor-grabbing" : ""
                 }`}
                 aria-expanded={!isCollapsed}
@@ -172,21 +172,21 @@ export function ChapterItem({
                 {...dragAttributes}
                 {...dragListeners}
               >
-                <p className="text-[11px] font-medium uppercase text-zinc-500">Capítulo</p>
-                <h3 className="truncate text-sm font-medium text-zinc-800">{chapter.title}</h3>
-                {chapter.summary ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-zinc-500">{chapter.summary}</p> : null}
+                <p className="text-[11px] font-medium uppercase text-ink-muted">Capítulo</p>
+                <h3 className="truncate text-sm font-medium text-ink-primary">{chapter.title}</h3>
+                {chapter.summary ? <p className="mt-1 line-clamp-2 text-xs leading-5 text-ink-muted">{chapter.summary}</p> : null}
               </button>
             </div>
             <WordCount count={chapter.wordCount} />
           </div>
           {canMutateStructure ? (
-            <div className="flex flex-wrap gap-1.5 opacity-60 transition group-hover/chapter:opacity-100 focus-within:opacity-100">
+            <div className="flex flex-wrap gap-1.5 transition duration-editorial-fast motion-reduce:transition-none">
               <button
                 type="button"
                 aria-label={`Reordenar capítulo ${chapter.title}`}
                 title="Reordenar capítulo"
                 disabled={reorderPending}
-                className="inline-flex min-h-8 cursor-grab items-center justify-center rounded-md px-2 py-1 text-sm font-medium text-zinc-700 transition hover:bg-zinc-100 active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-70"
+                className="inline-flex min-h-control-compact cursor-grab items-center justify-center rounded-editorial-control px-2 py-1 text-sm font-medium text-ink-primary transition duration-editorial-fast motion-reduce:transition-none hover:bg-surface-subtle active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-70"
                 {...dragListeners}
               >
                 ::
