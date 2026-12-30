@@ -20,7 +20,7 @@ test("creates, saves, reloads, and exports a Markdown manuscript", async ({ page
 
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "IWrite" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Biblioteca" })).toBeVisible();
 
   await page.getByPlaceholder("Ex.: A cidade de vidro").fill(bookTitle);
   await page.getByRole("button", { name: "Criar livro" }).click();

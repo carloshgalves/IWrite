@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Input } from "@/components/ui/input";
+import { PageHeading } from "@/components/ui/page-heading";
 import { Select } from "@/components/ui/select";
 import { updateBook } from "@/features/books/api/books-api";
 import type { DayOfWeek } from "@/features/books/types";
@@ -22,7 +23,9 @@ import {
   type DashboardWorkspaceTab,
 } from "@/features/dashboard/components/dashboard-detail-modal";
 import { DashboardMetricCard } from "@/features/dashboard/components/dashboard-metric-card";
+import { formatSceneCount, ROW_BUTTON } from "@/features/dashboard/components/dashboard-presentation";
 import { DashboardStatusCard } from "@/features/dashboard/components/dashboard-status-card";
+import { WRITING_PROGRESS_PERIODS, WritingPeriodPicker } from "@/features/dashboard/components/writing-period-picker";
 import type {
   BookDashboardResponse,
   BookMyWritingResponse,
@@ -53,19 +56,14 @@ export function BookDashboard({ bookId, onOpenSceneInEditor, onOpenWorkspaceTab 
   const isLoading = dashboardQuery.isLoading || (!dashboard && !dashboardQuery.isError);
 
   return (
-    <section className="h-full overflow-y-auto bg-zinc-50 p-4 md:p-6">
+    <section className="h-full overflow-y-auto bg-surface-canvas p-4 md:p-6">
       <div className="mx-auto grid max-w-6xl gap-4">
-        <header>
-          <h1 className="text-xl font-semibold text-zinc-950">Visão geral</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Acompanhe o progresso e encontre lacunas narrativas do seu livro.
-          </p>
-        </header>
+        <PageHeading icon="overview" title="Visão geral" description="Acompanhe o progresso e encontre lacunas narrativas do seu livro." />
 
         {isLoading ? <LoadingState label="Carregando visão geral..." /> : null}
 
         {dashboardQuery.isError ? (
-          <ErrorState message="Não foi possível carregar a visão geral. Verifique o backend e tente novamente." />
+          <ErrorState message="Não foi possível carregar a visão geral. Tente novamente em instantes." />
         ) : null}
 
         {dashboard ? (
@@ -122,7 +120,7 @@ function DashboardContent({
 
   return (
     <div className="grid gap-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <DashboardMetricCard label="Total de palavras" value={formatNumber(dashboard.totalWordCount)} />
         <DashboardMetricCard label="Total de cenas" value={formatNumber(dashboard.totalScenes)} />
         <DashboardMetricCard
@@ -144,7 +142,7 @@ function DashboardContent({
         />
       ) : null}
 
-      <SectionHeader title="Progresso do manuscrito" description="Estado compartilhado do livro, independente do contribuidor." />
+      <SectionHeader title="Progresso do manuscrito" description="O livro inteiro, somando o que todos escreveram." />
       <WordTargetCard key={`book-target:${dashboard.bookId}:${canEditBookSettings}`} dashboard={dashboard} />
       {myWriting || canViewContributorProgress ? (
         <WritingProgressPeriodSelector
@@ -168,24 +166,24 @@ function DashboardContent({
         <BookContributionCard key={dashboard.bookId} bookId={dashboard.bookId} progressPeriod={progressPeriod} />
       ) : null}
 
-      <Card className="p-4 transition-[transform,background-color,box-shadow] duration-150 ease-out hover:scale-[1.01] hover:bg-white hover:shadow-sm hover:shadow-zinc-200/70">
+      <Card className="p-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-zinc-950">Planejamento narrativo</h2>
-            <p className="mt-1 text-sm text-zinc-500">
+            <h2 className="font-editorial text-lg font-semibold text-ink-primary">Planejamento narrativo</h2>
+            <p className="mt-1 text-sm text-ink-muted">
               {formatNumber(dashboard.planningProgress.plannedScenesCount)} de {formatNumber(dashboard.totalScenes)} cenas
               com planejamento completo. Cena completa quando possui POV, objetivo, conflito e resultado.
             </p>
           </div>
-          <span className="text-2xl font-semibold text-zinc-950">{formatPercent(planningPercent)}</span>
+          <span className="font-editorial text-2xl font-semibold tabular-nums text-ink-primary">{formatPercent(planningPercent)}</span>
         </div>
 
-        <div className="mt-4 h-3 overflow-hidden rounded-full bg-zinc-100">
-          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${planningPercent}%` }} />
+        <div className="mt-4 h-3 overflow-hidden rounded-full bg-surface-subtle">
+          <div className="h-full rounded-full bg-accent-primary" style={{ width: `${planningPercent}%` }} />
         </div>
       </Card>
 
-      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+      <section className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <Card className="p-4">
           <SectionHeader title="Cenas por status" description="Distribuição do trabalho por etapa de escrita." />
           <div className="mt-4 grid gap-2 sm:grid-cols-2">
@@ -236,34 +234,31 @@ function DashboardContent({
         </Card>
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-2">
+      <section className="grid items-start gap-4 xl:grid-cols-2">
         <Card className="p-4">
           <SectionHeader title="POV" description="Cenas e palavras por ponto de vista." />
           <div className="mt-4">
             <PovList items={dashboard.povStats} onOpenCharacter={(characterId) => setDetailTarget({ type: "character", id: characterId })} />
           </div>
         </Card>
-
-        <div className="grid gap-4">
-          <UsageCard
-            title="Personagens mais usados"
-            items={dashboard.mostUsedCharacters}
-            emptyMessage="Nenhum participante vinculado."
-            onOpenEntity={(id) => setDetailTarget({ type: "character", id })}
-          />
-          <UsageCard
-            title="Localizações mais usadas"
-            items={dashboard.mostUsedLocations}
-            emptyMessage="Nenhuma localização vinculada."
-            onOpenEntity={(id) => setDetailTarget({ type: "location", id })}
-          />
-          <UsageCard
-            title="Itens mais usados"
-            items={dashboard.mostUsedItems}
-            emptyMessage="Nenhum item vinculado."
-            onOpenEntity={(id) => setDetailTarget({ type: "item", id })}
-          />
-        </div>
+        <UsageCard
+          title="Personagens mais usados"
+          items={dashboard.mostUsedCharacters}
+          emptyMessage="Nenhum participante vinculado."
+          onOpenEntity={(id) => setDetailTarget({ type: "character", id })}
+        />
+        <UsageCard
+          title="Localizações mais usadas"
+          items={dashboard.mostUsedLocations}
+          emptyMessage="Nenhuma localização vinculada."
+          onOpenEntity={(id) => setDetailTarget({ type: "location", id })}
+        />
+        <UsageCard
+          title="Itens mais usados"
+          items={dashboard.mostUsedItems}
+          emptyMessage="Nenhum item vinculado."
+          onOpenEntity={(id) => setDetailTarget({ type: "item", id })}
+        />
       </section>
 
       {detailTarget ? (
@@ -458,7 +453,7 @@ function DailyWritingGoalCard({
 
     updateScheduleMutation.mutate(selectedRoutineDays, {
       onSuccess: () => {
-        setSuccessMessage("Rotina de escrita salva. A mudanca passa a valer amanha.");
+        setSuccessMessage("Rotina de escrita salva. A mudança passa a valer amanhã.");
         setIsEditingRoutine(false);
       },
     });
@@ -494,12 +489,12 @@ function DailyWritingGoalCard({
   const activeRoutinePreset = getRoutinePreset(selectedRoutineDays);
 
   return (
-    <Card className="p-4 transition-[transform,background-color,box-shadow] duration-150 ease-out hover:scale-[1.01] hover:bg-white hover:shadow-sm hover:shadow-zinc-200/70">
+    <Card className="p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-zinc-950">Rotina e meta diaria</h2>
-          <p className="mt-1 text-sm text-zinc-500">Acompanhe os dias planejados e o avanco de escrita registrado hoje.</p>
-          <p className="mt-2 text-sm font-medium text-zinc-900">{routineSummary}</p>
+          <h2 className="font-editorial text-lg font-semibold text-ink-primary">Rotina e meta diária</h2>
+          <p className="mt-1 text-sm text-ink-muted">Acompanhe os dias planejados e o avanço de escrita registrado hoje.</p>
+          <p className="mt-2 text-sm font-medium text-ink-primary">{routineSummary}</p>
         </div>
         {canManageOwnGoal && !isEditing && !isEditingRoutine && !isReconcilingConflict ? (
           <div className="flex flex-wrap gap-2">
@@ -514,17 +509,18 @@ function DailyWritingGoalCard({
       </div>
 
       {isEditingRoutine ? (
-        <div className="mt-4 grid gap-3 rounded-md border border-zinc-200 bg-zinc-50 p-3">
+        <div className="mt-4 grid gap-3 rounded-editorial-control border border-line-subtle bg-surface-canvas p-3">
           <div>
-            <p className="text-sm font-medium text-zinc-900">Rotina semanal</p>
-            <p className="mt-1 text-xs text-zinc-500">Mudancas na rotina passam a valer amanha.</p>
+            <p className="text-sm font-medium text-ink-primary">Rotina semanal</p>
+            <p className="mt-1 text-xs text-ink-muted">Mudanças na rotina passam a valer amanhã.</p>
           </div>
-          <div className="flex flex-wrap gap-1 rounded-md border border-zinc-200 bg-white p-1" aria-label="Predefinicao da rotina de escrita">
+          <div role="group" className="flex w-fit max-w-full flex-wrap gap-1 rounded-editorial-panel border border-line-subtle bg-surface-subtle p-1" aria-label="Predefinição da rotina de escrita">
             {ROUTINE_PRESETS.map((preset) => (
               <Button
                 key={preset.value}
                 type="button"
-                variant={activeRoutinePreset === preset.value ? "primary" : "secondary"}
+                variant={activeRoutinePreset === preset.value ? "primary" : "ghost"}
+                aria-pressed={activeRoutinePreset === preset.value}
                 size="sm"
                 onClick={() => {
                   if (preset.value !== "custom") {
@@ -537,7 +533,7 @@ function DailyWritingGoalCard({
               </Button>
             ))}
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Dias de escrita planejados">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" role="group" aria-label="Dias de escrita planejados">
             {ORDERED_WEEKDAYS.map((day) => (
               <button
                 key={day}
@@ -545,7 +541,7 @@ function DailyWritingGoalCard({
                 aria-pressed={selectedRoutineDays.includes(day)}
                 onClick={() => toggleRoutineDay(day)}
                 disabled={updateScheduleMutation.isPending}
-                className={`min-h-10 rounded-md border px-2 py-2 text-sm font-medium transition ${selectedRoutineDays.includes(day) ? "border-zinc-950 bg-zinc-950 text-white" : "border-zinc-300 bg-white text-zinc-700 hover:border-zinc-500"}`}
+                className={`min-h-10 rounded-editorial-control border px-2 py-2 text-sm font-medium transition ${selectedRoutineDays.includes(day) ? "border-accent-primary bg-accent-primary text-accent-on-primary" : "border-line-strong bg-surface-panel text-ink-primary hover:bg-surface-subtle"}`}
               >
                 {WEEKDAY_SHORT_LABELS[day]}
               </button>
@@ -563,50 +559,50 @@ function DailyWritingGoalCard({
       ) : null}
 
       {!hasTarget && !isEditing && !isEditingRoutine ? (
-        <div className="mt-4 rounded-md border border-dashed border-zinc-300 bg-zinc-50 p-4">
-          <p className="text-sm font-medium text-zinc-900">Nenhuma meta diária definida.</p>
-          <p className="mt-1 text-sm text-zinc-500">
+        <div className="mt-4 rounded-editorial-control border border-dashed border-line-strong bg-surface-canvas p-4">
+          <p className="text-sm font-medium text-ink-primary">Nenhuma meta diária definida.</p>
+          <p className="mt-1 text-sm text-ink-muted">
             {canManageOwnGoal
               ? "Defina uma meta opcional para acompanhar o progresso de hoje e dos últimos dias."
               : "Sem meta diária não significa progresso zero: ela é opcional e pessoal."}
           </p>
           {!isTodayPlannedWritingDay ? (
-            <p className="mt-3 text-sm font-medium text-zinc-900">Hoje e um dia de descanso planejado.</p>
+            <p className="mt-3 text-sm font-medium text-ink-primary">Hoje é um dia de descanso planejado.</p>
           ) : null}
-          <p className="mt-3 text-sm text-zinc-700">{isTodayPlannedWritingDay ? "Hoje" : "Extra hoje"}: {formatSignedWords(today.productiveWordCountChange)}</p>
+          <p className="mt-3 text-sm text-ink-muted">{isTodayPlannedWritingDay ? "Hoje" : "Extra hoje"}: {formatSignedWords(today.productiveWordCountChange)}</p>
         </div>
       ) : null}
 
       {hasTarget && !isEditing && !isEditingRoutine ? (
         <div className="mt-4 grid gap-3">
           {!isTodayPlannedWritingDay ? (
-            <div className="rounded-md border border-zinc-200 bg-zinc-50 p-3">
-              <p className="text-sm font-medium text-zinc-900">Hoje e um dia de descanso planejado.</p>
-              <p className="mt-1 text-sm text-zinc-600">Extra hoje: {formatSignedWords(today.productiveWordCountChange)}</p>
+            <div className="rounded-editorial-control border border-line-subtle bg-surface-canvas p-3">
+              <p className="text-sm font-medium text-ink-primary">Hoje é um dia de descanso planejado.</p>
+              <p className="mt-1 text-sm text-ink-muted">Extra hoje: {formatSignedWords(today.productiveWordCountChange)}</p>
             </div>
           ) : null}
           {isTodayPlannedWritingDay ? (
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <p className="text-2xl font-semibold text-zinc-950">
+                <p className="font-editorial text-2xl font-semibold tabular-nums text-ink-primary">
                   Hoje: {formatSignedNumber(today.productiveWordCountChange)} / {formatNumber(effectiveDailyTargetWordCount ?? 0)} palavras
                 </p>
-                <p className="mt-1 text-sm text-zinc-500">{formatPercent(progressPercent)} da meta diária</p>
+                <p className="mt-1 text-sm text-ink-muted">{formatPercent(progressPercent)} da meta diária</p>
               </div>
               <Badge variant="outline">{formatDashboardDate(today.date)}</Badge>
             </div>
           ) : null}
           {isTodayPlannedWritingDay ? (
-            <div className="h-3 overflow-hidden rounded-full bg-zinc-100">
-              <div className="h-full rounded-full bg-emerald-500" style={{ width: `${visualProgressPercent}%` }} />
+            <div className="h-3 overflow-hidden rounded-full bg-surface-subtle">
+              <div className="h-full rounded-full bg-accent-primary" style={{ width: `${visualProgressPercent}%` }} />
             </div>
           ) : null}
         </div>
       ) : null}
 
       {isEditing ? (
-        <div className="mt-4 grid gap-3 rounded-md border border-zinc-200 bg-zinc-50 p-3">
-          <label className="grid gap-1 text-sm font-medium text-zinc-900">
+        <div className="mt-4 grid gap-3 rounded-editorial-control border border-line-subtle bg-surface-canvas p-3">
+          <label className="grid gap-1 text-sm font-medium text-ink-primary">
             Meta diária de palavras
             <Input
               type="number"
@@ -658,27 +654,12 @@ function WritingProgressPeriodSelector({
   onProgressPeriodChange: (period: WritingProgressPeriod) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 bg-white p-3 shadow-sm shadow-zinc-200/60">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-editorial-panel border border-line-subtle bg-surface-panel p-4 shadow-editorial-panel">
       <div>
-        <p className="text-sm font-semibold text-zinc-950">Período das métricas de escrita</p>
-        <p className="mt-1 text-xs text-zinc-500">Aplica-se ao progresso pessoal disponível e às contribuições deste livro.</p>
+        <p className="text-sm font-semibold text-ink-primary">Período das métricas de escrita</p>
+        <p className="mt-1 text-xs text-ink-muted">Aplica-se ao progresso pessoal disponível e às contribuições deste livro.</p>
       </div>
-      <div
-        className="flex flex-wrap gap-1 rounded-md border border-zinc-200 bg-zinc-50 p-1"
-        aria-label="Período das métricas de escrita"
-      >
-        {WRITING_PROGRESS_PERIODS.map((period) => (
-          <Button
-            key={period.value}
-            type="button"
-            variant={period.value === progressPeriod ? "primary" : "secondary"}
-            size="sm"
-            onClick={() => onProgressPeriodChange(period.value)}
-          >
-            {period.label}
-          </Button>
-        ))}
-      </div>
+      <WritingPeriodPicker label="Período das métricas de escrita" value={progressPeriod} onChange={onProgressPeriodChange} />
     </div>
   );
 }
@@ -749,14 +730,14 @@ function BookContributionCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <SectionHeader
           title="Contribuição da equipe"
-          description="Atividade autenticada e registrada neste livro, sem pontuação ou comparação entre contribuidores."
+          description="O que cada pessoa escreveu neste livro, sem pontuação nem comparação."
         />
         {contributionsQuery.isError && contributorId ? (
           <Button type="button" variant="secondary" onClick={returnToAllContributors}>
             Voltar a todos os contribuidores
           </Button>
         ) : contributions && availableContributors.length ? (
-          <label className="grid gap-1 text-xs font-medium text-zinc-600">
+          <label className="grid gap-1 text-xs font-medium text-ink-muted">
             Contribuidor
             <Select
               value={contributorId}
@@ -774,7 +755,7 @@ function BookContributionCard({
       </div>
 
       {contributionsQuery.isLoading ? (
-        <p className="mt-4 text-sm text-zinc-500">Carregando contribuições...</p>
+        <p className="mt-4 text-sm text-ink-muted">Carregando contribuições...</p>
       ) : null}
       {contributionsQuery.isError ? (
         <FeedbackMessage variant="error" className="mt-4">
@@ -782,16 +763,16 @@ function BookContributionCard({
         </FeedbackMessage>
       ) : null}
       {contributions ? (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <DashboardMetricCard label="Palavras produtivas" value={formatSignedNumber(contributions.summary.productiveWords)} />
-          <DashboardMetricCard label="Ajustes do manuscrito" value={formatSignedNumber(contributions.summary.manuscriptAdjustments)} />
-          <DashboardMetricCard label="Dias com escrita" value={formatNumber(contributions.summary.writingDays)} />
-          <DashboardMetricCard label="Cenas distintas" value={formatNumber(contributions.summary.distinctScenes)} />
-          <DashboardMetricCard label="Capítulos distintos" value={formatNumber(contributions.summary.distinctChapters)} />
+        <div className={`mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 ${contributions.scope === "ALL_CONTRIBUTORS" ? "xl:grid-cols-6" : "xl:grid-cols-5"}`}>
+          <DashboardMetricCard nested label="Palavras produtivas" value={formatSignedNumber(contributions.summary.productiveWords)} />
+          <DashboardMetricCard nested label="Ajustes do manuscrito" value={formatSignedNumber(contributions.summary.manuscriptAdjustments)} />
+          <DashboardMetricCard nested label="Dias com escrita" value={formatNumber(contributions.summary.writingDays)} />
+          <DashboardMetricCard nested label="Cenas distintas" value={formatNumber(contributions.summary.distinctScenes)} />
+          <DashboardMetricCard nested label="Capítulos distintos" value={formatNumber(contributions.summary.distinctChapters)} />
           {contributions.scope === "ALL_CONTRIBUTORS" ? (
-            <DashboardMetricCard label="Contribuidores" value={formatNumber(contributions.summary.contributorsCount)} />
+            <DashboardMetricCard nested label="Contribuidores" value={formatNumber(contributions.summary.contributorsCount)} />
           ) : null}
-          <div className="sm:col-span-2 xl:col-span-5">
+          <div className="col-span-full">
             <MiniWritingSeries
               entries={contributions.dailySeries.map((day) => ({
                 date: day.date,
@@ -801,24 +782,24 @@ function BookContributionCard({
             />
           </div>
           {contributions.origins.length ? (
-            <div className="sm:col-span-2 xl:col-span-5 rounded-md border border-zinc-200 bg-zinc-50 p-3">
-              <p className="text-sm font-medium text-zinc-900">Origens no período</p>
+            <div className="col-span-full rounded-editorial-control border border-line-subtle bg-surface-canvas p-3">
+              <p className="text-sm font-medium text-ink-primary">Origens no período</p>
               <ol className="mt-3 grid gap-2">
                 {contributions.origins.map((origin) => (
                   <li
                     key={`${origin.sceneId}:${origin.chapterId ?? "chapter-unavailable"}`}
-                    className="flex flex-wrap items-start justify-between gap-2 rounded-md bg-white px-3 py-2 text-sm"
+                    className="flex flex-wrap items-start justify-between gap-2 rounded-editorial-control bg-surface-panel px-3 py-2 text-sm"
                   >
                     <span>
-                      <span className="font-medium text-zinc-950">{origin.sceneTitle}</span>
-                      <span className="block text-xs text-zinc-500">{origin.chapterTitle ?? "Capítulo indisponível"}</span>
+                      <span className="font-medium text-ink-primary">{origin.sceneTitle}</span>
+                      <span className="block text-xs text-ink-muted">{origin.chapterTitle ?? "Capítulo indisponível"}</span>
                     </span>
-                    <span className="text-right text-zinc-700">
+                    <span className="text-right text-ink-muted">
                       {formatSignedNumber(origin.productiveWords)} produtivas
                       {origin.manuscriptAdjustments !== 0
                         ? ` · ${formatSignedNumber(origin.manuscriptAdjustments)} ajustes`
                         : ""}
-                      <span className="block text-xs text-zinc-500">
+                      <span className="block text-xs text-ink-muted">
                         {formatNumber(origin.writingDays)} {origin.writingDays === 1 ? "dia com escrita" : "dias com escrita"}
                       </span>
                     </span>
@@ -885,38 +866,38 @@ function DailyProgressChart({
   const barWidthClass = chartBuckets.length >= 30 ? "w-1.5" : chartBuckets.length >= 15 ? "w-2" : "w-4";
 
   return (
-    <section className="mt-4 rounded-md border border-zinc-200 bg-white p-3">
-      <div className="border-b border-zinc-100 pb-3">
+    <section className="mt-4 rounded-editorial-control border border-line-subtle bg-surface-panel p-3">
+      <div className="border-b border-line-subtle pb-3">
         <div>
-          <h3 className="text-sm font-semibold text-zinc-950">Escrita no período</h3>
-          <p className="mt-1 text-xs text-zinc-500">{periodLabel}</p>
+          <h3 className="font-editorial text-base font-semibold text-ink-primary">Escrita no período</h3>
+          <p className="mt-1 text-xs text-ink-muted">{periodLabel}</p>
           {dailyTargetWordCount && dailyTargetWordCount > 0 ? (
-            <p className="mt-1 text-xs text-zinc-500">Meta diária: {formatNumber(dailyTargetWordCount)} palavras</p>
+            <p className="mt-1 text-xs text-ink-muted">Meta diária: {formatNumber(dailyTargetWordCount)} palavras</p>
           ) : null}
-          {isRefetching ? <p className="mt-1 text-xs text-emerald-700">Atualizando período...</p> : null}
+          {isRefetching ? <p className="mt-1 text-xs text-ink-muted">Atualizando período...</p> : null}
         </div>
       </div>
 
       <div className="mt-3 space-y-3">
         {chartBuckets.length === 0 ? (
-          <div className="rounded-md border border-dashed border-zinc-300 bg-zinc-50 p-3">
-            <p className="text-sm font-medium text-zinc-900">Nenhum progresso recente registrado.</p>
-            <p className="mt-1 text-sm text-zinc-500">Salve conteúdo de uma cena para acompanhar os últimos dias aqui.</p>
+          <div className="rounded-editorial-control border border-dashed border-line-strong bg-surface-canvas p-3">
+            <p className="text-sm font-medium text-ink-primary">Nenhum progresso recente registrado.</p>
+            <p className="mt-1 text-sm text-ink-muted">Salve conteúdo de uma cena para acompanhar os últimos dias aqui.</p>
           </div>
         ) : (
           <div
-            role="img"
+            role="group"
             aria-label={`Gráfico vertical de escrita no período em ${selectedPeriod.label}`}
             className="pb-1"
           >
             <div
-              className="relative grid h-64 w-full items-end gap-0 overflow-hidden rounded-md border border-zinc-200 bg-zinc-50 px-2 py-3 transition-[grid-template-columns,opacity] duration-300 motion-reduce:transition-none"
+              className="relative grid h-64 w-full items-end gap-0 overflow-hidden rounded-editorial-control border border-line-subtle bg-surface-canvas px-2 py-3 transition-[grid-template-columns,opacity] duration-300 motion-reduce:transition-none"
               data-testid="daily-progress-chart-grid"
               style={{ gridTemplateColumns: bucketColumnTemplate }}
             >
               <svg
                 aria-hidden="true"
-                className="pointer-events-none absolute left-2 right-2 top-3 z-10 h-48"
+                className="pointer-events-none absolute left-2 top-3 z-10 h-48 w-[calc(100%-1rem)]"
                 data-testid="daily-progress-axis-svg"
                 preserveAspectRatio="none"
                 viewBox={`0 0 ${chartViewBoxWidth} 100`}
@@ -927,7 +908,7 @@ function DailyProgressChart({
                   x2={chartViewBoxWidth}
                   y1={CHART_BASELINE_Y}
                   y2={CHART_BASELINE_Y}
-                  className="stroke-zinc-300"
+                  className="stroke-line-strong"
                   strokeWidth="1"
                   vectorEffect="non-scaling-stroke"
                 />
@@ -937,19 +918,19 @@ function DailyProgressChart({
                   <div key={bucket.key} className="flex h-full min-w-0 flex-col items-center justify-end gap-0.5 transition-all duration-300 ease-out motion-reduce:transition-none" data-testid="daily-progress-bucket">
                     <div className="relative flex h-48 w-full items-end justify-center">
                       {goalLineTop != null ? (
-                        <span aria-hidden="true" className="absolute left-0 right-0 border-t border-dashed border-emerald-300" style={{ top: `${goalLineTop}%` }} />
+                        <span aria-hidden="true" className="absolute left-0 right-0 border-t border-dashed border-accent-secondary" style={{ top: `${goalLineTop}%` }} />
                       ) : null}
                       <div
-                        role="presentation"
+                        role="img"
                         data-testid="daily-progress-vertical-bar"
                         aria-label={`${bucket.accessibleLabel}: ${formatSignedWords(bucket.productiveWordCountChange)}`}
-                        className={`${barWidthClass} max-w-full rounded-t-sm bg-emerald-500 transition-all duration-300 ease-out motion-reduce:transition-none`}
+                        className={`${barWidthClass} max-w-full rounded-t-sm bg-accent-primary transition-all duration-300 ease-out motion-reduce:transition-none`}
                         style={{ height: `${bucket.barHeightPercent}%` }}
                       />
                     </div>
-                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-zinc-500" data-testid="daily-progress-timeline-dot" />
-                    <p className="h-3.5 max-w-full text-center text-[10px] tabular-nums leading-tight text-zinc-600">{formatSignedNumber(bucket.productiveWordCountChange)}</p>
-                    <p className="h-3.5 max-w-full text-center text-[10px] font-medium leading-tight text-zinc-700">{bucket.axisLabel}</p>
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-line-strong" data-testid="daily-progress-timeline-dot" />
+                    <p aria-hidden="true" className="h-3.5 max-w-full text-center text-[10px] tabular-nums leading-tight text-ink-muted">{formatSignedNumber(bucket.productiveWordCountChange)}</p>
+                    <p aria-hidden="true" className="h-3.5 max-w-full text-center text-[10px] font-medium leading-tight text-ink-muted">{bucket.axisLabel}</p>
                   </div>
                 );
               })}
@@ -957,27 +938,27 @@ function DailyProgressChart({
           </div>
         )}
 
-        <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5" data-testid="daily-progress-summary-grid">
+        <dl className="grid grid-cols-2 gap-2 lg:grid-cols-5" data-testid="daily-progress-summary-grid">
           <SummaryMetric label="Total no período" value={formatSignedWords(totalWords)} />
-          <SummaryMetric label="Média por bucket" value={formatSignedWords(averageWords)} />
-          <SummaryMetric label="Buckets com escrita" value={formatNumber(writingBuckets)} />
+          <SummaryMetric label={isMonthlyPeriod ? "Média por mês" : "Média por dia"} value={formatSignedWords(averageWords)} />
+          <SummaryMetric label={isMonthlyPeriod ? "Meses com escrita" : "Dias com escrita"} value={formatNumber(writingBuckets)} />
           <SummaryMetric
-            label="Melhor bucket"
+            label={isMonthlyPeriod ? "Melhor mês" : "Melhor dia"}
             value={bestBucket ? formatSignedWords(bestBucket.productiveWordCountChange) : "0 palavras"}
             detail={bestBucket ? bestBucket.accessibleLabel : undefined}
           />
           <SummaryMetric label="Dias em que bateu a meta" value={goalHitDays == null ? "Sem meta" : formatNumber(goalHitDays)} />
         </dl>
         {totalManuscriptAdjustments !== 0 ? (
-          <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2" data-testid="manuscript-adjustment-summary">
+          <div className="rounded-editorial-control border border-line-subtle bg-surface-canvas px-3 py-2" data-testid="manuscript-adjustment-summary">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold text-zinc-950">Ajustes do manuscrito</p>
-                <p className="mt-1 text-xs text-zinc-500">
+                <p className="text-sm font-semibold text-ink-primary">Ajustes do manuscrito</p>
+                <p className="mt-1 text-xs text-ink-muted">
                   Alterações causadas por restaurações, exclusões ou importações. Não contam como produtividade.
                 </p>
               </div>
-              <p className="text-sm font-semibold tabular-nums text-zinc-950">{formatSignedWords(totalManuscriptAdjustments)}</p>
+              <p className="text-sm font-semibold tabular-nums text-ink-primary">{formatSignedWords(totalManuscriptAdjustments)}</p>
             </div>
           </div>
         ) : null}
@@ -988,10 +969,10 @@ function DailyProgressChart({
 
 function SummaryMetric({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
-    <div className="rounded-md border border-zinc-200 bg-white px-3 py-2">
-      <dt className="text-xs text-zinc-500">{label}</dt>
-      <dd className="mt-1 text-sm font-semibold tabular-nums text-zinc-950">{value}</dd>
-      {detail ? <dd className="mt-0.5 text-xs text-zinc-500">{detail}</dd> : null}
+    <div className="rounded-editorial-control border border-line-subtle bg-surface-panel px-3 py-2">
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-1 text-sm font-semibold tabular-nums text-ink-primary">{value}</dd>
+      {detail ? <dd className="mt-0.5 text-xs text-ink-muted">{detail}</dd> : null}
     </div>
   );
 }
@@ -1161,25 +1142,16 @@ type PersonalGoalSnapshot = {
   revision: number;
 };
 
-const WRITING_PROGRESS_PERIODS: Array<{ value: WritingProgressPeriod; label: string; description: string }> = [
-  { value: "7d", label: "7 dias", description: "Últimos 7 dias" },
-  { value: "15d", label: "15 dias", description: "Últimos 15 dias" },
-  { value: "30d", label: "30 dias", description: "Últimos 30 dias" },
-  { value: "3m", label: "3 meses", description: "Últimos 3 meses" },
-  { value: "6m", label: "6 meses", description: "Últimos 6 meses" },
-  { value: "12m", label: "12 meses", description: "Últimos 12 meses" },
-];
-
 const ORDERED_WEEKDAYS: DayOfWeek[] = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
 const WEEKDAYS: DayOfWeek[] = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"];
 
 const WEEKDAY_LABELS: Record<DayOfWeek, string> = {
   MONDAY: "segunda",
-  TUESDAY: "terca",
+  TUESDAY: "terça",
   WEDNESDAY: "quarta",
   THURSDAY: "quinta",
   FRIDAY: "sexta",
-  SATURDAY: "sabado",
+  SATURDAY: "sábado",
   SUNDAY: "domingo",
 };
 
@@ -1189,13 +1161,13 @@ const WEEKDAY_SHORT_LABELS: Record<DayOfWeek, string> = {
   WEDNESDAY: "Qua",
   THURSDAY: "Qui",
   FRIDAY: "Sex",
-  SATURDAY: "Sab",
+  SATURDAY: "Sáb",
   SUNDAY: "Dom",
 };
 
 const ROUTINE_PRESETS: Array<{ value: "every-day" | "weekdays" | "custom"; label: string; days: DayOfWeek[] }> = [
   { value: "every-day", label: "Todos os dias", days: ORDERED_WEEKDAYS },
-  { value: "weekdays", label: "Dias uteis", days: WEEKDAYS },
+  { value: "weekdays", label: "Dias úteis", days: WEEKDAYS },
   { value: "custom", label: "Personalizada", days: [] },
 ];
 
@@ -1270,11 +1242,11 @@ function WordTargetCard({ dashboard }: { dashboard: BookDashboardResponse }) {
   const visualProgressPercent = clampPercent(progressPercent);
 
   return (
-    <Card className="p-4 transition-[transform,background-color,box-shadow] duration-150 ease-out hover:scale-[1.01] hover:bg-white hover:shadow-sm hover:shadow-zinc-200/70">
+    <Card className="p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-zinc-950">Meta de palavras</h2>
-          <p className="mt-1 text-sm text-zinc-500">Referência editorial opcional para acompanhar o tamanho do livro.</p>
+          <h2 className="font-editorial text-lg font-semibold text-ink-primary">Meta de palavras</h2>
+          <p className="mt-1 text-sm text-ink-muted">Referência editorial opcional para acompanhar o tamanho do livro.</p>
         </div>
         {canEditBookSettings && !isEditing ? (
           <Button type="button" variant="secondary" size="sm" onClick={startEditing}>
@@ -1284,9 +1256,9 @@ function WordTargetCard({ dashboard }: { dashboard: BookDashboardResponse }) {
       </div>
 
       {!hasTarget && !isEditing ? (
-        <div className="mt-4 rounded-md border border-dashed border-zinc-300 bg-zinc-50 p-4">
-          <p className="text-sm font-medium text-zinc-900">Nenhuma meta de palavras definida.</p>
-          <p className="mt-1 text-sm text-zinc-500">
+        <div className="mt-4 rounded-editorial-control border border-dashed border-line-strong bg-surface-canvas p-4">
+          <p className="text-sm font-medium text-ink-primary">Nenhuma meta de palavras definida.</p>
+          <p className="mt-1 text-sm text-ink-muted">
             Defina uma referência opcional para acompanhar o progresso do livro.
           </p>
         </div>
@@ -1296,28 +1268,28 @@ function WordTargetCard({ dashboard }: { dashboard: BookDashboardResponse }) {
         <div className="mt-4 grid gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <p className="text-2xl font-semibold text-zinc-950">
+              <p className="font-editorial text-2xl font-semibold tabular-nums text-ink-primary">
                 {formatNumber(dashboard.totalWordCount)} / {formatNumber(dashboard.targetWordCount ?? 0)} palavras
               </p>
-              <p className="mt-1 text-sm text-zinc-500">{formatPercent(progressPercent)} da meta de palavras</p>
+              <p className="mt-1 text-sm text-ink-muted">{formatPercent(progressPercent)} da meta de palavras</p>
             </div>
             {dashboard.exceededTargetWordCount && dashboard.exceededTargetWordCount > 0 ? (
-              <Badge className="bg-amber-100 text-amber-900">
+              <Badge variant="success">
                 Meta ultrapassada em {formatNumber(dashboard.exceededTargetWordCount)} palavras
               </Badge>
             ) : (
               <Badge variant="outline">{formatNumber(dashboard.remainingWordCount ?? 0)} palavras restantes</Badge>
             )}
           </div>
-          <div className="h-3 overflow-hidden rounded-full bg-zinc-100">
-            <div className="h-full rounded-full bg-sky-500" style={{ width: `${visualProgressPercent}%` }} />
+          <div className="h-3 overflow-hidden rounded-full bg-surface-subtle">
+            <div className="h-full rounded-full bg-accent-primary" style={{ width: `${visualProgressPercent}%` }} />
           </div>
         </div>
       ) : null}
 
       {isEditing ? (
-        <div className="mt-4 grid gap-3 rounded-md border border-zinc-200 bg-zinc-50 p-3">
-          <label className="grid gap-1 text-sm font-medium text-zinc-900">
+        <div className="mt-4 grid gap-3 rounded-editorial-control border border-line-subtle bg-surface-canvas p-3">
+          <label className="grid gap-1 text-sm font-medium text-ink-primary">
             Meta opcional de palavras
             <Input
               type="number"
@@ -1355,8 +1327,8 @@ function WordTargetCard({ dashboard }: { dashboard: BookDashboardResponse }) {
 function SectionHeader({ title, description }: { title: string; description: string }) {
   return (
     <div>
-      <h2 className="text-base font-semibold text-zinc-950">{title}</h2>
-      <p className="mt-1 text-sm text-zinc-500">{description}</p>
+      <h2 className="font-editorial text-lg font-semibold text-ink-primary">{title}</h2>
+      <p className="mt-1 text-sm text-ink-muted">{description}</p>
     </div>
   );
 }
@@ -1373,13 +1345,13 @@ function MiniWritingSeries({
   }
 
   return (
-    <div className="rounded-md border border-zinc-200 bg-zinc-50 p-3">
-      <p className="text-sm font-medium text-zinc-900">Série diária registrada</p>
+    <div className="rounded-editorial-control border border-line-subtle bg-surface-canvas p-3">
+      <p className="text-sm font-medium text-ink-primary">Série diária registrada</p>
       <ol className="mt-3 grid gap-2">
         {visibleEntries.map((entry) => (
           <li key={entry.date} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="text-zinc-600">{formatDashboardDate(entry.date)}</span>
-            <span className="font-medium text-zinc-950">
+            <span className="text-ink-muted">{formatDashboardDate(entry.date)}</span>
+            <span className="font-medium text-ink-primary">
               {formatSignedNumber(entry.productiveWords)} produtivas
               {entry.manuscriptAdjustments !== 0 ? ` · ${formatSignedNumber(entry.manuscriptAdjustments)} ajustes` : ""}
             </span>
@@ -1397,12 +1369,10 @@ function GapCard({ label, value, onOpen }: { label: string; value: number; onOpe
     <button
       type="button"
       onClick={onOpen}
-      className={`flex items-center justify-between gap-3 rounded-md border p-3 text-left transition-[transform,background-color,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-sm ${
-        hasGap ? "border-amber-200 bg-amber-50 text-amber-950" : "border-emerald-200 bg-emerald-50 text-emerald-950"
-      }`}
+      className={`flex w-full items-center justify-between gap-3 p-3 text-left ${ROW_BUTTON}`}
     >
-      <span className="text-sm font-medium">{label}</span>
-      <span className="text-sm font-semibold">{formatNumber(value)}</span>
+      <span className={`text-sm font-medium ${hasGap ? "text-ink-primary" : "text-ink-muted"}`}>{label}</span>
+      <Badge variant={hasGap ? "strong" : "success"}>{formatNumber(value)}</Badge>
     </button>
   );
 }
@@ -1427,15 +1397,15 @@ function PovList({
           <button
             type="button"
             onClick={() => onOpenCharacter(item.characterId)}
-            className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-left transition-[transform,background-color,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:scale-[1.01] hover:bg-white hover:shadow-sm hover:shadow-zinc-200/70"
+            className={`flex w-full items-center justify-between gap-3 p-3 text-left ${ROW_BUTTON}`}
           >
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-zinc-900">
+              <p className="truncate text-sm font-medium text-ink-primary">
                 {index + 1}. {item.name}
               </p>
-              <p className="mt-1 text-xs text-zinc-500">{formatNumber(item.wordCount)} palavras</p>
+              <p className="mt-1 text-xs text-ink-muted">{formatNumber(item.wordCount)} palavras</p>
             </div>
-            <Badge variant="outline">{formatNumber(item.scenesCount)} cenas</Badge>
+            <Badge variant="outline">{formatSceneCount(item.scenesCount)}</Badge>
           </button>
         </li>
       ))}
@@ -1469,12 +1439,12 @@ function UsageCard({
                 <button
                   type="button"
                   onClick={() => onOpenEntity(item.id)}
-                  className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-md border border-zinc-200 bg-zinc-50 p-3 text-left transition-[transform,background-color,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:scale-[1.01] hover:bg-white hover:shadow-sm hover:shadow-zinc-200/70"
+                  className={`flex w-full items-center justify-between gap-3 p-3 text-left ${ROW_BUTTON}`}
                 >
-                  <span className="min-w-0 truncate text-sm font-medium text-zinc-900">
+                  <span className="min-w-0 truncate text-sm font-medium text-ink-primary">
                     {index + 1}. {item.name}
                   </span>
-                  <Badge variant="outline">{formatNumber(item.scenesCount)} cenas</Badge>
+                  <Badge variant="outline">{formatSceneCount(item.scenesCount)}</Badge>
                 </button>
               </li>
             ))}

@@ -37,7 +37,7 @@ export function BooksList() {
     return (
       <EmptyState
         title="Sua biblioteca ainda está vazia"
-        description="Crie seu primeiro livro pelo formulário ao lado. Ele aparecerá aqui como um card pronto para abrir o workspace."
+        description="Crie seu primeiro livro no formulário “Novo livro”. Ele aparecerá aqui, pronto para abrir."
       />
     );
   }

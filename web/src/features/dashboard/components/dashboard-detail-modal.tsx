@@ -1,11 +1,14 @@
 "use client";
 
+import { type KeyboardEvent, useEffect, useId, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState, LoadingState } from "@/components/ui/feedback";
 import { useCharacter } from "@/features/characters/api/characters-hooks";
 import { useItem } from "@/features/items/api/items-hooks";
 import { useLocation } from "@/features/locations/api/locations-hooks";
+import { formatSceneCount, ROW_BUTTON } from "@/features/dashboard/components/dashboard-presentation";
 import type { BookDashboardResponse, DashboardSceneSummaryResponse } from "@/features/dashboard/types";
 import type { SceneStatus } from "@/features/scenes/types";
 
@@ -86,25 +89,70 @@ export function DashboardDetailModal({
   const itemQuery = useItem(target.type === "item" ? target.id : null);
   const title = getModalTitle(target, dashboard, scenes);
   const subtitle = getModalSubtitle(target, dashboard, scenes);
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const targetKey = JSON.stringify(target);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    let focused: HTMLElement | null = titleRef.current;
+    // Like the other dialogs, leave the top layer while a session or book guard hides the page: a
+    // modal must never stay visible over content whose access is being confirmed again.
+    const ancestors: HTMLElement[] = [];
+    for (let parent = dialog.parentElement; parent; parent = parent.parentElement) ancestors.push(parent);
+    function syncVisibility() {
+      if (!dialog) return;
+      const suspended = ancestors.some((element) => element.hidden || element.hasAttribute("inert"));
+      if (suspended && dialog.open) {
+        if (dialog.contains(document.activeElement)) focused = document.activeElement as HTMLElement;
+        dialog.close();
+      } else if (!suspended && !dialog.open) {
+        dialog.showModal();
+        (focused?.isConnected ? focused : titleRef.current)?.focus({ preventScroll: true });
+      }
+    }
+    const observer = new MutationObserver(syncVisibility);
+    ancestors.forEach((element) => observer.observe(element, { attributes: true, attributeFilter: ["hidden", "inert"] }));
+    syncVisibility();
+    return () => {
+      observer.disconnect();
+      dialog.close();
+      if (previous?.isConnected && !previous.closest("[hidden], [inert]")) previous.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // Choosing a scene in the list replaces the button that had focus; the new title takes it over.
+  useEffect(() => {
+    if (dialogRef.current?.open) titleRef.current?.focus({ preventScroll: true });
+  }, [targetKey]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/35 p-4" role="dialog" aria-modal="true">
-      <div className="grid max-h-[88vh] w-full max-w-4xl grid-rows-[auto_1fr] overflow-hidden rounded-lg border border-zinc-200 bg-white shadow-xl">
-        <header className="flex items-start justify-between gap-4 border-b border-zinc-200 p-4">
-          <div>
-            <h2 className="text-lg font-semibold text-zinc-950">{title}</h2>
-            {subtitle ? <p className="mt-1 text-sm text-zinc-500">{subtitle}</p> : null}
+    <dialog
+      ref={dialogRef}
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onKeyDown={keepFocusInside}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      className="fixed inset-4 m-auto max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-hidden rounded-editorial-panel border border-line-subtle bg-surface-panel p-0 font-ui text-ink-primary shadow-editorial-raised backdrop:bg-[color-mix(in_srgb,var(--text-primary)_40%,transparent)]"
+    >
+      <div className="grid max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)]">
+        <header className="flex items-start justify-between gap-4 border-b border-line-subtle bg-surface-heading p-4 md:px-5">
+          <div className="min-w-0">
+            <h2 ref={titleRef} id={titleId} tabIndex={-1} className="break-words font-editorial text-xl font-semibold text-ink-primary focus:outline-none">{title}</h2>
+            {subtitle ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
-          >
+          <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Fechar
-          </button>
+          </Button>
         </header>
 
-        <div className="overflow-y-auto p-4">
+        <div tabIndex={0} role="region" aria-labelledby={titleId} className="overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:p-5">
           {target.type === "scene" ? (
             <SceneDetailView scene={scenes.find((scene) => scene.sceneId === target.sceneId) ?? null} onOpenSceneInEditor={onOpenSceneInEditor} />
           ) : target.type === "status" ? (
@@ -120,8 +168,19 @@ export function DashboardDetailModal({
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   );
+}
+
+function keepFocusInside(event: KeyboardEvent<HTMLDialogElement>) {
+  if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+  // showModal makes the page behind inert, but Tab could still leave for the browser's own controls.
+  const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), [tabindex='0']"));
+  const active = document.activeElement;
+  const leaving = event.shiftKey ? active === stops[0] || !stops.includes(active as HTMLElement) : active === stops.at(-1);
+  if (!leaving) return;
+  event.preventDefault();
+  (event.shiftKey ? stops.at(-1) : stops[0])?.focus();
 }
 
 function SceneListView({
@@ -142,16 +201,16 @@ function SceneListView({
           <button
             type="button"
             onClick={() => onSelectScene(scene.sceneId)}
-            className="w-full rounded-md border border-zinc-200 bg-white p-3 text-left transition-[transform,background-color,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:bg-zinc-50 hover:shadow-sm hover:shadow-zinc-200/70"
+            className={`w-full p-3 text-left ${ROW_BUTTON}`}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-zinc-900">{scene.title}</p>
-                <p className="mt-1 text-xs text-zinc-500">{formatSceneLocation(scene)}</p>
+                <p className="truncate text-sm font-medium text-ink-primary">{scene.title}</p>
+                <p className="mt-1 text-xs text-ink-muted">{formatSceneLocation(scene)}</p>
               </div>
               <Badge variant="outline">{statusLabels[scene.status]}</Badge>
             </div>
-            <p className="mt-2 text-xs text-zinc-500">{formatNumber(scene.wordCount)} palavras</p>
+            <p className="mt-2 text-xs text-ink-muted">{formatNumber(scene.wordCount)} palavras</p>
           </button>
         </li>
       ))}
@@ -170,9 +229,9 @@ function GapDetailView({
 }) {
   return (
     <div className="grid gap-4">
-      <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+      <div className="rounded-editorial-control border border-line-subtle bg-surface-canvas p-3 text-sm text-ink-primary">
         <p className="font-medium">{gapLabels[gap].description}</p>
-        <p className="mt-1">{formatNumber(scenes.length)} cenas afetadas.</p>
+        <p className="mt-1">{formatAffectedScenes(scenes.length)}.</p>
       </div>
       <SceneListView scenes={scenes} onSelectScene={onSelectScene} />
     </div>
@@ -194,22 +253,24 @@ function SceneDetailView({
 
   return (
     <div className="grid gap-4">
-      <div className="rounded-md border border-zinc-200 bg-zinc-50 p-4">
+      <div className="rounded-editorial-control border border-line-subtle bg-surface-canvas p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-lg font-semibold text-zinc-950">{scene.title}</h3>
-            <p className="mt-1 text-sm text-zinc-500">{formatSceneLocation(scene)}</p>
+            <h3 className="font-editorial text-lg font-semibold text-ink-primary">{scene.title}</h3>
+            <p className="mt-1 text-sm text-ink-muted">{formatSceneLocation(scene)}</p>
           </div>
           <Badge variant="outline">{statusLabels[scene.status]}</Badge>
         </div>
-        <p className="mt-3 text-sm text-zinc-500">{formatNumber(scene.wordCount)} palavras</p>
-        <button
+        <p className="mt-3 text-sm text-ink-muted">{formatNumber(scene.wordCount)} palavras</p>
+        <Button
           type="button"
           onClick={() => onOpenSceneInEditor(scene.sceneId)}
-          className="mt-4 rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 transition hover:bg-zinc-100"
+          variant="secondary"
+          size="sm"
+          className="mt-4"
         >
           Abrir no editor
-        </button>
+        </Button>
       </div>
 
       {hasText(scene.summary) ? <DetailBlock label="Resumo" value={scene.summary} /> : null}
@@ -229,13 +290,13 @@ function SceneDetailView({
       </div>
 
       <div>
-        <p className="text-xs font-medium uppercase text-zinc-500">Lacunas</p>
+        <p className="text-xs font-medium text-ink-muted">Lacunas</p>
         <div className="mt-2 flex flex-wrap gap-2">
           {gaps.length === 0 ? (
-            <Badge className="bg-emerald-100 text-emerald-800">Sem lacunas principais</Badge>
+            <Badge variant="success">Sem lacunas principais</Badge>
           ) : (
             gaps.map((gap) => (
-              <Badge key={gap} className="bg-amber-100 text-amber-900">
+              <Badge key={gap}>
                 {gap}
               </Badge>
             ))
@@ -394,19 +455,20 @@ function EntitySummary({
   onAction?: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-zinc-200 bg-zinc-50 p-4">
+    <div className="flex flex-wrap items-start justify-between gap-3 rounded-editorial-control border border-line-subtle bg-surface-canvas p-4">
       <div className="min-w-0">
-        <h3 className="text-lg font-semibold text-zinc-950">{title}</h3>
-        {hasText(subtitle) ? <p className="mt-1 text-sm text-zinc-500">{subtitle}</p> : null}
+        <h3 className="font-editorial text-lg font-semibold text-ink-primary">{title}</h3>
+        {hasText(subtitle) ? <p className="mt-1 text-sm text-ink-muted">{subtitle}</p> : null}
       </div>
       {actionLabel && onAction ? (
-        <button
+        <Button
           type="button"
           onClick={onAction}
-          className="rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 transition hover:bg-zinc-100"
+          variant="secondary"
+          size="sm"
         >
           {actionLabel}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -414,18 +476,18 @@ function EntitySummary({
 
 function MetricBox({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-md bg-zinc-50 p-3">
-      <p className="text-xs font-medium uppercase text-zinc-500">{label}</p>
-      <p className="mt-1 text-lg font-semibold text-zinc-950">{value}</p>
+    <div className="rounded-editorial-control bg-surface-canvas p-3">
+      <p className="text-xs font-medium text-ink-muted">{label}</p>
+      <p className="mt-1 text-lg font-semibold text-ink-primary">{value}</p>
     </div>
   );
 }
 
 function DetailLine({ label, value, fallback }: { label: string; value: string | null; fallback: string }) {
   return (
-    <div className="rounded-md bg-zinc-50 p-3">
-      <p className="text-xs font-medium uppercase text-zinc-500">{label}</p>
-      <p className={`mt-1 text-sm ${hasText(value) ? "text-zinc-900" : "text-zinc-500"}`}>{hasText(value) ? value : fallback}</p>
+    <div className="rounded-editorial-control bg-surface-canvas p-3">
+      <p className="text-xs font-medium text-ink-muted">{label}</p>
+      <p className={`mt-1 text-sm ${hasText(value) ? "text-ink-primary" : "text-ink-muted"}`}>{hasText(value) ? value : fallback}</p>
     </div>
   );
 }
@@ -436,9 +498,9 @@ function DetailBlock({ label, value, fallback }: { label: string; value: string 
   }
 
   return (
-    <div className="rounded-md bg-zinc-50 p-3">
-      <p className="text-xs font-medium uppercase text-zinc-500">{label}</p>
-      <p className={`mt-1 whitespace-pre-wrap text-sm leading-6 ${hasText(value) ? "text-zinc-900" : "text-zinc-500"}`}>
+    <div className="rounded-editorial-control bg-surface-canvas p-3">
+      <p className="text-xs font-medium text-ink-muted">{label}</p>
+      <p className={`mt-1 whitespace-pre-wrap text-sm leading-6 ${hasText(value) ? "text-ink-primary" : "text-ink-muted"}`}>
         {hasText(value) ? value : fallback}
       </p>
     </div>
@@ -467,10 +529,10 @@ function getModalTitle(target: DashboardDetailTarget, dashboard: BookDashboardRe
 function getModalSubtitle(target: DashboardDetailTarget, dashboard: BookDashboardResponse, scenes: DashboardSceneSummaryResponse[]) {
   if (target.type === "status") {
     const status = dashboard.scenesByStatus.find((item) => item.status === target.status);
-    return status ? `${formatNumber(status.scenesCount)} cenas - ${formatNumber(status.wordCount)} palavras` : null;
+    return status ? `${formatSceneCount(status.scenesCount)} · ${formatNumber(status.wordCount)} palavras` : null;
   }
   if (target.type === "gap") {
-    return `${formatNumber(getScenesForGap(scenes, target.gap).length)} cenas afetadas`;
+    return formatAffectedScenes(getScenesForGap(scenes, target.gap).length);
   }
   return null;
 }
@@ -535,6 +597,10 @@ function formatSceneLocation(scene: DashboardSceneSummaryResponse) {
   }
 
   return scene.chapterTitle;
+}
+
+function formatAffectedScenes(value: number) {
+  return `${formatSceneCount(value)} ${value === 1 ? "afetada" : "afetadas"}`;
 }
 
 function formatNames(names: string[]) {

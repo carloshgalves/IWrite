@@ -45,6 +45,8 @@ vi.mock("@/features/writing-goal/api/writing-goal-api", () => ({
 describe("BookDashboard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+    HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
     mocks.useCharacter.mockReturnValue({ isLoading: false, isError: false, data: characterAda });
     mocks.useLocation.mockReturnValue({ isLoading: false, isError: false, data: locationLibrary });
     mocks.useItem.mockReturnValue({ isLoading: false, isError: false, data: itemKey });
@@ -110,7 +112,7 @@ describe("BookDashboard", () => {
 
     renderWithClient(<BookDashboard bookId="book-1" />);
 
-    expect(screen.getByText(/backend/)).toBeInTheDocument();
+    expect(screen.getByText(/carregar a visão geral/)).toBeInTheDocument();
   });
 
   test("renderiza livro sem cenas e estado sem meta", () => {
@@ -137,8 +139,7 @@ describe("BookDashboard", () => {
     expect(screen.getByText("60% da meta diária")).toBeInTheDocument();
     expect(screen.getByText("Escrita no período")).toBeInTheDocument();
     expect(screen.getByText("Total no período")).toBeInTheDocument();
-    expect(screen.getByText("Média por bucket")).toBeInTheDocument();
-    expect(screen.getByText("Buckets com escrita")).toBeInTheDocument();
+    expect(screen.getByText("Média por dia")).toBeInTheDocument();
     expect(screen.getByText("Dias em que bateu a meta")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "7 dias" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "15 dias" })).toBeInTheDocument();
@@ -146,13 +147,13 @@ describe("BookDashboard", () => {
     expect(screen.getByRole("button", { name: "3 meses" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "6 meses" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "12 meses" })).toBeInTheDocument();
-    const chart = screen.getByRole("img", { name: /vertical.*escrita/ });
+    const chart = screen.getByRole("group", { name: /vertical.*escrita/ });
     const summaryGrid = screen.getByTestId("daily-progress-summary-grid");
     expect(chart.compareDocumentPosition(summaryGrid)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(within(summaryGrid).getByText("Total no período")).toBeInTheDocument();
-    expect(within(summaryGrid).getByText("Média por bucket")).toBeInTheDocument();
-    expect(within(summaryGrid).getByText("Buckets com escrita")).toBeInTheDocument();
-    expect(within(summaryGrid).getByText("Melhor bucket")).toBeInTheDocument();
+    expect(within(summaryGrid).getByText("Média por dia")).toBeInTheDocument();
+    expect(within(summaryGrid).getByText("Dias com escrita")).toBeInTheDocument();
+    expect(within(summaryGrid).getByText("Melhor dia")).toBeInTheDocument();
     expect(within(summaryGrid).getByText("Dias em que bateu a meta")).toBeInTheDocument();
     expect(within(chart).queryByRole("list")).not.toBeInTheDocument();
     expect(screen.getByText("08/05 - 14/05")).toBeInTheDocument();
@@ -376,7 +377,7 @@ describe("BookDashboard", () => {
     });
     rerender(<BookDashboard bookId="book-1" />);
 
-    expect(screen.getByText("Não foi possível carregar a visão geral. Verifique o backend e tente novamente.")).toBeInTheDocument();
+    expect(screen.getByText("Não foi possível carregar a visão geral. Tente novamente em instantes.")).toBeInTheDocument();
     expect(screen.queryByText("Contribuição da equipe")).not.toBeInTheDocument();
     expect(screen.queryByText("Meu progresso")).not.toBeInTheDocument();
     expect(screen.queryByText("Total de palavras")).not.toBeInTheDocument();
@@ -483,7 +484,7 @@ describe("BookDashboard", () => {
 
     renderWithClient(<BookDashboard bookId="book-1" />);
 
-    const chart = screen.getByRole("img", { name: /vertical.*escrita/ });
+    const chart = screen.getByRole("group", { name: /vertical.*escrita/ });
     expect(within(chart).getByText("20")).toBeInTheDocument();
     expect(within(chart).queryByText("720")).not.toBeInTheDocument();
     expect(screen.getByText("Hoje: 20 / 500 palavras")).toBeInTheDocument();
@@ -533,7 +534,7 @@ describe("BookDashboard", () => {
     await waitFor(() => expect(mocks.useBookDashboard).toHaveBeenLastCalledWith("book-1", "30d"));
     expect(mocks.useBookContributions).toHaveBeenLastCalledWith("book-1", "30d", undefined);
     expect(screen.queryByText("Carregando visão geral...")).not.toBeInTheDocument();
-    expect(screen.getByRole("img", { name: /30 dias/ })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /30 dias/ })).toBeInTheDocument();
     expect(screen.getByText("Atualizando período...")).toBeInTheDocument();
     expect(screen.getAllByTestId("daily-progress-vertical-bar")).toHaveLength(30);
     expect(screen.queryByTestId("daily-progress-trend-line")).not.toBeInTheDocument();
@@ -582,7 +583,7 @@ describe("BookDashboard", () => {
 
     expect(screen.getAllByTestId("daily-progress-bucket")).toHaveLength(7);
     expect(screen.getByText("08/05 - 14/05")).toBeInTheDocument();
-    let chart = screen.getByRole("img", { name: /7 dias/ });
+    let chart = screen.getByRole("group", { name: /7 dias/ });
     expect(within(chart).getByText("10/05")).toBeInTheDocument();
     expect(within(chart).getByText("14/05")).toBeInTheDocument();
     expect(within(chart).getByText("120")).toBeInTheDocument();
@@ -599,7 +600,7 @@ describe("BookDashboard", () => {
     await waitFor(() => expect(mocks.useBookDashboard).toHaveBeenLastCalledWith("book-1", "30d"));
     await waitFor(() => expect(screen.getAllByTestId("daily-progress-bucket")).toHaveLength(30));
     expect(screen.getByText("15/04 - 14/05")).toBeInTheDocument();
-    chart = screen.getByRole("img", { name: /30 dias/ });
+    chart = screen.getByRole("group", { name: /30 dias/ });
     expect(screen.getByTestId("daily-progress-chart-grid")).toHaveStyle({
       gridTemplateColumns: "repeat(30, minmax(0, 1fr))",
     });
@@ -662,7 +663,7 @@ describe("BookDashboard", () => {
 
     await waitFor(() => expect(mocks.useBookDashboard).toHaveBeenLastCalledWith("book-1", "3m"));
     expect(screen.getByText("mar./2026 - mai./2026")).toBeInTheDocument();
-    let chart = screen.getByRole("img", { name: /3 meses/ });
+    let chart = screen.getByRole("group", { name: /3 meses/ });
     expect(screen.getAllByTestId("daily-progress-bucket")).toHaveLength(3);
     expect(within(chart).getByText("mar.")).toBeInTheDocument();
     expect(within(chart).getByText("abr.")).toBeInTheDocument();
@@ -673,7 +674,7 @@ describe("BookDashboard", () => {
 
     await waitFor(() => expect(mocks.useBookDashboard).toHaveBeenLastCalledWith("book-1", "6m"));
     expect(screen.getByText("dez./2025 - mai./2026")).toBeInTheDocument();
-    chart = screen.getByRole("img", { name: /6 meses/ });
+    chart = screen.getByRole("group", { name: /6 meses/ });
     expect(screen.getAllByTestId("daily-progress-bucket")).toHaveLength(6);
     expect(within(chart).getByText("dez.")).toBeInTheDocument();
     expect(within(chart).getByText("jan.")).toBeInTheDocument();
@@ -683,7 +684,7 @@ describe("BookDashboard", () => {
 
     await waitFor(() => expect(mocks.useBookDashboard).toHaveBeenLastCalledWith("book-1", "12m"));
     expect(screen.getByText("jun./2025 - mai./2026")).toBeInTheDocument();
-    chart = screen.getByRole("img", { name: /12 meses/ });
+    chart = screen.getByRole("group", { name: /12 meses/ });
     expect(screen.getAllByTestId("daily-progress-bucket")).toHaveLength(12);
     expect(within(chart).getByText("jun.")).toBeInTheDocument();
     expect(within(chart).getByText("mai.")).toBeInTheDocument();
@@ -725,7 +726,7 @@ describe("BookDashboard", () => {
 
     renderWithClient(<BookDashboard bookId="book-1" />);
 
-    expect(screen.queryByText("Rotina e meta diaria")).not.toBeInTheDocument();
+    expect(screen.queryByText("Rotina e meta diária")).not.toBeInTheDocument();
     expect(screen.queryByText("Meu progresso")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Definir meta diária" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Editar rotina" })).not.toBeInTheDocument();
@@ -894,7 +895,7 @@ describe("BookDashboard", () => {
     // The reopened routine draft starts from the reconciled routine, not the seven days this card
     // was read with.
     fireEvent.click(screen.getByRole("button", { name: "Editar rotina" }));
-    expect(screen.getByRole("button", { name: "Sab" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "Sáb" })).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Editar meta diária" }));
@@ -955,7 +956,7 @@ describe("BookDashboard", () => {
     await waitFor(() => expect(screen.getByText("Meta diária salva.")).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole("button", { name: "Editar rotina" }));
-    fireEvent.click(screen.getByRole("button", { name: "Dias uteis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dias úteis" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar rotina" }));
 
     await waitFor(() => expect(mocks.updateWritingGoal).toHaveBeenLastCalledWith("book-1", {
@@ -1017,7 +1018,7 @@ describe("BookDashboard", () => {
     expect(screen.getByText("7 dias/semana")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Editar rotina" }));
-    fireEvent.click(screen.getByRole("button", { name: "Dias uteis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dias úteis" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar rotina" }));
 
     await waitFor(() => expect(screen.getByText(/5 dias\/semana/)).toBeInTheDocument());
@@ -1033,7 +1034,7 @@ describe("BookDashboard", () => {
     renderWithClient(<BookDashboard bookId="book-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Editar rotina" }));
-    fireEvent.click(screen.getByRole("button", { name: "Dias uteis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dias úteis" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar rotina" }));
 
     await waitFor(() => expect(mocks.updateWritingGoal).toHaveBeenLastCalledWith("book-1", {
@@ -1042,7 +1043,7 @@ describe("BookDashboard", () => {
     }));
 
     fireEvent.click(screen.getByRole("button", { name: "Editar rotina" }));
-    fireEvent.click(screen.getByRole("button", { name: "Sab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Sáb" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar rotina" }));
 
     await waitFor(() => expect(mocks.updateWritingGoal).toHaveBeenLastCalledWith("book-1", {
@@ -1059,7 +1060,7 @@ describe("BookDashboard", () => {
     expect(screen.getByText("7 dias/semana")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Editar rotina" }));
-    fireEvent.click(screen.getByRole("button", { name: "Dias uteis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dias úteis" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar rotina" }));
 
     await waitFor(() => expect(mocks.updateWritingGoal).toHaveBeenCalledWith("book-1", {
@@ -1067,7 +1068,7 @@ describe("BookDashboard", () => {
       plannedWritingDays: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"],
     }));
     expect(mocks.updateBook).not.toHaveBeenCalled();
-    expect(screen.getByText(/mudanca passa a valer amanha/i)).toBeInTheDocument();
+    expect(screen.getByText(/mudança passa a valer amanhã/i)).toBeInTheDocument();
   });
 
   test("rotina personalizada exige pelo menos um dia selecionado", () => {
@@ -1076,7 +1077,7 @@ describe("BookDashboard", () => {
     renderWithClient(<BookDashboard bookId="book-1" />);
 
     fireEvent.click(screen.getByRole("button", { name: "Editar rotina" }));
-    for (const label of ["Seg", "Ter", "Qua", "Qui", "Sex", "Sab", "Dom"]) {
+    for (const label of ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"]) {
       fireEvent.click(screen.getByRole("button", { name: label }));
     }
     fireEvent.click(screen.getByRole("button", { name: "Salvar rotina" }));
@@ -1111,7 +1112,7 @@ describe("BookDashboard", () => {
     renderWithClient(<BookDashboard bookId="book-1" />);
 
     expect(screen.getByText(/5 dias\/semana/)).toBeInTheDocument();
-    expect(screen.getByText("Hoje e um dia de descanso planejado.")).toBeInTheDocument();
+    expect(screen.getByText("Hoje é um dia de descanso planejado.")).toBeInTheDocument();
     expect(screen.getByText("Extra hoje: 120 palavras")).toBeInTheDocument();
     expect(screen.queryByText("Hoje: 120 / 500 palavras")).not.toBeInTheDocument();
   });
@@ -1208,7 +1209,7 @@ describe("BookDashboard", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Cenas sem objetivo")).toBeInTheDocument();
-    expect(within(dialog).getByText("1 cenas afetadas.")).toBeInTheDocument();
+    expect(within(dialog).getByText("1 cena afetada.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: /Cena sem objetivo/ })).toBeInTheDocument();
   });
 
@@ -1309,5 +1310,51 @@ describe("BookDashboard", () => {
     expect(within(itemDialog).getByText("Ada")).toBeInTheDocument();
     expect(within(itemDialog).getByRole("button", { name: "Ver em Itens" })).toBeInTheDocument();
     expect(within(itemDialog).queryByText(characterAda.id)).not.toBeInTheDocument();
+  });
+
+  test("a janela de detalhes tem nome, recebe o foco e o devolve ao cartao que a abriu", () => {
+    mocks.useBookDashboard.mockReturnValue({ isLoading: false, isError: false, data: dashboardWithScenes });
+    renderWithClient(<BookDashboard bookId="book-1" />);
+    const card = screen.getByRole("button", { name: "Ver cenas com status Rascunho" });
+    card.focus();
+    fireEvent.click(card);
+
+    const dialog = screen.getByRole("dialog", { name: "Cenas em Rascunho" });
+    expect(within(dialog).getByRole("heading", { name: "Cenas em Rascunho" })).toHaveFocus();
+
+    // The list button that had focus is gone: the new title must take it, not the page body.
+    const scene = within(dialog).getByRole("button", { name: /A chave aparece/ });
+    scene.focus();
+    fireEvent.click(scene);
+    expect(within(dialog).getByRole("heading", { level: 2, name: "A chave aparece" })).toHaveFocus();
+
+    // The browser reports Escape on a modal dialog as `cancel`.
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(card).toHaveFocus();
+  });
+
+  test("a janela de detalhes fecha enquanto o acesso e verificado e volta depois", async () => {
+    mocks.useBookDashboard.mockReturnValue({ isLoading: false, isError: false, data: dashboardWithScenes });
+    renderWithClient(<div data-testid="guard"><BookDashboard bookId="book-1" /></div>);
+    fireEvent.click(screen.getByRole("button", { name: "Ver cenas com status Rascunho" }));
+    const dialog = screen.getByRole("dialog");
+    const guard = screen.getByTestId("guard");
+
+    guard.setAttribute("inert", "");
+    await waitFor(() => expect(dialog).not.toHaveAttribute("open"));
+    guard.removeAttribute("inert");
+    await waitFor(() => expect(dialog).toHaveAttribute("open"));
+  });
+
+  test("o grafico anuncia as palavras de cada dia e os periodos mensais falam em meses", () => {
+    mocks.useBookDashboard.mockReturnValue({ isLoading: false, isFetching: false, isError: false, data: dashboardWithScenes });
+    renderWithClient(<BookDashboard bookId="book-1" />);
+    expect(screen.getByRole("img", { name: "14/05: 300 palavras" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "7 dias" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "3 meses" }));
+    expect(screen.getByRole("button", { name: "3 meses" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Melhor mês")).toBeInTheDocument();
   });
 });

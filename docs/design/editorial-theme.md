@@ -28,7 +28,7 @@ A escolha de persistência, sincronização entre dispositivos e UX de mudança 
 
 ## Base visual aplicada aos catálogos
 
-Personagens foi aprovada pelo proprietário e serve de padrão; Itens e Localizações seguem a mesma linguagem. Dados sintéticos, 1440 × 900: Personagens [antes](./visual-foundation/personagens-antes.png) e [depois](./visual-foundation/personagens-depois.png), [Itens](./visual-foundation/itens-depois.png) e [Localizações](./visual-foundation/localizacoes-depois.png). As demais telas, exceto Cenas, recebem as fontes e os botões, mas ainda não os cartões e títulos novos.
+Personagens foi aprovada pelo proprietário e serve de padrão; Itens e Localizações seguem a mesma linguagem. Dados sintéticos, 1440 × 900: Personagens [antes](./visual-foundation/personagens-antes.png) e [depois](./visual-foundation/personagens-depois.png), [Itens](./visual-foundation/itens-depois.png) e [Localizações](./visual-foundation/localizacoes-depois.png). Planejamento, Storyboard, Kanban, Caderno e a exportação recebem as fontes e os botões, mas ainda não os cartões e títulos novos.
 
 ## Cenas
 
@@ -36,6 +36,15 @@ Personagens foi aprovada pelo proprietário e serve de padrão; Itens e Localiza
 
 - **Painel da estrutura:** recolhe e expande em 220 ms. O layout muda uma única vez, então o texto quebra e é reancorado uma vez; durante o movimento só há `transform`. Um segundo clique rápido continua da posição atual, e `prefers-reduced-motion` troca na hora.
 - **Proteção de sessão:** ao perder o foco, o conteúdo continua sendo escondido de forma síncrona até identidade e autoridade serem confirmadas. No lugar dele aparece uma tela neutra na cor do tema, sem dados de conta ou de livro, que some em 180 ms depois da confirmação. Manter o manuscrito visível nesse intervalo não é compatível com o isolamento entre contas e não foi adotado.
+
+## Entrada, Biblioteca e painéis
+
+[Login](./visual-foundation/login-depois.png), [Biblioteca](./visual-foundation/biblioteca-depois.png), [Minha escrita](./visual-foundation/minha-escrita-depois.png) e [Visão geral](./visual-foundation/visao-geral-depois.png), com dados sintéticos em 1440 px de largura.
+
+- **Marca:** `Brand` é o único desenho da pena com o nome; aparece no login, no cadastro, na barra da conta e no cabeçalho do livro.
+- **Biblioteca:** cada livro é um cartão com lombada. "Abrir workspace" é a ação principal; editar e excluir ficam discretos.
+- **Painéis:** barras e gráfico usam o marrom da identidade e a linha da meta usa o verde-oliva. Lacunas têm contador escuro quando há cenas e verde quando não há; o amarelo segue reservado ao caso descrito em Cenas.
+- **Detalhes da Visão geral:** janela nativa com nome, foco no título, Tab contido, Escape para fechar e devolução do foco. Ela sai da frente enquanto a sessão é conferida, como as demais.
 
 ## Prova visual desta fatia
 

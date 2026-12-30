@@ -4,7 +4,9 @@ import Link from "next/link";
 import { type FormEvent, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { deleteBook, updateBook } from "@/features/books/api/books-api";
@@ -87,26 +89,25 @@ export function BookCard({ book }: { book: Book }) {
     return (
       <form
         onSubmit={handleEditSubmit}
-        className="grid min-h-48 gap-3 rounded-lg border border-zinc-200 bg-white p-5 shadow-sm shadow-zinc-200/60"
+        aria-label={`Editar ${book.title}`}
+        className="grid min-h-48 min-w-0 gap-3 rounded-editorial-panel border border-line-selected bg-surface-panel p-5 shadow-editorial-panel"
       >
         <label className="grid gap-1 text-sm">
-          <span className="font-medium text-zinc-700">Título</span>
-          <input
+          <span className="font-medium text-ink-muted">Título</span>
+          <Input
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 py-2 outline-none focus:border-zinc-800"
           />
         </label>
         <label className="grid gap-1 text-sm">
-          <span className="font-medium text-zinc-700">Subtítulo</span>
-          <input
+          <span className="font-medium text-ink-muted">Subtítulo</span>
+          <Input
             value={subtitle}
             onChange={(event) => setSubtitle(event.target.value)}
-            className="min-h-10 rounded-md border border-zinc-300 bg-white px-3 py-2 outline-none focus:border-zinc-800"
           />
         </label>
         <label className="grid gap-1 text-sm">
-          <span className="font-medium text-zinc-700">Status</span>
+          <span className="font-medium text-ink-muted">Status</span>
           <Select
             value={status}
             onChange={(event) => setStatus(event.target.value as BookStatus)}
@@ -119,12 +120,11 @@ export function BookCard({ book }: { book: Book }) {
           </Select>
         </label>
         <label className="grid gap-1 text-sm">
-          <span className="font-medium text-zinc-700">Descrição</span>
-          <textarea
+          <span className="font-medium text-ink-muted">Descrição</span>
+          <Textarea
             value={description}
             rows={3}
             onChange={(event) => setDescription(event.target.value)}
-            className="rounded-md border border-zinc-300 bg-white px-3 py-2 outline-none focus:border-zinc-800"
           />
         </label>
 
@@ -145,30 +145,28 @@ export function BookCard({ book }: { book: Book }) {
   }
 
   return (
-    <article className="group grid min-h-48 content-between rounded-lg border border-zinc-200 bg-white p-5 shadow-sm shadow-zinc-200/60 transition hover:-translate-y-0.5 hover:border-zinc-300 hover:shadow-md">
-      <div className="grid gap-4">
-        <div className="flex items-start justify-between gap-4">
+    <article className="group relative grid min-h-48 min-w-0 content-between overflow-hidden rounded-editorial-panel border border-line-subtle bg-surface-panel py-5 pl-7 pr-5 shadow-editorial-panel transition duration-editorial-fast hover:border-line-selected hover:shadow-editorial-raised motion-reduce:transition-none">
+      {/* The spine of the book. */}
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-2 border-r border-line-subtle bg-accent-subtle transition duration-editorial-fast group-hover:bg-line-selected motion-reduce:transition-none" />
+      <div className="grid gap-3">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="line-clamp-2 text-xl font-semibold leading-7 text-zinc-950">{book.title}</h2>
-            {book.subtitle ? <p className="mt-1 line-clamp-1 text-sm text-zinc-600">{book.subtitle}</p> : null}
+            <h2 className="line-clamp-2 break-words font-editorial text-xl font-semibold leading-7 text-ink-primary">{book.title}</h2>
+            {book.subtitle ? <p className="mt-0.5 line-clamp-1 text-sm text-ink-muted">{book.subtitle}</p> : null}
           </div>
           <Badge className="shrink-0">{statusLabels[book.status]}</Badge>
         </div>
 
-        {book.description ? (
-          <p className="line-clamp-3 text-sm leading-6 text-zinc-600">{book.description}</p>
-        ) : (
-          <p className="text-sm leading-6 text-zinc-500">Sem descrição ainda.</p>
-        )}
+        <p className="line-clamp-3 break-words text-sm leading-6 text-ink-muted">{book.description || "Sem descrição ainda."}</p>
       </div>
 
-      <div className="mt-6 grid gap-3 border-t border-zinc-100 pt-4 text-sm">
-        <Link href={`/books/${book.id}`} className="font-medium text-zinc-900 transition hover:text-zinc-600">
-          Abrir workspace
-        </Link>
-        <div className="flex flex-wrap gap-2">
+      <div className="mt-5 grid gap-3 border-t border-line-subtle pt-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href={`/books/${book.id}`} className={`${buttonClassName({ size: "sm" })} mr-auto`}>
+            Abrir workspace
+          </Link>
           {canEditSettings ? (
-            <Button type="button" variant="secondary" size="sm" onClick={() => setIsEditing(true)}>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setIsEditing(true)}>
               Editar
             </Button>
           ) : null}

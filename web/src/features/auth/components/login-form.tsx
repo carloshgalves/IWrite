@@ -45,7 +45,7 @@ export function LoginForm({ expired = false }: { expired?: boolean }) {
   return (
     <form className="grid gap-4" onSubmit={handleSubmit} noValidate>
       <div className="grid gap-1 text-sm">
-        <label className="font-medium text-zinc-700" htmlFor="email">
+        <label className="font-medium text-ink-primary" htmlFor="email">
           Email
         </label>
         <Input
@@ -60,7 +60,7 @@ export function LoginForm({ expired = false }: { expired?: boolean }) {
       </div>
 
       <div className="grid gap-1 text-sm">
-        <label className="font-medium text-zinc-700" htmlFor="password">
+        <label className="font-medium text-ink-primary" htmlFor="password">
           Senha
         </label>
         <div className="relative">
@@ -76,7 +76,7 @@ export function LoginForm({ expired = false }: { expired?: boolean }) {
           <button
             type="button"
             aria-pressed={passwordVisible}
-            className="absolute inset-y-0 right-0 rounded-r-md px-3 text-sm font-medium text-zinc-600 underline-offset-2 transition hover:text-zinc-900 focus-visible:underline"
+            className="absolute inset-y-0 right-0 rounded-r-editorial-control px-3 text-sm font-medium text-ink-muted underline-offset-2 transition hover:text-ink-primary hover:underline"
             onClick={() => setPasswordVisible((visible) => !visible)}
           >
             {passwordVisible ? "Ocultar" : "Mostrar"}

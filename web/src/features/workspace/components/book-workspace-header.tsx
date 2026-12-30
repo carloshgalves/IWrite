@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { BookSessionMenu } from "@/features/auth/components/book-session-menu";
+import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ExportManuscriptButton } from "@/features/export/components/export-manuscript-button";
@@ -38,10 +39,7 @@ export function BookWorkspaceHeader({ bookId, title, wordCount, isOutlineError, 
     <header className="book-shell-header border-b border-line-subtle bg-surface-panel shadow-editorial-panel">
       <div className="book-shell-context min-w-0">
         {outlineControl}
-        <span className="book-shell-brand" aria-label="IWrite">
-          <svg width="21" height="24" viewBox="0 0 24 28" fill="none" aria-hidden="true"><path d="M20 2C10 4 5 10 4 21c6-8 11-11 16-19ZM4 21l-2 5" fill="currentColor" stroke="currentColor" strokeWidth="1.2" /></svg>
-          <span>IWrite</span>
-        </span>
+        <Brand />
         <span className="book-shell-divider" aria-hidden="true" />
         <nav aria-label="Localização no workspace" className="flex min-w-0 flex-col text-sm">
           <span className="text-xs text-ink-muted"><Link href="/library" onClick={event => { if (!confirmLeavingUnstored()) event.preventDefault(); }} className="hover:text-ink-primary hover:underline">Workspace</Link><span className="ml-1" aria-hidden="true">›</span></span>

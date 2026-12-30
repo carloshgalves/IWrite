@@ -9,14 +9,14 @@ export function ManuscriptArtwork({ className = "" }: { className?: string }) {
       className={`h-auto w-full max-w-md ${className}`}
       viewBox="0 0 420 300"
       fill="none"
-      role="presentation"
+      data-testid="manuscript-artwork"
       aria-hidden="true"
       focusable="false"
     >
       <defs>
         <linearGradient id="manuscript-page" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="100%" stopColor="#f4f2ea" />
+          <stop offset="0%" stopColor="var(--surface-panel)" />
+          <stop offset="100%" stopColor="var(--surface-subtle)" />
         </linearGradient>
       </defs>
 
@@ -33,7 +33,7 @@ export function ManuscriptArtwork({ className = "" }: { className?: string }) {
             height="220"
             rx="10"
             fill="url(#manuscript-page)"
-            stroke="#d8d4c6"
+            stroke="var(--border-subtle)"
             strokeWidth="1.5"
           />
           {Array.from({ length: page.lines }, (_, lineIndex) => (
@@ -45,8 +45,8 @@ export function ManuscriptArtwork({ className = "" }: { className?: string }) {
               width={pageIndex === 2 && lineIndex === page.lines - 1 ? 68 : 152 - (lineIndex % 3) * 18}
               height="6"
               rx="3"
-              fill="#2b2b2b"
-              opacity={0.08 + pageIndex * 0.04}
+              fill="var(--accent-primary)"
+              opacity={0.14 + pageIndex * 0.08}
             />
           ))}
         </g>
