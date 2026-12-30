@@ -479,6 +479,41 @@ test("a restore refused because the scene changed can be tried again on the curr
   expect(api.restoreSceneVersion.mock.calls[1][2]).toMatchObject({ expectedContentRevision: 7 });
 });
 
+test("a conflict with local text leads to the comparison, after which the restore works", async () => {
+  fireEvent.change(await openEditor(), { target: { value: "Texto local" } });
+  api.restoreSceneVersion.mockImplementationOnce(async () => {
+    serverScene = { ...serverScene, contentRevision: 7, contentText: "Texto mais novo" };
+    throw new ApiError("Synthetic conflict", 409);
+  });
+  await startRestore("Descartar alterações locais e restaurar");
+  expect(await screen.findByText(/A cena mudou no servidor.*Feche o histórico e use Comparar versões/)).toBeVisible();
+  expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto local");
+
+  fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Comparar versões" }));
+  expect(screen.getByLabelText("Texto no servidor")).toHaveValue("Texto mais novo");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Usar rascunho sobre a revisão atual" })));
+  await openRestorePrompt();
+  fireEvent.click(screen.getByRole("button", { name: "Descartar alterações locais e restaurar" }));
+  await waitFor(() => expect(api.restoreSceneVersion).toHaveBeenCalledTimes(2));
+  expect(api.restoreSceneVersion.mock.calls[1][2]).toMatchObject({ expectedContentRevision: 7 });
+  await act(async () => finishRestore(true));
+  await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto restaurado"));
+});
+
+test("an autosave that never answers does not hold the restore forever", async () => {
+  api.updateSceneContent.mockImplementation(() => new Promise(() => undefined));
+  fireEvent.change(await openEditor(), { target: { value: "Texto local" } });
+  await advance(1_300);
+  expect(api.updateSceneContent).toHaveBeenCalledTimes(1);
+  await openRestorePrompt();
+  fireEvent.click(screen.getByRole("button", { name: "Salvar alterações e restaurar" }));
+  await advance(30_100);
+  expect(screen.getByText(/Não foi possível confirmar o conteúdo atual/)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Fechar" })).toBeEnabled();
+  expect(api.restoreSceneVersion).not.toHaveBeenCalled();
+});
+
 test("a restore the server never answered in time asks to check the scene, which is read again", async () => {
   await openEditor();
   api.restoreSceneVersion.mockImplementation(async () => {
@@ -486,7 +521,7 @@ test("a restore the server never answered in time asks to check the scene, which
     throw new DOMException("Synthetic timeout", "TimeoutError");
   });
   await startRestore();
-  expect(await screen.findByRole("alert")).toHaveTextContent("O servidor não respondeu a tempo");
+  expect(await screen.findByRole("alert")).toHaveTextContent("O servidor não respondeu a tempo, e o resultado não pôde ser confirmado. Confira o texto da cena");
   await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto restaurado"));
 });
 

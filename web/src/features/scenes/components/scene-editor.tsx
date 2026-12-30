@@ -39,6 +39,9 @@ const METADATA_FORM_ID = "scene-metadata-form";
 const PLANNING_FORM_ID = "scene-planning-form";
 const CONTENT_AUTOSAVE_DELAY_MS = 1200;
 const PLANNING_PANEL_STORAGE_KEY = "iwrite.scenePlanningPanelOpen";
+// Both need the author to look at the scene first; where to look depends on what the new read shows.
+const RESTORE_TIMED_OUT = "O servidor não respondeu a tempo, e o resultado não pôde ser confirmado.";
+const RESTORE_CONFLICT = "A cena mudou no servidor, e a versão não foi restaurada.";
 
 type SceneEditorProps = {
   bookId: string;
@@ -897,14 +900,15 @@ export function SceneEditor({
       // A save that failed before the request left says nothing about the restore.
       if (unseenOutcome === "unknown" && isRestoreRefusal(error)) unseenOutcome = "refused";
       if (canApplyWorkflow()) {
-        if ((error as { name?: unknown } | null)?.name === "TimeoutError") {
+        if (["TimeoutError", "AbortError"].includes(String((error as { name?: unknown } | null)?.name))) {
           // The server may still apply it, or already did.
-          setRestoreError("O servidor não respondeu a tempo, e o resultado não pôde ser confirmado. Confira o texto da cena antes de tentar novamente.");
+          setRestoreError(RESTORE_TIMED_OUT);
           void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
           refreshRestoredSceneReaders(targetSceneId);
         } else if (error instanceof ApiError && error.status === 409) {
-          // Without the newer revision, every new attempt would be refused as well.
-          setRestoreError("A cena mudou no servidor, e a versão não foi restaurada. Confira o texto da cena antes de tentar novamente.");
+          // Without the newer revision, every new attempt would be refused as well. Local text keeps
+          // the old one on purpose, until the author has compared both.
+          setRestoreError(RESTORE_CONFLICT);
           void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
         } else {
           setRestoreError("Não foi possível restaurar. Recarregue a cena e tente novamente.");
@@ -1047,6 +1051,11 @@ export function SceneEditor({
         ? "saved"
         : contentSyncState;
 
+  const restoreErrorMessage = restoreError === RESTORE_TIMED_OUT || restoreError === RESTORE_CONFLICT
+    ? `${restoreError} ${pendingRemoteContentRevision !== null
+        ? "Seu texto local foi mantido. Feche o histórico e use Comparar versões antes de tentar novamente."
+        : "Confira o texto da cena antes de tentar novamente."}`
+    : restoreError;
   const restoreNoticeMessage = restoreNotice
     ? getRestoreNoticeMessage(restoreNotice, {
         hasLocalText: hasUnsavedContent || recoverableDrafts.length > 0,
@@ -1228,7 +1237,7 @@ export function SceneEditor({
           contentSaveInFlight={contentMutation.isPending && activeContentMutationSceneId === scene.id}
           restoreDisabled={restoreWorkflowPending || restoreRunningElsewhere}
           restorePending={restoreWorkflowPending}
-          restoreError={restoreError}
+          restoreError={restoreErrorMessage}
           restoreNotice={restoreNoticeMessage}
           onClose={() => {
             if (!restoreRunningElsewhere) clearRestoreNotice(restoreNotice);
