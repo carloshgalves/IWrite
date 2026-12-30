@@ -1,6 +1,14 @@
 "use client";
 
 /**
+ * - `running`: some editor of this tab is still working on it, even one the author has left.
+ * - `not-sent`: it stopped before the request left, so the version is certainly not restored.
+ * - `restored`: the server confirmed it, but no editor was there to show it.
+ * - `unknown`: the request left and its answer was lost or refused.
+ */
+export type RestoreOutcome = "running" | "not-sent" | "restored" | "unknown";
+
+/**
  * A restore whose outcome the author has not seen yet. A failed session check discards the whole
  * protected tree, so this cannot live in the editor. It stays in this tab's memory and holds only
  * identifiers: never manuscript text, and nothing that grants or proves access.
@@ -9,36 +17,51 @@ export type RestoreNotice = {
   readonly scope: string;
   readonly bookId: string;
   readonly sceneId: string;
-  /** Before the request leaves, the version is certainly not restored; afterwards it is unknown. */
-  readonly requested: boolean;
+  readonly outcome: RestoreOutcome;
   /** The author chose to discard local text, which stays in place until the restore is confirmed. */
   readonly keepsLocalText: boolean;
 };
 
-let current: RestoreNotice | null = null;
+// One per scene: restoring another scene must not silence this one.
+const notices = new Map<string, RestoreNotice>();
 const listeners = new Set<() => void>();
 
-function set(next: RestoreNotice | null): void {
-  if (current === next) return;
-  current = next;
-  listeners.forEach(listener => listener());
+function keyOf(scope: string, bookId: string, sceneId: string) { return JSON.stringify([scope, bookId, sceneId]); }
+function noticeKey(notice: RestoreNotice) { return keyOf(notice.scope, notice.bookId, notice.sceneId); }
+function notify() { listeners.forEach(listener => listener()); }
+
+export function readRestoreNotice(scope: string, bookId: string, sceneId: string): RestoreNotice | null {
+  return notices.get(keyOf(scope, bookId, sceneId)) ?? null;
 }
 
-export function readRestoreNotice(): RestoreNotice | null { return current; }
+export function startRestoreNotice(notice: Omit<RestoreNotice, "outcome">): RestoreNotice {
+  const started: RestoreNotice = { ...notice, outcome: "running" };
+  notices.set(noticeKey(started), started);
+  notify();
+  return started;
+}
 
-export function recordRestoreNotice(notice: RestoreNotice): RestoreNotice {
-  set(notice);
-  return notice;
+/** Applies only while the given notice stands: one ended by another account never comes back. */
+export function settleRestoreNotice(notice: RestoreNotice, outcome: Exclude<RestoreOutcome, "running">): void {
+  if (notices.get(noticeKey(notice)) !== notice) return;
+  notices.set(noticeKey(notice), { ...notice, outcome });
+  notify();
 }
 
 /** Removes only the given notice: an older restore must not silence a newer one. */
 export function clearRestoreNotice(notice: RestoreNotice | null): void {
-  if (notice && current === notice) set(null);
+  if (!notice || notices.get(noticeKey(notice)) !== notice) return;
+  notices.delete(noticeKey(notice));
+  notify();
 }
 
-/** Another account or workspace ends it. A missing session does not: the same author may return. */
+/** Another account or workspace ends them. A missing session does not: the same author may return. */
 export function adoptRestoreNoticeScope(scope: string | null): void {
-  if (scope && current && current.scope !== scope) set(null);
+  if (!scope) return;
+  const ended = Array.from(notices.entries()).filter(([, notice]) => notice.scope !== scope);
+  if (!ended.length) return;
+  ended.forEach(([key]) => notices.delete(key));
+  notify();
 }
 
 export function subscribeRestoreNotice(listener: () => void): () => void {

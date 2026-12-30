@@ -11,6 +11,9 @@ import { queryKeys } from "@/lib/query/keys";
 
 export type SceneVersionRestoreMode = "RESTORE" | "SAVE_AND_RESTORE" | "DISCARD_AND_RESTORE";
 
+/** What became of an earlier restore of this scene, or that it is still running. */
+export type SceneRestoreNoticeMessage = { variant: "info" | "success" | "error"; text: string };
+
 type SceneVersionHistoryPanelProps = {
   sceneId: string;
   hasUnsavedContent: boolean;
@@ -18,6 +21,7 @@ type SceneVersionHistoryPanelProps = {
   restoreDisabled: boolean;
   restorePending: boolean;
   restoreError: string | null;
+  restoreNotice?: SceneRestoreNoticeMessage | null;
   onClose: () => void;
   onRestoreVersion: (versionId: string, mode: SceneVersionRestoreMode) => Promise<void>;
 };
@@ -41,6 +45,7 @@ export function SceneVersionHistoryPanel({
   restoreDisabled,
   restorePending,
   restoreError,
+  restoreNotice = null,
   onClose,
   onRestoreVersion,
 }: SceneVersionHistoryPanelProps) {
@@ -303,7 +308,8 @@ export function SceneVersionHistoryPanel({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-h-6 min-w-0 break-words">
-                {restoreError ? <FeedbackMessage variant="error">{restoreError}</FeedbackMessage> : null}
+                {restoreError ? <FeedbackMessage variant="error">{restoreError}</FeedbackMessage>
+                  : restoreNotice ? <FeedbackMessage variant={restoreNotice.variant}>{restoreNotice.text}</FeedbackMessage> : null}
                 {restorePending ? <p role="status" aria-label="Estado da restauração" className="text-sm text-ink-muted">Restaurando...</p> : null}
               </div>
               <Button

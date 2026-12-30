@@ -18,14 +18,14 @@ import { SceneEditorHeader, type ContentSaveStatus } from "@/features/scenes/com
 import { SceneEmptyState } from "@/features/scenes/components/scene-empty-state";
 import { SceneMetadataForm } from "@/features/scenes/components/scene-metadata-form";
 import { ScenePlanningPanel } from "@/features/scenes/components/scene-planning-panel";
-import { SceneVersionHistoryPanel, type SceneVersionRestoreMode } from "@/features/scenes/components/scene-version-history-panel";
+import { SceneVersionHistoryPanel, type SceneRestoreNoticeMessage, type SceneVersionRestoreMode } from "@/features/scenes/components/scene-version-history-panel";
 import { applySceneMutationResponse, updateSceneProjection } from "@/features/scenes/cache/apply-scene-mutation-response";
 import type { Scene, SceneStatus, SceneVersionSource } from "@/features/scenes/types";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 import { ApiError } from "@/lib/api/client";
 import { clearSceneDrafts, draftEpoch, listDrafts, removeDraft, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
-import { clearRestoreNotice, readRestoreNotice, recordRestoreNotice, subscribeRestoreNotice, type RestoreNotice } from "@/features/scenes/restore-notice";
+import { clearRestoreNotice, readRestoreNotice, settleRestoreNotice, startRestoreNotice, subscribeRestoreNotice, type RestoreNotice } from "@/features/scenes/restore-notice";
 import { DraftRecoveryPanel } from "@/features/scenes/drafts/draft-recovery-panel";
 import { PrepareOfflineScene } from "@/features/offline/prepare-offline-scene";
 import type { Book } from "@/features/books/types";
@@ -154,10 +154,19 @@ export function SceneEditor({
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreWorkflowPending, setRestoreWorkflowPending] = useState(false);
   const restoreWorkflowRef = useRef<symbol | null>(null);
-  const lastRestoreNotice = useSyncExternalStore(subscribeRestoreNotice, readRestoreNotice, () => null);
+  const mountedRef = useRef(false);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const sceneRestoreNotice = useSyncExternalStore(
+    subscribeRestoreNotice,
+    () => sceneId ? readRestoreNotice(draftScope ?? "", bookId, sceneId) : null,
+    () => null
+  );
   // While this editor still runs the restore, its own progress and result are what the author sees.
-  const restoreNotice = lastRestoreNotice && !restoreWorkflowPending && lastRestoreNotice.scope === (draftScope ?? "") &&
-    lastRestoreNotice.bookId === bookId && lastRestoreNotice.sceneId === sceneId ? lastRestoreNotice : null;
+  const restoreNotice = restoreWorkflowPending ? null : sceneRestoreNotice;
+  const restoreRunningElsewhere = restoreNotice?.outcome === "running";
   const shellScroll = useSceneScrollRestoration<HTMLElement>(
     bookId,
     sceneId,
@@ -812,12 +821,15 @@ export function SceneEditor({
 
     const workflow = Symbol("restore-workflow");
     restoreWorkflowRef.current = workflow;
-    const ownsWorkflow = () => restoreWorkflowRef.current === workflow && activeSceneIdRef.current === targetSceneId;
+    // Leaving the editor ends the workflow like choosing another scene does: nothing more is sent,
+    // and no outcome counts as shown.
+    const ownsWorkflow = () => mountedRef.current && restoreWorkflowRef.current === workflow && activeSceneIdRef.current === targetSceneId;
     const canApplyWorkflow = () => ownsWorkflow() && isSessionValidationCurrent(sessionGeneration);
     // Recorded before anything can be interrupted: this editor may not exist when the answer comes.
-    let notice = recordRestoreNotice({
-      scope: draftScope ?? "", bookId, sceneId: targetSceneId, requested: false, keepsLocalText: mode === "DISCARD_AND_RESTORE",
+    const notice = startRestoreNotice({
+      scope: draftScope ?? "", bookId, sceneId: targetSceneId, keepsLocalText: mode === "DISCARD_AND_RESTORE",
     });
+    let unseenOutcome: "not-sent" | "restored" | "unknown" = "not-sent";
     setRestoreWorkflowPending(true);
     cancelQueuedAutosaves();
 
@@ -849,13 +861,15 @@ export function SceneEditor({
 
       const contentBeforeRestore = currentContentJsonRef.current;
       const textBeforeRestore = currentContentTextRef.current;
-      notice = recordRestoreNotice({ ...notice, requested: true });
+      unseenOutcome = "unknown";
       const restoredScene = await restoreMutation.mutateAsync({
         targetSceneId,
         versionId,
         expectedContentRevision,
         operationId: crypto.randomUUID(),
       });
+      // An answer that crossed a session check does not prove which session it belongs to.
+      if (isSessionValidationCurrent(sessionGeneration)) unseenOutcome = "restored";
       if (!canApplyWorkflow()) return;
       if (currentContentJsonRef.current !== contentBeforeRestore || currentContentTextRef.current !== textBeforeRestore) {
         setRestoreError("O conteúdo local mudou durante a restauração. Ele foi preservado; compare com a cena no servidor antes de continuar.");
@@ -879,8 +893,18 @@ export function SceneEditor({
         setRestoreError("Não foi possível restaurar. Recarregue a cena e tente novamente.");
       }
     } finally {
-      // The outcome was shown. Otherwise the notice stays until the author acknowledges it.
-      if (canApplyWorkflow()) clearRestoreNotice(notice);
+      if (canApplyWorkflow()) {
+        clearRestoreNotice(notice);
+      } else {
+        // Nobody saw the outcome: the notice stays until the author acknowledges it. The server may
+        // hold newer text than any editor or cache of this scene. A session check reads it again on
+        // its own, and an answer from before the check must not start reads under the next session.
+        if (unseenOutcome !== "not-sent" && isSessionValidationCurrent(sessionGeneration)) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
+          refreshRestoredSceneReaders(targetSceneId);
+        }
+        settleRestoreNotice(notice, unseenOutcome);
+      }
       // Reconciliation can preserve this mounted scene while invalidating the response.
       // Release only this operation's busy state, independently of session generation.
       if (ownsWorkflow()) {
@@ -888,6 +912,12 @@ export function SceneEditor({
         setRestoreWorkflowPending(false);
       }
     }
+  }
+
+  function refreshRestoredSceneReaders(restoredSceneId: string) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.sceneVersions(restoredSceneId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.outline(bookId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.bookDashboard(bookId) });
   }
 
   function handleVersionRestored(restoredScene: Scene) {
@@ -916,9 +946,7 @@ export function SceneEditor({
     setIsHistoryOpen(false);
     setRestoreError(null);
     applyMutationResponse(restoredScene);
-    void queryClient.invalidateQueries({ queryKey: queryKeys.sceneVersions(restoredScene.id) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.outline(bookId) });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.bookDashboard(bookId) });
+    refreshRestoredSceneReaders(restoredScene.id);
   }
 
   function handleDeleteScene(sceneTitle: string) {
@@ -999,7 +1027,11 @@ export function SceneEditor({
         : contentSyncState;
 
   const restoreNoticeMessage = restoreNotice
-    ? getRestoreNoticeMessage(restoreNotice, hasUnsavedContent || recoverableDrafts.length > 0)
+    ? getRestoreNoticeMessage(restoreNotice, {
+        hasLocalText: hasUnsavedContent || recoverableDrafts.length > 0,
+        // Only then does the recovery panel put the server text next to the local one.
+        canCompare: pendingRemoteContentRevision !== null || recoverableDrafts.length > 0,
+      })
     : null;
 
   return (
@@ -1035,8 +1067,14 @@ export function SceneEditor({
 
         {restoreNoticeMessage && !isHistoryOpen ? (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-4 py-3 md:px-7">
-            <FeedbackMessage variant="error" className="min-w-0 flex-1 basis-72">{restoreNoticeMessage}</FeedbackMessage>
-            <Button type="button" size="sm" variant="secondary" onClick={() => clearRestoreNotice(restoreNotice)}>Entendi</Button>
+            <FeedbackMessage variant={restoreNoticeMessage.variant} className="min-w-0 flex-1 basis-72">{restoreNoticeMessage.text}</FeedbackMessage>
+            {restoreRunningElsewhere ? null : (
+              <Button type="button" size="sm" variant="secondary" onClick={event => {
+                // The button leaves with the notice: keep the keyboard position in the scene.
+                event.currentTarget.closest("section")?.focus({ preventScroll: true });
+                clearRestoreNotice(restoreNotice);
+              }}>Entendi</Button>
+            )}
           </div>
         ) : null}
 
@@ -1166,11 +1204,12 @@ export function SceneEditor({
           sceneId={scene.id}
           hasUnsavedContent={hasUnsavedContent}
           contentSaveInFlight={contentMutation.isPending && activeContentMutationSceneId === scene.id}
-          restoreDisabled={restoreWorkflowPending}
+          restoreDisabled={restoreWorkflowPending || restoreRunningElsewhere}
           restorePending={restoreWorkflowPending}
-          restoreError={restoreError ?? restoreNoticeMessage}
+          restoreError={restoreError}
+          restoreNotice={restoreNoticeMessage}
           onClose={() => {
-            clearRestoreNotice(restoreNotice);
+            if (!restoreRunningElsewhere) clearRestoreNotice(restoreNotice);
             setIsHistoryOpen(false);
           }}
           onRestoreVersion={handleRestoreVersion}
@@ -1180,14 +1219,35 @@ export function SceneEditor({
   );
 }
 
-function getRestoreNoticeMessage(notice: RestoreNotice, hasLocalText: boolean) {
-  if (!notice.requested) {
-    return "A versão não foi restaurada, porque a operação foi interrompida antes do envio. Tente novamente.";
+function getRestoreNoticeMessage(
+  notice: RestoreNotice,
+  { hasLocalText, canCompare }: { hasLocalText: boolean; canCompare: boolean }
+): SceneRestoreNoticeMessage {
+  const keptLocalText = notice.keepsLocalText && hasLocalText;
+  switch (notice.outcome) {
+    case "running":
+      return { variant: "info", text: "Uma restauração desta cena ainda está em andamento. Aguarde o resultado." };
+    case "not-sent":
+      return { variant: "error", text: "A versão não foi restaurada, porque a operação foi interrompida antes do envio. Tente novamente." };
+    case "restored":
+      return {
+        variant: "success",
+        text: keptLocalText && canCompare
+          ? "A versão foi restaurada depois que você saiu desta cena. Seu texto local foi mantido. Compare-o com o texto no servidor."
+          : "A versão foi restaurada depois que você saiu desta cena.",
+      };
+    case "unknown": {
+      // The response was lost, not refused: the server may have applied it.
+      const lost = "A restauração foi interrompida, e o resultado não pôde ser confirmado.";
+      if (!keptLocalText) return { variant: "error", text: `${lost} Confira o texto da cena antes de tentar novamente.` };
+      return {
+        variant: "error",
+        text: canCompare
+          ? `${lost} Seu texto local foi mantido. Compare-o com o texto no servidor antes de tentar novamente.`
+          : `${lost} Seu texto local foi mantido e pode ser salvo automaticamente. Para trocá-lo, restaure a versão novamente.`,
+      };
+    }
   }
-  // The response was lost, not refused: the server may have applied it.
-  return notice.keepsLocalText && hasLocalText
-    ? "A restauração foi interrompida, e o resultado não pôde ser confirmado. Seu texto local foi mantido. Compare-o com o texto no servidor antes de tentar novamente."
-    : "A restauração foi interrompida, e o resultado não pôde ser confirmado. Confira o texto da cena antes de tentar novamente.";
 }
 
 function getPlanningSummary(scene: Scene) {

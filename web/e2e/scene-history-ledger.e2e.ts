@@ -212,6 +212,54 @@ test("a restore interrupted by a failed session check is still announced after r
   await expect(notice).toHaveCount(0);
 });
 
+for (const outcome of ["applied", "refused"] as const) {
+  test(`leaving the scene with Back during a restore still reports that it was ${outcome}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const seeded = await createSeededBook(page.request, uniqueSuffix());
+    const older = "older recoverable words";
+    const newer = "newer persisted replacement";
+    const scene = await updateSceneContent(page.request, seeded.scene.id, older, seeded.scene.contentRevision, "MANUAL_SAVE");
+    await updateSceneContent(page.request, seeded.scene.id, newer, scene.contentRevision, "MANUAL_SAVE");
+    const elsewhere = "words of the neighbouring scene";
+    const neighbour = await createScene(page.request, seeded.chapter.id, "Neighbouring scene", elsewhere);
+    const editor = page.getByTestId("scene-content-editor");
+
+    await openScene(page, seeded.book.id, neighbour.id, seeded.book.title);
+    await page.getByRole("button", { name: seeded.scene.title }).first().click();
+    await expect(editor).toContainText(newer);
+    await page.getByRole("button", { name: "Histórico", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+    await dialog.getByRole("button").filter({ hasText: older }).click();
+    await dialog.getByRole("button", { name: "Restaurar versão" }).click();
+
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    await page.route("**/versions/*/restore", async route => {
+      await answered;
+      if (outcome === "applied") await route.continue();
+      else await route.fulfill({ status: 500, json: {} });
+    });
+    await Promise.all([
+      page.waitForRequest("**/versions/*/restore"),
+      dialog.getByRole("button", { name: "Confirmar restauração" }).click(),
+    ]);
+    await page.goBack();
+    await expect(editor).toContainText(elsewhere);
+    await expect(dialog).toHaveCount(0);
+    await page.goForward();
+    await expect(editor).toContainText(newer);
+    await expect(page.getByText(/Uma restauração desta cena ainda está em andamento/)).toBeVisible();
+
+    answer();
+    await expect(page.getByText(outcome === "applied"
+      ? "A versão foi restaurada depois que você saiu desta cena."
+      : /o resultado não pôde ser confirmado/)).toBeVisible();
+    await expect(editor).toContainText(outcome === "applied" ? older : newer);
+    await page.getByRole("button", { name: "Entendi" }).press("Enter");
+    await expect(page.getByRole("region", { name: "Área de leitura da cena" })).toBeFocused();
+  });
+}
+
 test("history finishes loading after a window switch interrupts it", async ({ page }) => {
   const seeded = await createSeededBook(page.request, uniqueSuffix());
   const marker = "recoverable history marker";

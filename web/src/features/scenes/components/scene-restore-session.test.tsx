@@ -5,6 +5,7 @@ import { SessionGuard } from "@/features/auth/components/session-guard";
 import { SceneEditor } from "@/features/scenes/components/scene-editor";
 import type { Scene } from "@/features/scenes/types";
 import { ApiError } from "@/lib/api/client";
+import { adoptRestoreNoticeScope, settleRestoreNotice, startRestoreNotice } from "@/features/scenes/restore-notice";
 import { sceneForPlanning } from "@/test/fixtures";
 
 // Real provider, guard, editor and history: only a full session check can remount the editor.
@@ -33,6 +34,7 @@ const version = {
   id: "version-1", sceneId: sceneForPlanning.id, originalSceneId: sceneForPlanning.id, sceneTitleSnapshot: "Cena",
   source: "MANUAL_SAVE", wordCount: 2, createdAt: "2026-06-08T10:00:00Z", contentTextPreview: "Prévia sintética",
 };
+const otherScene: Scene = { ...sceneForPlanning, id: "scene-other", title: "Outra cena", canEditContent: true, contentRevision: 1, contentText: "Texto da outra cena" };
 let serverScene: Scene;
 let finishRestore: (applied: boolean) => void;
 
@@ -40,8 +42,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   sessionStorage.clear();
+  // The notices live in the module: no test may inherit one from the test before it.
+  adoptRestoreNoticeScope("synthetic-scope-none");
   serverScene = { ...sceneForPlanning, canEditContent: true, contentRevision: 3, contentText: "Texto original" };
-  api.getScene.mockImplementation(async () => ({ ...serverScene }));
+  api.getScene.mockImplementation(async (id: string) => ({ ...(id === otherScene.id ? otherScene : serverScene) }));
   api.listSceneVersions.mockImplementation(async () => ({ items: [version], page: 0, size: 20, hasNext: false }));
   api.getSceneVersion.mockImplementation(async () => ({ ...version, contentJson: null, contentText: "Texto antigo" }));
   api.restoreSceneVersion.mockImplementation(() => new Promise((resolve, reject) => {
@@ -63,12 +67,29 @@ async function switchWindow() {
   act(() => { window.dispatchEvent(new Event("blur")); });
   await act(async () => { window.dispatchEvent(new Event("focus")); });
 }
+function app(sceneId: string | null, bookId = "book-1") {
+  return <QueryProvider><SessionGuard>
+    {sceneId ? <SceneEditor bookId={bookId} sceneId={sceneId} canMutateStructure onSceneDeleted={vi.fn()} /> : <p>Fora do editor</p>}
+  </SessionGuard></QueryProvider>;
+}
+let show: (sceneId: string | null, bookId?: string) => void;
 async function openEditor() {
-  render(<QueryProvider><SessionGuard>
-    <SceneEditor bookId="book-1" sceneId={sceneForPlanning.id} canMutateStructure onSceneDeleted={vi.fn()} />
-  </SessionGuard></QueryProvider>);
+  const view = render(app(sceneForPlanning.id));
+  show = (sceneId, bookId) => view.rerender(app(sceneId, bookId));
   return screen.findByLabelText("Editor sintético");
 }
+/** Browser history can leave the scene behind the open dialog: to another scene, or out of the editor. */
+async function leaveTo(place: "another scene" | "another page") {
+  show(place === "another scene" ? otherScene.id : null);
+  if (place === "another scene") await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto da outra cena"));
+  else expect(screen.getByText("Fora do editor")).toBeVisible();
+}
+async function comeBack() {
+  show(sceneForPlanning.id);
+  await waitFor(() => expect(screen.getByLabelText("Editor sintético")).not.toHaveValue("Texto da outra cena"));
+}
+const RUNNING = /Uma restauração desta cena ainda está em andamento/;
+const PLACES = ["another scene", "another page"] as const;
 async function openRestorePrompt() {
   fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
   const restore = await screen.findByRole("button", { name: "Restaurar versão" });
@@ -97,6 +118,7 @@ describe("a restore interrupted by a session check", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Confira o texto da cena antes de tentar novamente");
     fireEvent.click(screen.getByRole("button", { name: "Entendi" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Área de leitura da cena" })).toHaveFocus();
   });
 
   test("still warns when the scene cannot be read again after the restore answered", async () => {
@@ -164,13 +186,167 @@ describe("a restore interrupted by a session check", () => {
     expect(screen.queryByText(/restauração foi interrompida/)).not.toBeInTheDocument();
   });
 
+  test("does not send the author to a comparison that is not on screen", async () => {
+    fireEvent.change(await openEditor(), { target: { value: "Texto local" } });
+    await startRestore("Descartar alterações locais e restaurar");
+    await switchWindow();
+    await act(async () => finishRestore(false));
+
+    // The scene was read again and nothing changed there, so there is no newer text to compare.
+    const notice = await screen.findByText(/Seu texto local foi mantido/);
+    expect(notice).toHaveTextContent("pode ser salvo automaticamente");
+    expect(notice).not.toHaveTextContent("Compare");
+    expect(screen.queryByRole("button", { name: "Comparar versões" })).not.toBeInTheDocument();
+  });
+
+  test("stays hidden from an editor of another account", async () => {
+    await openEditor();
+    const target = { bookId: "book-1", sceneId: sceneForPlanning.id, keepsLocalText: false };
+    act(() => settleRestoreNotice(startRestoreNotice({ ...target, scope: "synthetic-scope-b" }), "unknown"));
+    expect(screen.queryByText(/restauração foi interrompida/)).not.toBeInTheDocument();
+    act(() => settleRestoreNotice(startRestoreNotice({ ...target, scope: session.draftScope }), "unknown"));
+    expect(screen.getByText(/restauração foi interrompida/)).toBeVisible();
+  });
+
+  test("survives a session that ended, for the same author to see after signing in", async () => {
+    await openEditor();
+    await startRestore();
+    authApi.fetchSession.mockImplementation(async () => null);
+    await switchWindow();
+    await act(async () => finishRestore(true));
+    await advance(100);
+    expect(screen.queryByLabelText("Editor sintético")).not.toBeInTheDocument();
+
+    authApi.fetchSession.mockImplementation(async () => ({ ...session }));
+    await switchWindow();
+    await advance(100);
+    expect(await screen.findByLabelText("Editor sintético")).toBeVisible();
+    expect(screen.getByText(/Confira o texto da cena antes de tentar novamente/)).toBeVisible();
+  });
+
   test("a restore whose outcome is shown leaves no notice behind", async () => {
     await openEditor();
     await startRestore();
+    // Its own dialog already reports the progress.
+    expect(screen.getByRole("status", { name: "Estado da restauração" })).toBeVisible();
+    expect(screen.queryByText(RUNNING)).not.toBeInTheDocument();
     await act(async () => finishRestore(true));
     await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto restaurado"));
-    expect(screen.queryByText(/restauração foi interrompida/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/restauração foi interrompida|A versão foi restaurada/)).not.toBeInTheDocument();
   });
+});
+
+describe("a restore the author walks away from", () => {
+  test.each(PLACES)("shows the restored text when it finishes after a visit to %s", async place => {
+    await openEditor();
+    await startRestore();
+    await leaveTo(place);
+    await comeBack();
+    expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto original");
+    expect(screen.getByText(RUNNING)).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => finishRestore(true));
+    await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto restaurado"));
+    expect(screen.queryByText(RUNNING)).not.toBeInTheDocument();
+    expect(screen.getByText(/A versão foi restaurada depois que você saiu desta cena/)).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  test.each(PLACES)("shows the restored text when it finishes during a visit to %s", async place => {
+    await openEditor();
+    await startRestore();
+    await leaveTo(place);
+    await act(async () => finishRestore(true));
+    expect(screen.queryByText(/A versão foi restaurada/)).not.toBeInTheDocument();
+    await comeBack();
+    await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto restaurado"));
+    expect(screen.getByText(/A versão foi restaurada depois que você saiu desta cena/)).toBeVisible();
+  });
+
+  test.each(PLACES)("still reports a failure that arrives during a visit to %s", async place => {
+    await openEditor();
+    await startRestore();
+    await leaveTo(place);
+    await act(async () => finishRestore(false));
+    await comeBack();
+    expect(await screen.findByRole("alert")).toHaveTextContent("o resultado não pôde ser confirmado");
+  });
+
+  test.each(PLACES)("never says that nothing was restored while it still runs, after a visit to %s", async place => {
+    let finishSave!: () => void;
+    api.updateSceneContent.mockImplementation(() => new Promise(resolve => {
+      finishSave = () => {
+        serverScene = { ...serverScene, contentRevision: 4, contentText: "Texto local", contentJson: JSON.stringify({ text: "Texto local" }) };
+        resolve({ ...serverScene });
+      };
+    }));
+    fireEvent.change(await openEditor(), { target: { value: "Texto local" } });
+    await openRestorePrompt();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar alterações e restaurar" }));
+    await waitFor(() => expect(api.updateSceneContent).toHaveBeenCalledTimes(1));
+    await leaveTo(place);
+    await comeBack();
+    expect(screen.getByText(RUNNING)).toBeVisible();
+    expect(screen.queryByText(/A versão não foi restaurada/)).not.toBeInTheDocument();
+
+    await act(async () => finishSave());
+    await advance(100);
+    expect(screen.getByText(/A versão não foi restaurada/)).toBeVisible();
+    expect(api.restoreSceneVersion).not.toHaveBeenCalled();
+  });
+
+  test("cannot be started twice for the same scene, nor dismissed before it ends", async () => {
+    await openEditor();
+    await startRestore();
+    await leaveTo("another scene");
+    await comeBack();
+    expect(screen.queryByRole("button", { name: "Entendi" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
+    await waitFor(() => expect(screen.getByLabelText("Prévia da versão")).toHaveTextContent("Texto antigo"));
+    expect(screen.getByRole("button", { name: "Restaurar versão" })).toBeDisabled();
+    expect(screen.getByRole("dialog")).toHaveTextContent(RUNNING);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+
+    await act(async () => finishRestore(false));
+    expect(await screen.findByRole("alert")).toHaveTextContent("o resultado não pôde ser confirmado");
+  });
+
+  test("keeps its notice, only in its own scene and book, while another scene is restored", async () => {
+    await openEditor();
+    await startRestore();
+    await leaveTo("another scene");
+    await act(async () => finishRestore(false));
+    expect(screen.queryByText(/o resultado não pôde ser confirmado/)).not.toBeInTheDocument();
+
+    api.restoreSceneVersion.mockImplementationOnce(async () => ({ ...otherScene, contentRevision: 2, contentText: "Outra restaurada" }));
+    await openRestorePrompt();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar restauração" }));
+    await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Outra restaurada"));
+
+    show(sceneForPlanning.id, "book-2");
+    await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto original"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    show(sceneForPlanning.id);
+    expect(await screen.findByRole("alert")).toHaveTextContent("o resultado não pôde ser confirmado");
+  });
+});
+
+test("a preview interrupted after the history was denied is not read again", async () => {
+  api.listSceneVersions.mockImplementation(async (_id: string, page: number) => {
+    if (page) throw new ApiError("Synthetic denial", 403);
+    return { items: [version], page: 0, size: 20, hasNext: true };
+  });
+  await openEditor();
+  api.getSceneVersion.mockImplementation(() => new Promise(() => undefined));
+  fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
+  await screen.findByText("Carregando prévia...");
+  fireEvent.click(screen.getByRole("button", { name: "Carregar versões anteriores" }));
+  await screen.findByText("Não foi possível carregar o histórico.");
+  await switchWindow();
+  await advance(100);
+  expect(screen.getByText("Não foi possível carregar o histórico.")).toBeVisible();
+  expect(api.getSceneVersion).toHaveBeenCalledTimes(1);
 });
 
 test.each(["first", "second"])("history loads after a window switch interrupts its %s opening", async opening => {

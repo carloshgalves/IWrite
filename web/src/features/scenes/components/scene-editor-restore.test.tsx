@@ -3,12 +3,13 @@ import React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { SceneEditor } from "@/features/scenes/components/scene-editor";
-import type { SceneVersionRestoreMode } from "@/features/scenes/components/scene-version-history-panel";
+import type { SceneRestoreNoticeMessage, SceneVersionRestoreMode } from "@/features/scenes/components/scene-version-history-panel";
 import { sceneForPlanning } from "@/test/fixtures";
 import { renderWithClient } from "@/test/test-utils";
 import { beginSessionValidation, endSessionValidation } from "@/features/auth/session-validation";
 import { queryKeys } from "@/lib/query/keys";
 import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
+import { adoptRestoreNoticeScope } from "@/features/scenes/restore-notice";
 import { listDrafts } from "@/features/scenes/drafts/draft-store";
 
 const mocks = vi.hoisted(() => ({
@@ -59,14 +60,17 @@ vi.mock("@/features/scenes/components/scene-version-history-panel", () => ({
     contentSaveInFlight,
     restorePending,
     restoreError,
+    restoreNotice,
   }: {
     contentSaveInFlight: boolean;
     restorePending: boolean;
     restoreError: string | null;
+    restoreNotice?: SceneRestoreNoticeMessage | null;
     onRestoreVersion: (versionId: string, mode: SceneVersionRestoreMode) => Promise<void>;
   }) => (
     <div>
       {restoreError && <p role="alert">{restoreError}</p>}
+      {restoreNotice && <p role={restoreNotice.variant === "error" ? "alert" : "status"}>{restoreNotice.text}</p>}
       <button type="button" disabled={restorePending} onClick={() => void onRestoreVersion("version-1", "RESTORE")}>
         Restore clean
       </button>
@@ -91,6 +95,7 @@ async function crossSessionCheck(settle: () => void) {
 
 describe("SceneEditor restore orchestration", () => {
   beforeEach(() => {
+    adoptRestoreNoticeScope("synthetic-scope-none");
     localStorage.clear();
     vi.clearAllMocks();
     mocks.randomUUID.mockReset();
