@@ -1,8 +1,9 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { OutlineSidebar } from "@/features/outline/components/outline-sidebar";
 import type { BookOutline } from "@/features/outline/types";
 import { renderWithClient } from "@/test/test-utils";
+import { queryKeys } from "@/lib/query/keys";
 
 const mocks = vi.hoisted(() => ({ getOutline: vi.fn() }));
 
@@ -64,7 +65,9 @@ describe("OutlineSidebar selected scene visibility (#249)", () => {
     Object.defineProperty(HTMLElement.prototype, "clientHeight", {
       configurable: true,
       get(this: HTMLElement) {
-        return this.getAttribute("data-testid") === "outline-scrollport" ? 200 : baseClientHeight?.call(this) ?? 0;
+        return this.getAttribute("data-testid") === "outline-scrollport"
+          ? this.closest("[hidden]") ? 0 : 200
+          : baseClientHeight?.call(this) ?? 0;
       },
     });
     mocks.getOutline.mockResolvedValue(outline);
@@ -85,13 +88,14 @@ describe("OutlineSidebar selected scene visibility (#249)", () => {
     }
   });
 
-  function mount(selectedSceneId: string | null) {
-    return <OutlineSidebar
+  function mount(selectedSceneId: string | null, isVisible = true) {
+    return <div hidden={!isVisible}><OutlineSidebar
       bookId="book-large"
+      isVisible={isVisible}
       selectedSceneId={selectedSceneId}
       canMutateStructure={false}
       onSelectScene={vi.fn()}
-    />;
+    /></div>;
   }
 
   test("reveals a deep-linked scene within the sidebar alone after async outline load", async () => {
@@ -103,6 +107,16 @@ describe("OutlineSidebar selected scene visibility (#249)", () => {
     // selected in the real tree without a user click or a remount of the editor.
     const selected = await screen.findByRole("button", { name: new RegExp(deepSceneTitle) });
     expect(selected).toHaveAttribute("aria-current", "location");
+    await waitFor(() => expect(scrollport.scrollTop).toBeGreaterThan(0));
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  test("reveals an initially hidden selection on leaving focus mode", async () => {
+    const view = renderWithClient(mount(deepSceneId, false));
+    const scrollport = await screen.findByTestId("outline-scrollport");
+    expect(scrollport.scrollTop).toBe(0);
+    view.rerender(mount(deepSceneId, true));
+    await screen.findByRole("button", { name: new RegExp(deepSceneTitle) });
     await waitFor(() => expect(scrollport.scrollTop).toBeGreaterThan(0));
     expect(window.scrollTo).not.toHaveBeenCalled();
   });
@@ -132,6 +146,28 @@ describe("OutlineSidebar selected scene visibility (#249)", () => {
     const scrollport = await screen.findByTestId("outline-scrollport");
     expect(scrollport.scrollTop).toBe(0);
     expect(screen.queryByRole("button", { current: "location" })).not.toBeInTheDocument();
+    expect(window.scrollTo).not.toHaveBeenCalled();
+  });
+
+  test("refetch preserves a manually collapsed selected chapter and user scroll", async () => {
+    const view = renderWithClient(mount(deepSceneId));
+    const selected = await screen.findByRole("button", { name: new RegExp(deepSceneTitle) });
+    const scrollport = screen.getByTestId("outline-scrollport");
+    await waitFor(() => expect(scrollport.scrollTop).toBeGreaterThan(0));
+    const collapse = screen.getAllByRole("button", { name: "Recolher capítulo Chapter 12-2" })[0];
+    collapse.focus();
+    fireEvent.click(collapse);
+    scrollport.scrollTop = 55;
+
+    act(() => {
+      view.queryClient.setQueryData(queryKeys.outline(outline.id), { ...outline, wordCount: 123 });
+    });
+    await screen.findByText("123 palavras");
+
+    expect(screen.queryByRole("button", { name: new RegExp(deepSceneTitle) })).not.toBeInTheDocument();
+    expect(selected).not.toBeInTheDocument();
+    expect(collapse).toHaveFocus();
+    expect(scrollport.scrollTop).toBe(55);
     expect(window.scrollTo).not.toHaveBeenCalled();
   });
 });

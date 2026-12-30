@@ -28,7 +28,14 @@ A escolha de persistência, sincronização entre dispositivos e UX de mudança 
 
 ## Base visual aplicada aos catálogos
 
-Personagens foi aprovada pelo proprietário e serve de padrão; Itens e Localizações seguem a mesma linguagem. Dados sintéticos, 1440 × 900: Personagens [antes](./visual-foundation/personagens-antes.png) e [depois](./visual-foundation/personagens-depois.png), [Itens](./visual-foundation/itens-depois.png) e [Localizações](./visual-foundation/localizacoes-depois.png). As demais telas recebem as fontes e os botões, mas ainda não os cartões e títulos novos.
+Personagens foi aprovada pelo proprietário e serve de padrão; Itens e Localizações seguem a mesma linguagem. Dados sintéticos, 1440 × 900: Personagens [antes](./visual-foundation/personagens-antes.png) e [depois](./visual-foundation/personagens-depois.png), [Itens](./visual-foundation/itens-depois.png) e [Localizações](./visual-foundation/localizacoes-depois.png). As demais telas, exceto Cenas, recebem as fontes e os botões, mas ainda não os cartões e títulos novos.
+
+## Cenas
+
+[Cenas](./visual-foundation/cenas-depois.png) usa a mesma seleção clara, títulos em Literata e nomes de status em português (`SCENE_STATUS_LABELS`, `SECTION_TYPE_LABELS`). O amarelo de alerta fica reservado a texto que o servidor ainda não confirmou.
+
+- **Painel da estrutura:** recolhe e expande em 220 ms. O layout muda uma única vez, então o texto quebra e é reancorado uma vez; durante o movimento só há `transform`. Um segundo clique rápido continua da posição atual, e `prefers-reduced-motion` troca na hora.
+- **Proteção de sessão:** ao perder o foco, o conteúdo continua sendo escondido de forma síncrona até identidade e autoridade serem confirmadas. No lugar dele aparece uma tela neutra na cor do tema, sem dados de conta ou de livro, que some em 180 ms depois da confirmação. Manter o manuscrito visível nesse intervalo não é compatível com o isolamento entre contas e não foi adotado.
 
 ## Prova visual desta fatia
 

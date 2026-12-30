@@ -51,7 +51,7 @@ describe("outline drag previews", () => {
     render(<SectionDragPreview section={section} />);
 
     expect(screen.getByText("Parte 1")).toBeInTheDocument();
-    expectMetric("capitulos", 2);
+    expectMetric("capítulos", 2);
     expectMetric("cenas", 2);
     expectMetric("palavras", 700);
     expect(screen.queryByText("Capitulo escondido")).not.toBeInTheDocument();
@@ -71,7 +71,7 @@ describe("outline drag previews", () => {
     render(<SceneDragPreview scene={scene} />);
 
     expect(screen.getByText("Cena escondida")).toBeInTheDocument();
-    expect(screen.getByText("DRAFT")).toBeInTheDocument();
+    expect(screen.getByText("Rascunho")).toBeInTheDocument();
     expectMetric("palavras", 300);
   });
 });

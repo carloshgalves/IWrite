@@ -49,3 +49,12 @@ export function subscribeSessionValidation(listener: () => void): () => void {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 }
+/** Runs now, or once the check in progress has accepted a session. The caller confirms which one. */
+export function onceSessionValidated(run: () => void): void {
+  if (!isSessionValidationPending()) return run();
+  const unsubscribe = subscribeSessionValidation(() => {
+    if (isSessionValidationPending()) return;
+    unsubscribe();
+    run();
+  });
+}

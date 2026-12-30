@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@tiptap/react", () => ({
   useEditor: mocks.useEditor,
+  useEditorState: ({ editor, selector }: { editor: unknown; selector: (state: { editor: unknown }) => unknown }) => selector({ editor }),
   EditorContent: () => <div data-testid="editor-content" />,
 }));
 
@@ -45,8 +46,8 @@ describe("TiptapEditor toolbar", () => {
   test("renderiza botoes existentes e botoes de alinhamento com nomes acessiveis", () => {
     renderEditor();
 
-    expect(screen.getByRole("button", { name: "B" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "I" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Negrito" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Itálico" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Par.grafo/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /T.tulo/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Alinhar à esquerda" })).toBeInTheDocument();
@@ -67,7 +68,7 @@ describe("TiptapEditor toolbar", () => {
 
     renderEditor({ readOnly: true });
 
-    expect(screen.queryByRole("button", { name: "B" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Negrito" })).not.toBeInTheDocument();
     expect(mocks.useEditor).toHaveBeenCalledWith(expect.objectContaining({ editable: false }));
     // Never emitting an update: tiptap-editor-editable.test.tsx proves what that suppression buys.
     expect(editor.setEditable).toHaveBeenCalledWith(false, false);
@@ -81,7 +82,7 @@ describe("TiptapEditor toolbar", () => {
     const toolbar = screen.getByRole("toolbar", { name: "Ferramentas de escrita" });
     expect(toolbar).toHaveClass("sticky", "top-0", "z-20");
 
-    const bold = screen.getByRole("button", { name: "B" });
+    const bold = screen.getByRole("button", { name: "Negrito" });
     expect(fireEvent.mouseDown(bold)).toBe(false);
     fireEvent.click(bold);
 
@@ -97,6 +98,17 @@ describe("TiptapEditor toolbar", () => {
     const toolbar = screen.getByRole("toolbar", { name: "Ferramentas de escrita" });
     expect(toolbar).toContainElement(screen.getByRole("button", { name: "Salvar agora" }));
     expect(toolbar.querySelector('[role="group"][aria-label="Formatação"]')).toHaveClass("overflow-x-auto");
+  });
+
+  test("exposes the selected formatting without turning undo into a toggle", () => {
+    const editor = createEditor();
+    editor.isActive.mockImplementation((format?: unknown) => format === "bold");
+    mocks.useEditor.mockReturnValue(editor);
+    renderEditor();
+
+    expect(screen.getByRole("button", { name: "Negrito", pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Itálico", pressed: false })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Desfazer" })).not.toHaveAttribute("aria-pressed");
   });
 
   test("Ctrl+S and Cmd+S save only inside editable surface and preserve Tab shortcut", () => {
@@ -121,6 +133,23 @@ describe("TiptapEditor toolbar", () => {
     expect(tab.defaultPrevented).toBe(true);
     expect(fakeView.dispatch).toHaveBeenCalledWith("transaction");
     expect(onSaveContent).toHaveBeenCalledTimes(2);
+  });
+
+  test("Escape exits focus only when it was not consumed or used for IME composition", () => {
+    const exit = vi.fn();
+    renderEditor({ onEscapeFocusMode: exit });
+    const onKeyDown = mocks.useEditor.mock.calls.at(-1)?.[0].editorProps.handleKeyDown;
+    const view = {};
+    const composing = new KeyboardEvent("keydown", { key: "Escape", isComposing: true, cancelable: true });
+    onKeyDown(view, composing);
+    const consumed = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    consumed.preventDefault();
+    onKeyDown(view, consumed);
+    expect(exit).not.toHaveBeenCalled();
+    const ordinary = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    expect(onKeyDown(view, ordinary)).toBe(true);
+    expect(ordinary.defaultPrevented).toBe(true);
+    expect(exit).toHaveBeenCalledOnce();
   });
 
   test("saving shortcuts are not enabled for read-only manuscripts", () => {

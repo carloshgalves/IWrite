@@ -46,6 +46,12 @@ test("formatting and saving stay reachable in a long scene without a viewport ju
   const scrollport = editor.locator("xpath=ancestor::*[contains(@class, 'overflow-y-auto')][1]");
   const initialScroll = await scrollport.evaluate((element) => element.scrollTop);
   expect(initialScroll).toBeGreaterThan(100);
+  const scrollportBounds = await scrollport.boundingBox();
+  const toolbarBounds = await toolbar.boundingBox();
+  expect(scrollportBounds).not.toBeNull();
+  expect(toolbarBounds).not.toBeNull();
+  // The manuscript scrolls beneath the toolbar, never in a visible strip above it.
+  expect(Math.abs(toolbarBounds!.y - scrollportBounds!.y)).toBeLessThanOrEqual(2);
 
   const selected = await paragraph.evaluate((element) => {
     const textNode = element.firstChild;
@@ -62,7 +68,7 @@ test("formatting and saving stay reachable in a long scene without a viewport ju
 
   // Mouse selection is preserved by preventDefault on toolbar mousedown, while TipTap receives
   // focus without scrolling into view. Formatting must not return the user to scene metadata.
-  await page.getByRole("button", { name: "B", exact: true }).click();
+  await page.getByRole("button", { name: "Negrito", exact: true }).click();
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe("Paragraph");
   await expect.poll(() => scrollport.evaluate((el) => el.scrollTop)).toBeGreaterThan(initialScroll - 12);
   await expect.poll(() => scrollport.evaluate((el) => el.scrollTop)).toBeLessThan(initialScroll + 12);

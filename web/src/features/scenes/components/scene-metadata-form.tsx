@@ -1,3 +1,4 @@
+import { SCENE_STATUS_LABELS } from "@/features/scenes/scene-status";
 import type { FormEvent } from "react";
 import { FeedbackMessage } from "@/components/ui/feedback-message";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,22 +39,22 @@ export function SceneMetadataForm({
     <form
       id={formId}
       onSubmit={onSubmit}
-      className="grid gap-3 border-b border-zinc-200 bg-zinc-50/50 px-4 py-3 md:grid-cols-[minmax(0,1fr)_160px] md:px-7"
+      className="grid gap-3 border-b border-line-subtle bg-surface-canvas px-4 py-3 md:grid-cols-[minmax(0,1fr)_160px] md:px-7"
     >
       <label className="grid gap-1 text-xs">
-        <span className="font-medium text-zinc-600">Título</span>
+        <span className="font-medium text-ink-muted">Título</span>
         <input
           value={title}
           readOnly={readOnly}
           onChange={(event) => onTitleChange(event.target.value)}
-          className={`min-h-9 rounded-md border border-zinc-300 px-3 py-1.5 text-sm outline-none transition focus:border-zinc-800 focus:ring-2 focus:ring-zinc-200 ${
-            readOnly ? "bg-zinc-50 text-zinc-600" : "bg-white"
+          className={`min-h-9 rounded-editorial-control border border-line-strong px-3 py-1.5 text-sm outline-none transition focus:border-accent-primary focus-visible:ring-2 focus-visible:ring-focus ${
+            readOnly ? "bg-surface-canvas text-ink-muted" : "bg-surface-panel"
           }`}
         />
       </label>
 
       <label className="grid gap-1 text-xs">
-        <span className="font-medium text-zinc-600">Status</span>
+        <span className="font-medium text-ink-muted">Status</span>
         <Select
           value={status}
           disabled={readOnly}
@@ -62,20 +63,20 @@ export function SceneMetadataForm({
         >
           {statuses.map((sceneStatus) => (
             <option key={sceneStatus} value={sceneStatus}>
-              {sceneStatus}
+              {SCENE_STATUS_LABELS[sceneStatus]}
             </option>
           ))}
         </Select>
       </label>
 
       <label className="grid gap-1 text-xs md:col-span-2">
-        <span className="font-medium text-zinc-600">Resumo</span>
+        <span className="font-medium text-ink-muted">Resumo</span>
         <Textarea
           value={summary}
           rows={2}
           readOnly={readOnly}
           onChange={(event) => onSummaryChange(event.target.value)}
-          className={`resize-y text-sm focus:ring-2 focus:ring-zinc-200 ${readOnly ? "bg-zinc-50 text-zinc-600" : "bg-white"}`}
+          className={`resize-y text-sm ${readOnly ? "bg-surface-canvas text-ink-muted" : "bg-surface-panel"}`}
           placeholder="Resumo breve da função dramática desta cena."
         />
       </label>

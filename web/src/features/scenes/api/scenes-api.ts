@@ -1,3 +1,4 @@
+import { abortAfterRestoreTimeout } from "@/features/scenes/restore-timeout";
 import { apiRequest } from "@/lib/api/client";
 import type {
   Scene,
@@ -41,8 +42,9 @@ export function getSceneVersion(sceneId: string, versionId: string) {
 }
 
 export function restoreSceneVersion(sceneId: string, versionId: string, request: RestoreSceneVersionRequest) {
-  return apiRequest<Scene>(`/api/scenes/${sceneId}/versions/${versionId}/restore`, {
+  return abortAfterRestoreTimeout(signal => apiRequest<Scene>(`/api/scenes/${sceneId}/versions/${versionId}/restore`, {
     method: "POST",
     body: request,
-  });
+    signal,
+  }));
 }

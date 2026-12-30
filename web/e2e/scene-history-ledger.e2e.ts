@@ -79,21 +79,19 @@ test("restores an earlier scene version without inflating productivity", async (
   await saveEditorContent(page, contentB);
 
   await page.getByRole("button", { name: /Hist/ }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Historico da cena" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Histórico da cena", exact: true })).toBeVisible();
   await dialog.getByRole("button").filter({ hasText: contentA }).click();
   // Both the version-list entry and its preview contain identical text; assert the preview.
   await expect(dialog.locator("div.whitespace-pre-wrap").filter({ hasText: contentA })).toBeVisible();
 
-  page.once("dialog", (confirmDialog) => {
-    void confirmDialog.accept();
-  });
   const restoreResponse = page.waitForResponse((response) =>
     response.url().includes(`/api/scenes/${seeded.scene.id}/versions/`) &&
     response.url().endsWith("/restore") &&
     response.request().method() === "POST"
   );
-  await dialog.getByRole("button", { name: "Restaurar versao" }).click();
+  await dialog.getByRole("button", { name: "Restaurar versão" }).click();
+  await dialog.getByRole("button", { name: "Confirmar restauração" }).click();
   await restoreResponse;
 
   const editor = page.getByTestId("scene-content-editor");
@@ -138,10 +136,10 @@ test("saves dirty local content before restoring and keeps it recoverable", asyn
   await expect(page.getByText("Digitando...").first()).toBeVisible();
 
   await page.getByRole("button", { name: /Hist/ }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Historico da cena" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Histórico da cena", exact: true })).toBeVisible();
   await dialog.getByRole("button").filter({ hasText: contentA }).click();
-  await dialog.getByRole("button", { name: "Restaurar versao" }).click();
+  await dialog.getByRole("button", { name: "Restaurar versão" }).click();
 
   await expect(dialog.getByRole("button", { name: "Salvar alterações e restaurar" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Descartar alterações locais e restaurar" })).toBeVisible();
@@ -163,8 +161,126 @@ test("saves dirty local content before restoring and keeps it recoverable", asyn
   await expect(editor).not.toContainText(dirtyContent);
 
   await page.getByRole("button", { name: /Hist/ }).click();
-  const reopenedDialog = page.getByRole("dialog");
+  const reopenedDialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
   await expect(reopenedDialog.getByText(dirtyContent).first()).toBeVisible();
+});
+
+test("a restore interrupted by a failed session check is still announced after recovery", async ({ page }) => {
+  test.setTimeout(90_000);
+
+  const seeded = await createSeededBook(page.request, uniqueSuffix());
+  const older = "older recoverable words";
+  const newer = "newer persisted replacement";
+  const scene = await updateSceneContent(page.request, seeded.scene.id, older, seeded.scene.contentRevision, "MANUAL_SAVE");
+  await updateSceneContent(page.request, seeded.scene.id, newer, scene.contentRevision, "MANUAL_SAVE");
+
+  await openScene(page, seeded.book.id, seeded.scene.id, seeded.book.title);
+  await page.getByRole("button", { name: "Histórico", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+  await dialog.getByRole("button").filter({ hasText: older }).click();
+  await dialog.getByRole("button", { name: "Restaurar versão" }).click();
+
+  // The backend applies the restore, but its answer only arrives while the window is being checked.
+  let answer!: () => void;
+  const answered = new Promise<void>(resolve => { answer = resolve; });
+  let applied!: () => void;
+  const serverApplied = new Promise<void>(resolve => { applied = resolve; });
+  await page.route("**/versions/*/restore", async route => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    applied();
+    await answered;
+    await route.fulfill({ response });
+  });
+  await dialog.getByRole("button", { name: "Confirmar restauração" }).click();
+  await serverApplied;
+  await page.route(`**/api/scenes/${seeded.scene.id}`, route => route.fulfill({ status: 503, json: {} }));
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  answer();
+
+  const retry = page.getByRole("button", { name: "Tentar novamente" });
+  await expect(retry).toBeVisible({ timeout: 30_000 });
+  await page.unroute(`**/api/scenes/${seeded.scene.id}`);
+  await retry.click();
+  await expect(page.getByTestId("scene-content-editor")).toContainText(older);
+  const notice = page.getByText(/Confira o texto da cena antes de tentar novamente/);
+  await expect(notice).toBeVisible();
+  await page.getByRole("button", { name: "Entendi" }).click();
+  await expect(notice).toHaveCount(0);
+});
+
+for (const outcome of ["applied", "refused"] as const) {
+  test(`leaving the scene with Back during a restore still reports that it was ${outcome}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const seeded = await createSeededBook(page.request, uniqueSuffix());
+    const older = "older recoverable words";
+    const newer = "newer persisted replacement";
+    const scene = await updateSceneContent(page.request, seeded.scene.id, older, seeded.scene.contentRevision, "MANUAL_SAVE");
+    await updateSceneContent(page.request, seeded.scene.id, newer, scene.contentRevision, "MANUAL_SAVE");
+    const elsewhere = "words of the neighbouring scene";
+    const neighbour = await createScene(page.request, seeded.chapter.id, "Neighbouring scene", elsewhere);
+    const editor = page.getByTestId("scene-content-editor");
+
+    await openScene(page, seeded.book.id, neighbour.id, seeded.book.title);
+    await page.getByRole("button", { name: seeded.scene.title }).first().click();
+    await expect(editor).toContainText(newer);
+    await page.getByRole("button", { name: "Histórico", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+    await dialog.getByRole("button").filter({ hasText: older }).click();
+    await dialog.getByRole("button", { name: "Restaurar versão" }).click();
+
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => { answer = resolve; });
+    await page.route("**/versions/*/restore", async route => {
+      await answered;
+      if (outcome === "applied") await route.continue();
+      else await route.fulfill({ status: 500, json: {} });
+    });
+    await Promise.all([
+      page.waitForRequest("**/versions/*/restore"),
+      dialog.getByRole("button", { name: "Confirmar restauração" }).click(),
+    ]);
+    await page.goBack();
+    await expect(editor).toContainText(elsewhere);
+    await expect(dialog).toHaveCount(0);
+    await page.goForward();
+    await expect(editor).toContainText(newer);
+    await expect(page.getByText(/Uma restauração desta cena ainda está em andamento/)).toBeVisible();
+
+    answer();
+    await expect(page.getByText(outcome === "applied"
+      ? "A versão foi restaurada depois que você saiu desta cena."
+      : /o resultado não pôde ser confirmado/)).toBeVisible();
+    await expect(editor).toContainText(outcome === "applied" ? older : newer);
+    await page.getByRole("button", { name: "Entendi" }).press("Enter");
+    await expect(page.getByRole("region", { name: "Área de leitura da cena" })).toBeFocused();
+  });
+}
+
+test("history finishes loading after a window switch interrupts it", async ({ page }) => {
+  const seeded = await createSeededBook(page.request, uniqueSuffix());
+  const marker = "recoverable history marker";
+  const scene = await updateSceneContent(page.request, seeded.scene.id, marker, seeded.scene.contentRevision, "MANUAL_SAVE");
+  await updateSceneContent(page.request, seeded.scene.id, "later words", scene.contentRevision, "MANUAL_SAVE");
+  await openScene(page, seeded.book.id, seeded.scene.id, seeded.book.title);
+
+  let calls = 0;
+  await page.route("**/versions?*", async route => {
+    calls += 1;
+    if (calls > 1) await route.continue();
+  });
+  await page.getByRole("button", { name: "Histórico", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+  await expect(dialog.getByText("Carregando histórico...")).toBeVisible();
+  await expect.poll(() => calls).toBe(1);
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("blur"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(dialog.getByRole("button").filter({ hasText: marker })).toBeVisible();
 });
 
 test("scene deletion is a manuscript adjustment without reducing productivity", async ({ page }) => {
@@ -232,8 +348,8 @@ test("older scene history pages remain accessible", async ({ page }) => {
 
   await openScene(page, seeded.book.id, scene.id, seeded.book.title);
   await page.getByRole("button", { name: /Hist/ }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "Historico da cena" })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name: "Histórico da cena", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Histórico da cena", exact: true })).toBeVisible();
   await expect(dialog.getByText(firstPage.items[0].contentTextPreview).first()).toBeVisible();
   await expect(dialog.getByText(olderPreview).first()).toBeHidden();
 

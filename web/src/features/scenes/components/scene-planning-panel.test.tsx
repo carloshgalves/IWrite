@@ -74,7 +74,7 @@ describe("ScenePlanningPanel", () => {
     expect(screen.getByLabelText("Resultado")).toBeInTheDocument();
     expect(screen.getByLabelText("Notas da cena")).toBeInTheDocument();
     expect(screen.getByLabelText("Ponto de vista")).toBeInTheDocument();
-    expect(screen.getByLabelText("Localizacao principal")).toBeInTheDocument();
+    expect(screen.getByLabelText("Localização principal")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expandir lista de personagens participantes" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Expandir lista de itens da cena" })).toBeInTheDocument();
   });
@@ -99,7 +99,7 @@ describe("ScenePlanningPanel", () => {
     fireEvent.change(screen.getByLabelText("Resultado"), { target: { value: "Ada decide voltar" } });
     fireEvent.change(screen.getByLabelText("Notas da cena"), { target: { value: "Revisar pista" } });
     fireEvent.change(screen.getByLabelText("Ponto de vista"), { target: { value: characterAda.id } });
-    fireEvent.change(screen.getByLabelText("Localizacao principal"), { target: { value: locationLibrary.id } });
+    fireEvent.change(screen.getByLabelText("Localização principal"), { target: { value: locationLibrary.id } });
 
     fireEvent.click(screen.getByRole("button", { name: "Expandir lista de personagens participantes" }));
     fireEvent.click(checkboxForText("Ada"));

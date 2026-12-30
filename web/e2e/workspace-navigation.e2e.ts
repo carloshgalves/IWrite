@@ -41,7 +41,7 @@ test("restores tabs and the selected scene through reload and back/forward", asy
   await expect(page).toHaveURL(new RegExp("tab=locations"));
   expect(new URL(page.url()).searchParams.get("sceneId")).toBe(sceneId);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Localizações", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Localizações", exact: true, level: 1 })).toBeVisible();
 
   await page.getByRole("button", { name: "Caderno" }).click();
   await expect(page).toHaveURL(/tab=notebook/);
@@ -49,7 +49,7 @@ test("restores tabs and the selected scene through reload and back/forward", asy
 
   await page.goBack();
   await expect(page).toHaveURL(/tab=locations/);
-  await expect(page.getByRole("heading", { name: "Localizações", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Localizações", exact: true, level: 1 })).toBeVisible();
   await page.goForward();
   await expect(page).toHaveURL(/tab=notebook/);
   await expect(page.getByRole("heading", { name: "Caderno", exact: true })).toBeVisible();
@@ -137,5 +137,5 @@ test("restores tabs and the selected scene through reload and back/forward", asy
   await expect(page.getByRole("heading", { name: sceneTitle })).toBeVisible();
   await page.goto(`${bookPath}?sceneId=scene-not-in-outline&tab=locations`);
   await expect(page).not.toHaveURL(/scene-not-in-outline/);
-  await expect(page.getByRole("heading", { name: "Localizações", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Localizações", exact: true, level: 1 })).toBeVisible();
 });

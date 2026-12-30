@@ -168,30 +168,30 @@ export function SceneAiAnalysisPanel({ sceneId, contentRevision, contentSyncStat
   const isAnalysisAvailable = contentSyncState === "saved";
 
   return (
-    <section className="border-b border-zinc-200 bg-white px-4 py-3 md:px-7">
-      <div className="rounded-lg border border-zinc-200 bg-zinc-50/70">
+    <section className="border-b border-line-subtle bg-surface-panel px-4 py-3 md:px-7">
+      <div className="rounded-editorial-panel border border-line-subtle bg-surface-heading">
         <button
           type="button"
           aria-expanded={isOpen}
           aria-controls={CONTENT_ID}
           aria-label={isOpen ? "Recolher análise com IA" : "Expandir análise com IA"}
           onClick={() => setIsOpen((open) => !open)}
-          className="flex min-h-14 w-full items-center gap-3 rounded-md px-3 py-3 text-left transition hover:text-zinc-950 focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:ring-offset-2"
+          className="flex min-h-14 w-full items-center gap-3 rounded-editorial-control px-3 py-3 text-left transition hover:text-ink-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           <span
             aria-hidden="true"
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-600 transition ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-editorial-control border border-line-subtle bg-surface-panel text-ink-muted transition ${
               isOpen ? "rotate-90" : ""
             }`}
           >
             ›
           </span>
-          <span className="min-w-0 flex-1 text-sm font-semibold text-zinc-950">Análise com IA</span>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-ink-primary">Análise com IA</span>
         </button>
 
-        <div id={CONTENT_ID} hidden={!isOpen} className="border-t border-zinc-200 bg-zinc-50/60 p-3 md:p-4">
+        <div id={CONTENT_ID} hidden={!isOpen} className="border-t border-line-subtle bg-surface-canvas p-3 md:p-4">
           <form className="grid gap-3" onSubmit={handleAnalyze}>
-            <label htmlFor="scene-ai-analysis-focus" className="text-xs font-medium text-zinc-600">
+            <label htmlFor="scene-ai-analysis-focus" className="text-xs font-medium text-ink-muted">
               Foco da análise
             </label>
             <Textarea
@@ -207,9 +207,9 @@ export function SceneAiAnalysisPanel({ sceneId, contentRevision, contentSyncStat
                 }
               }}
               placeholder="Opcional: destaque ritmo, diálogo, tensão..."
-              className="resize-y bg-white text-sm text-zinc-900 focus:ring-2 focus:ring-zinc-200"
+              className="resize-y bg-surface-panel text-sm text-ink-primary"
             />
-            <div id={FOCUS_HELP_ID} className="flex flex-wrap items-start justify-between gap-2 text-xs text-zinc-500">
+            <div id={FOCUS_HELP_ID} className="flex flex-wrap items-start justify-between gap-2 text-xs text-ink-muted">
               <span>
                 <span className="block">A IA analisa a última versão salva.</span>
                 {!capabilityConfirmed ? <span role="status" className="mt-0.5 block">Verificando disponibilidade da análise…</span> : null}
@@ -241,7 +241,7 @@ export function SceneAiAnalysisPanel({ sceneId, contentRevision, contentSyncStat
 
 function SceneAnalysisSections({ result }: { result: SceneAnalysisResult }) {
   return (
-    <div className="mt-5 grid gap-5 border-t border-zinc-200 pt-4 text-sm text-zinc-700">
+    <div className="mt-5 grid gap-5 border-t border-line-subtle pt-4 text-sm text-ink-muted">
       <AnalysisTextSection title="Resumo" text={result.summary} />
       <AnalysisTextSection title="Tom" text={result.tone} />
       <AnalysisTextSection title="Ritmo" text={result.pacing} />
@@ -255,7 +255,7 @@ function SceneAnalysisSections({ result }: { result: SceneAnalysisResult }) {
 function AnalysisTextSection({ title, text }: { title: string; text: string }) {
   return (
     <section>
-      <h3 className="text-xs font-semibold uppercase text-zinc-500">{title}</h3>
+      <h3 className="text-xs font-semibold uppercase text-ink-muted">{title}</h3>
       <p className="mt-1 whitespace-pre-wrap leading-6">{text}</p>
     </section>
   );
@@ -264,7 +264,7 @@ function AnalysisTextSection({ title, text }: { title: string; text: string }) {
 function AnalysisListSection({ title, items }: { title: string; items: string[] }) {
   return (
     <section>
-      <h3 className="text-xs font-semibold uppercase text-zinc-500">{title}</h3>
+      <h3 className="text-xs font-semibold uppercase text-ink-muted">{title}</h3>
       <ul className="mt-1 grid list-disc gap-1 pl-5 leading-6">
         {items.map((item, index) => (
           <li key={`${title}-${index}`}>{item}</li>

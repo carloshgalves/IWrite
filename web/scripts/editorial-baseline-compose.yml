@@ -27,6 +27,9 @@ services:
       IWRITE_DEMO_AUTOR_A_PASSWORD: ${IWRITE_DEMO_AUTOR_A_PASSWORD:?required}
       IWRITE_DEMO_AUTOR_B_PASSWORD: ${IWRITE_DEMO_AUTOR_B_PASSWORD:?required}
       IWRITE_AUTH_TRUSTED_PROXIES: frontend
+      # The E2E workflow signs the whole suite in from one address (see docker-compose.e2e.yml).
+      # login-rate-limit.e2e.ts still proves the per-account limit.
+      IWRITE_LOGIN_RATE_LIMIT_MAX_PER_ORIGIN: "500"
     depends_on:
       db:
         condition: service_healthy
