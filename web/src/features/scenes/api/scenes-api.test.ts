@@ -1,19 +1,32 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { RESTORE_TIMEOUT_MS, restoreSceneVersion } from "@/features/scenes/api/scenes-api";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { restoreSceneVersion } from "@/features/scenes/api/scenes-api";
+import { RESTORE_TIMEOUT_MS } from "@/features/scenes/restore-timeout";
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+const setCookie = (value: string) => { document.cookie = `XSRF-TOKEN=${value}`; };
 
-test("a restore that is never answered ends when its time limit does", async () => {
-  const limit = new AbortController();
-  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
-  document.cookie = "XSRF-TOKEN=synthetic";
+beforeEach(() => {
+  vi.useFakeTimers();
   vi.stubGlobal("fetch", vi.fn((_path: string, { signal }: RequestInit) => new Promise((_resolve, reject) => {
     signal?.addEventListener("abort", () => reject(signal.reason));
   })));
-  const restoring = restoreSceneVersion("scene-1", "version-1", { expectedContentRevision: 1, operationId: "operation-1" });
-  const failed = expect(restoring).rejects.toMatchObject({ name: "TimeoutError" });
-  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-  limit.abort(new DOMException("Synthetic timeout", "TimeoutError"));
-  await failed;
-  expect(timeout).toHaveBeenCalledWith(RESTORE_TIMEOUT_MS);
+});
+afterEach(() => {
+  setCookie("; max-age=0");
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+test.each([
+  ["the restore", "synthetic", "/api/scenes/scene-1/versions/version-1/restore"],
+  ["its CSRF token", "; max-age=0", "/api/auth/csrf"],
+])("a restore ends at its time limit when %s is never answered", async (_step, cookie, path) => {
+  setCookie(cookie);
+  const settled = vi.fn();
+  void restoreSceneVersion("scene-1", "version-1", { expectedContentRevision: 1, operationId: "operation-1" })
+    .catch(error => settled(error.name));
+  await vi.advanceTimersByTimeAsync(RESTORE_TIMEOUT_MS - 1);
+  expect(vi.mocked(fetch).mock.calls.map(call => call[0])).toEqual([path]);
+  expect(settled).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(settled).toHaveBeenCalledWith("TimeoutError");
 });

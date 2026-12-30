@@ -429,6 +429,56 @@ test("an answer that crosses a session check refreshes the outline only once the
   stop();
 });
 
+test("a save refused before the restore left is not reported as a refused restore", async () => {
+  let refuseSave!: () => void;
+  api.updateSceneContent.mockImplementation(() => new Promise((_resolve, reject) => {
+    refuseSave = () => reject(new ApiError("Synthetic conflict", 409));
+  }));
+  fireEvent.change(await openEditor(), { target: { value: "Texto local" } });
+  await advance(1_300);
+  expect(api.updateSceneContent).toHaveBeenCalledTimes(1);
+  await openRestorePrompt();
+  fireEvent.click(screen.getByRole("button", { name: "Salvar alterações e restaurar" }));
+  await leaveTo("another scene");
+  await act(async () => refuseSave());
+  await comeBack();
+  expect(await screen.findByText(/interrompida antes do envio/)).toBeVisible();
+  expect(screen.queryByText(/O servidor recusou a restauração/)).not.toBeInTheDocument();
+  expect(api.restoreSceneVersion).not.toHaveBeenCalled();
+});
+
+test.each([true, false])("a save that never answers does not hold the restore forever (author stays: %s)", async stays => {
+  api.updateSceneContent.mockImplementation(() => new Promise(() => undefined));
+  fireEvent.change(await openEditor(), { target: { value: "Texto local" } });
+  await openRestorePrompt();
+  fireEvent.click(screen.getByRole("button", { name: "Salvar alterações e restaurar" }));
+  await waitFor(() => expect(api.updateSceneContent).toHaveBeenCalledTimes(1));
+  if (!stays) {
+    await leaveTo("another scene");
+    await comeBack();
+    expect(screen.getByText(RUNNING)).toBeVisible();
+  }
+  await advance(30_100);
+  expect(screen.getByText(stays ? /Não foi possível salvar as alterações locais antes de restaurar/ : /interrompida antes do envio/)).toBeVisible();
+  if (stays) expect(screen.getByRole("button", { name: "Fechar" })).toBeEnabled();
+  expect(screen.queryByText(RUNNING)).not.toBeInTheDocument();
+  expect(api.restoreSceneVersion).not.toHaveBeenCalled();
+});
+
+test("a restore refused because the scene changed can be tried again on the current text", async () => {
+  await openEditor();
+  api.restoreSceneVersion.mockImplementationOnce(async () => {
+    serverScene = { ...serverScene, contentRevision: 7, contentText: "Texto mais novo" };
+    throw new ApiError("Synthetic conflict", 409);
+  });
+  await startRestore();
+  expect(await screen.findByRole("alert")).toHaveTextContent("A cena mudou no servidor");
+  await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto mais novo"));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar restauração" }));
+  await waitFor(() => expect(api.restoreSceneVersion).toHaveBeenCalledTimes(2));
+  expect(api.restoreSceneVersion.mock.calls[1][2]).toMatchObject({ expectedContentRevision: 7 });
+});
+
 test("a restore the server never answered in time asks to check the scene, which is read again", async () => {
   await openEditor();
   api.restoreSceneVersion.mockImplementation(async () => {

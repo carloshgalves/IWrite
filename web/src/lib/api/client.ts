@@ -35,7 +35,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (method !== "GET") {
     if (!path.startsWith("/api/auth/")) assertSessionValidated();
-    headers[CSRF_HEADER] = await requireCsrfToken();
+    headers[CSRF_HEADER] = await requireCsrfToken(options.signal);
     // A focus event can arrive while fetching the CSRF token.
     if (!path.startsWith("/api/auth/")) assertSessionValidated();
   }
@@ -76,13 +76,13 @@ export async function readErrorMessage(response: Response) {
  * {@link CSRF_PATH} is what mints it, so an unauthenticated first mutation (the login itself) still
  * has one.
  */
-async function requireCsrfToken(): Promise<string> {
+async function requireCsrfToken(signal?: AbortSignal): Promise<string> {
   const existing = readCsrfCookie();
   if (existing) {
     return existing;
   }
 
-  await fetch(CSRF_PATH, { credentials: "same-origin" });
+  await fetch(CSRF_PATH, { credentials: "same-origin", signal });
   return readCsrfCookie() ?? "";
 }
 

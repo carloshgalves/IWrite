@@ -151,14 +151,17 @@ test("restore sends the accepted revision and applies content only after a backe
   expect(screen.getByTestId("scene-content-editor")).toHaveTextContent(restored.contentText!);
 });
 
-test.each([new Error("synthetic network failure"), new ApiError("synthetic conflict", 409)])(
-  "failed discard-and-restore retains pending content and the local draft (%s)", async error => {
+test.each([
+  [new Error("synthetic network failure"), "Não foi possível restaurar"],
+  [new ApiError("synthetic conflict", 409), "A cena mudou no servidor, e a versão não foi restaurada"],
+])(
+  "failed discard-and-restore retains pending content and the local draft (%s)", async (error, message) => {
     api.restoreSceneVersion.mockRejectedValue(error);
     const { editable } = await mount();
     await typeDraft(editable);
     const before = drafts();
     await dirtyRestore("discard");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível restaurar");
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.getByTestId("scene-content-editor")).toBe(editable);
     expect(editable).toHaveTextContent("rascunho sintético pendente");
     expect(drafts()).toEqual(before);

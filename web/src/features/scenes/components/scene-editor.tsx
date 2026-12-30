@@ -26,6 +26,7 @@ import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 import { ApiError } from "@/lib/api/client";
 import { clearSceneDrafts, draftEpoch, listDrafts, removeDraft, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
 import { clearRestoreNotice, readRestoreNotice, settleRestoreNotice, startRestoreNotice, subscribeRestoreNotice, type RestoreNotice, type RestoreOutcome } from "@/features/scenes/restore-notice";
+import { waitWithinRestoreTimeout } from "@/features/scenes/restore-timeout";
 import { DraftRecoveryPanel } from "@/features/scenes/drafts/draft-recovery-panel";
 import { PrepareOfflineScene } from "@/features/offline/prepare-offline-scene";
 import type { Book } from "@/features/books/types";
@@ -835,7 +836,7 @@ export function SceneEditor({
     cancelQueuedAutosaves();
 
     try {
-      const inFlightSaveSucceeded = await awaitInFlightContentSave();
+      const inFlightSaveSucceeded = await waitWithinRestoreTimeout(awaitInFlightContentSave());
       if (!canApplyWorkflow()) return;
       if (!inFlightSaveSucceeded) {
         setRestoreError("Não foi possível confirmar o conteúdo atual. Recarregue a cena e tente novamente.");
@@ -844,12 +845,12 @@ export function SceneEditor({
 
       let expectedContentRevision = contentRevisionRef.current;
       if (mode === "SAVE_AND_RESTORE") {
-        const savedScene = await saveSceneContent(
+        const savedScene = await waitWithinRestoreTimeout(saveSceneContent(
           targetSceneId,
           currentContentJsonRef.current,
           currentContentTextRef.current,
           "MANUAL_SAVE"
-        );
+        ));
         if (!canApplyWorkflow()) return;
         if (!savedScene ||
             currentContentJsonRef.current !== (savedScene.contentJson ?? "") ||
@@ -893,13 +894,18 @@ export function SceneEditor({
       }
       handleVersionRestored(restoredScene);
     } catch (error) {
-      if (isRestoreRefusal(error)) unseenOutcome = "refused";
+      // A save that failed before the request left says nothing about the restore.
+      if (unseenOutcome === "unknown" && isRestoreRefusal(error)) unseenOutcome = "refused";
       if (canApplyWorkflow()) {
         if ((error as { name?: unknown } | null)?.name === "TimeoutError") {
           // The server may still apply it, or already did.
           setRestoreError("O servidor não respondeu a tempo, e o resultado não pôde ser confirmado. Confira o texto da cena antes de tentar novamente.");
           void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
           refreshRestoredSceneReaders(targetSceneId);
+        } else if (error instanceof ApiError && error.status === 409) {
+          // Without the newer revision, every new attempt would be refused as well.
+          setRestoreError("A cena mudou no servidor, e a versão não foi restaurada. Confira o texto da cena antes de tentar novamente.");
+          void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
         } else {
           setRestoreError("Não foi possível restaurar. Recarregue a cena e tente novamente.");
         }
@@ -911,14 +917,10 @@ export function SceneEditor({
         // Nobody saw the outcome: the notice stays until the author acknowledges it. The server may
         // hold newer text than any editor or cache of this scene.
         if (unseenOutcome !== "not-sent") {
-          const crossedSessionCheck = !isSessionValidationCurrent(sessionGeneration);
           onceSessionValidated(() => {
             // Another account may have signed in since: this answer must not start reads for it.
             if ((queryClient.getQueryData<AuthenticatedSession>(SESSION_QUERY_KEY)?.draftScope ?? "") !== notice.scope) return;
-            // The check itself reads the open scene again, but not what is derived from it.
-            if (!crossedSessionCheck) {
-              void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
-            }
+            void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
             refreshRestoredSceneReaders(targetSceneId);
           });
         }
