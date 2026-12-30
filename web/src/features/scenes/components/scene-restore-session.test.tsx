@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryObserver, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { SessionGuard } from "@/features/auth/components/session-guard";
 import { SceneEditor } from "@/features/scenes/components/scene-editor";
 import type { Scene } from "@/features/scenes/types";
+import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import { ApiError } from "@/lib/api/client";
+import { queryKeys } from "@/lib/query/keys";
 import { adoptRestoreNoticeScope, settleRestoreNotice, startRestoreNotice } from "@/features/scenes/restore-notice";
 import { sceneForPlanning } from "@/test/fixtures";
 
@@ -37,6 +40,9 @@ const version = {
 const otherScene: Scene = { ...sceneForPlanning, id: "scene-other", title: "Outra cena", canEditContent: true, contentRevision: 1, contentText: "Texto da outra cena" };
 let serverScene: Scene;
 let finishRestore: (applied: boolean) => void;
+let refuseRestore: (status: number) => void;
+let queryClient: QueryClient;
+function CaptureClient() { queryClient = useQueryClient(); return null; }
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -49,6 +55,7 @@ beforeEach(() => {
   api.listSceneVersions.mockImplementation(async () => ({ items: [version], page: 0, size: 20, hasNext: false }));
   api.getSceneVersion.mockImplementation(async () => ({ ...version, contentJson: null, contentText: "Texto antigo" }));
   api.restoreSceneVersion.mockImplementation(() => new Promise((resolve, reject) => {
+    refuseRestore = status => reject(new ApiError("Synthetic refusal", status));
     finishRestore = applied => {
       if (!applied) return reject(new ApiError("Synthetic failure", 500));
       serverScene = { ...serverScene, contentRevision: serverScene.contentRevision + 1, contentText: "Texto restaurado" };
@@ -68,7 +75,7 @@ async function switchWindow() {
   await act(async () => { window.dispatchEvent(new Event("focus")); });
 }
 function app(sceneId: string | null, bookId = "book-1") {
-  return <QueryProvider><SessionGuard>
+  return <QueryProvider><CaptureClient /><SessionGuard>
     {sceneId ? <SceneEditor bookId={bookId} sceneId={sceneId} canMutateStructure onSceneDeleted={vi.fn()} /> : <p>Fora do editor</p>}
   </SessionGuard></QueryProvider>;
 }
@@ -330,6 +337,107 @@ describe("a restore the author walks away from", () => {
     show(sceneForPlanning.id);
     expect(await screen.findByRole("alert")).toHaveTextContent("o resultado não pôde ser confirmado");
   });
+
+  test("does not claim success over the old text while the scene is still being read", async () => {
+    await openEditor();
+    await startRestore();
+    await leaveTo("another scene");
+    await comeBack();
+    let finishRead!: () => void;
+    api.getScene.mockImplementation(() => new Promise(resolve => { finishRead = () => resolve({ ...serverScene }); }));
+    await act(async () => finishRestore(true));
+    expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto original");
+    expect(screen.queryByText(/A versão foi restaurada depois/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Atualizando o texto da cena/)).toBeVisible();
+
+    await act(async () => finishRead());
+    await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto restaurado"));
+    expect(screen.getByText(/A versão foi restaurada depois/)).toBeVisible();
+  });
+
+  test("mentions the text typed while waiting, whichever way the restore was started", async () => {
+    await openEditor();
+    await startRestore();
+    await leaveTo("another scene");
+    await comeBack();
+    fireEvent.change(screen.getByLabelText("Editor sintético"), { target: { value: "Texto digitado na espera" } });
+    await act(async () => finishRestore(true));
+    expect(await screen.findByText(/A versão foi restaurada depois.*Seu texto local foi mantido. Compare-o/)).toBeVisible();
+    expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto digitado na espera");
+    expect(screen.getByRole("button", { name: "Comparar versões" })).toBeVisible();
+  });
+
+  test("points to the recoverable draft when the discarded text was kept", async () => {
+    fireEvent.change(await openEditor(), { target: { value: "Texto local" } });
+    await startRestore("Descartar alterações locais e restaurar");
+    await leaveTo("another page");
+    await act(async () => finishRestore(true));
+    await comeBack();
+    expect(await screen.findByText(/A versão foi restaurada depois.*Seu texto local foi mantido. Compare-o/)).toBeVisible();
+    expect(screen.getByLabelText("Texto recuperável")).toHaveValue("Texto local");
+  });
+
+  test.each([403, 404, 409])("says that the server refused it when the answer is %s", async status => {
+    await openEditor();
+    await startRestore();
+    await leaveTo("another scene");
+    await act(async () => refuseRestore(status));
+    await comeBack();
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent("O servidor recusou a restauração");
+    expect(notice).not.toHaveTextContent("não pôde ser confirmado");
+  });
+
+  test("refreshes the outline and the dashboard, which still show the old count", async () => {
+    await openEditor();
+    await startRestore();
+    await leaveTo("another scene");
+    queryClient.setQueryData(queryKeys.outline("book-1"), {});
+    queryClient.setQueryData(queryKeys.bookDashboard("book-1"), {});
+    await act(async () => finishRestore(true));
+    expect(queryClient.getQueryState(queryKeys.outline("book-1"))?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(queryKeys.bookDashboard("book-1"))?.isInvalidated).toBe(true);
+  });
+
+  test("starts no read for the account that replaced its own", async () => {
+    await openEditor();
+    await startRestore();
+    await leaveTo("another scene");
+    act(() => { queryClient.setQueryData(SESSION_QUERY_KEY, { ...session, draftScope: "synthetic-scope-b" }); });
+    await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toBeVisible());
+    queryClient.setQueryData(queryKeys.outline("book-1"), {});
+    await act(async () => finishRestore(true));
+    expect(queryClient.getQueryState(queryKeys.outline("book-1"))?.isInvalidated).toBe(false);
+  });
+});
+
+test("an answer that crosses a session check refreshes the outline only once the check ends", async () => {
+  await openEditor();
+  await startRestore();
+  queryClient.setQueryData(queryKeys.outline("book-1"), {});
+  const invalidated = () => queryClient.getQueryState(queryKeys.outline("book-1"))?.isInvalidated;
+  // Observed, as in the workspace: the check would drop an entry that nobody reads.
+  const stop = new QueryObserver(queryClient, { queryKey: queryKeys.outline("book-1"), enabled: false }).subscribe(() => undefined);
+  let finishSession!: () => void;
+  authApi.fetchSession.mockImplementationOnce(() => new Promise(resolve => { finishSession = () => resolve({ ...session }); }));
+  await switchWindow();
+  await act(async () => finishRestore(true));
+  await waitFor(() => expect(finishSession).toBeDefined());
+  expect(invalidated()).toBe(false);
+  await act(async () => finishSession());
+  await waitFor(() => expect(invalidated()).toBe(true));
+  stop();
+});
+
+test("a restore the server never answered in time asks to check the scene, which is read again", async () => {
+  await openEditor();
+  api.restoreSceneVersion.mockImplementation(async () => {
+    serverScene = { ...serverScene, contentRevision: 4, contentText: "Texto restaurado" };
+    throw new DOMException("Synthetic timeout", "TimeoutError");
+  });
+  await startRestore();
+  expect(await screen.findByRole("alert")).toHaveTextContent("O servidor não respondeu a tempo");
+  await waitFor(() => expect(screen.getByLabelText("Editor sintético")).toHaveValue("Texto restaurado"));
 });
 
 test("a preview interrupted after the history was denied is not read again", async () => {

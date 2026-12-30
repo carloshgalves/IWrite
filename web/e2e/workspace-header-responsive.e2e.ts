@@ -5,6 +5,8 @@ const destinations = ["Visão geral", "Storyboard", "Kanban", "Cenas", "Personag
 
 // Real session and Book on the fresh host E2E stack. No auth routes or focus events are mocked.
 test("book title and keyboard controls stay visible across the header breakpoint and reload", async ({ page }, testInfo) => {
+  // It checks many widths and takes close to the default 30 s even when nothing is wrong.
+  test.setTimeout(90_000);
   const title = `Synthetic responsive book ${Date.now()}`;
   await page.goto("/library");
   await page.getByPlaceholder("Ex.: A cidade de vidro").fill(title);

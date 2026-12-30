@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { isSessionValidationCurrent, isSessionValidationPending, sessionValidationGeneration, subscribeSessionValidation } from "@/features/auth/session-validation";
+import { isSessionValidationCurrent, isSessionValidationPending, onceSessionValidated, sessionValidationGeneration, subscribeSessionValidation } from "@/features/auth/session-validation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,7 +25,7 @@ import { SESSION_QUERY_KEY } from "@/features/auth/session-query-key";
 import type { AuthenticatedSession } from "@/features/auth/api/auth-api";
 import { ApiError } from "@/lib/api/client";
 import { clearSceneDrafts, draftEpoch, listDrafts, removeDraft, writeDraft, type LocalDraft } from "@/features/scenes/drafts/draft-store";
-import { clearRestoreNotice, readRestoreNotice, settleRestoreNotice, startRestoreNotice, subscribeRestoreNotice, type RestoreNotice } from "@/features/scenes/restore-notice";
+import { clearRestoreNotice, readRestoreNotice, settleRestoreNotice, startRestoreNotice, subscribeRestoreNotice, type RestoreNotice, type RestoreOutcome } from "@/features/scenes/restore-notice";
 import { DraftRecoveryPanel } from "@/features/scenes/drafts/draft-recovery-panel";
 import { PrepareOfflineScene } from "@/features/offline/prepare-offline-scene";
 import type { Book } from "@/features/books/types";
@@ -829,7 +829,8 @@ export function SceneEditor({
     const notice = startRestoreNotice({
       scope: draftScope ?? "", bookId, sceneId: targetSceneId, keepsLocalText: mode === "DISCARD_AND_RESTORE",
     });
-    let unseenOutcome: "not-sent" | "restored" | "unknown" = "not-sent";
+    let unseenOutcome: Exclude<RestoreOutcome, "running"> = "not-sent";
+    let restoredRevision: number | undefined;
     setRestoreWorkflowPending(true);
     cancelQueuedAutosaves();
 
@@ -869,7 +870,10 @@ export function SceneEditor({
         operationId: crypto.randomUUID(),
       });
       // An answer that crossed a session check does not prove which session it belongs to.
-      if (isSessionValidationCurrent(sessionGeneration)) unseenOutcome = "restored";
+      if (isSessionValidationCurrent(sessionGeneration)) {
+        unseenOutcome = "restored";
+        restoredRevision = restoredScene.contentRevision;
+      }
       if (!canApplyWorkflow()) return;
       if (currentContentJsonRef.current !== contentBeforeRestore || currentContentTextRef.current !== textBeforeRestore) {
         setRestoreError("O conteúdo local mudou durante a restauração. Ele foi preservado; compare com a cena no servidor antes de continuar.");
@@ -888,22 +892,37 @@ export function SceneEditor({
         return;
       }
       handleVersionRestored(restoredScene);
-    } catch {
+    } catch (error) {
+      if (isRestoreRefusal(error)) unseenOutcome = "refused";
       if (canApplyWorkflow()) {
-        setRestoreError("Não foi possível restaurar. Recarregue a cena e tente novamente.");
+        if ((error as { name?: unknown } | null)?.name === "TimeoutError") {
+          // The server may still apply it, or already did.
+          setRestoreError("O servidor não respondeu a tempo, e o resultado não pôde ser confirmado. Confira o texto da cena antes de tentar novamente.");
+          void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
+          refreshRestoredSceneReaders(targetSceneId);
+        } else {
+          setRestoreError("Não foi possível restaurar. Recarregue a cena e tente novamente.");
+        }
       }
     } finally {
       if (canApplyWorkflow()) {
         clearRestoreNotice(notice);
       } else {
         // Nobody saw the outcome: the notice stays until the author acknowledges it. The server may
-        // hold newer text than any editor or cache of this scene. A session check reads it again on
-        // its own, and an answer from before the check must not start reads under the next session.
-        if (unseenOutcome !== "not-sent" && isSessionValidationCurrent(sessionGeneration)) {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
-          refreshRestoredSceneReaders(targetSceneId);
+        // hold newer text than any editor or cache of this scene.
+        if (unseenOutcome !== "not-sent") {
+          const crossedSessionCheck = !isSessionValidationCurrent(sessionGeneration);
+          onceSessionValidated(() => {
+            // Another account may have signed in since: this answer must not start reads for it.
+            if ((queryClient.getQueryData<AuthenticatedSession>(SESSION_QUERY_KEY)?.draftScope ?? "") !== notice.scope) return;
+            // The check itself reads the open scene again, but not what is derived from it.
+            if (!crossedSessionCheck) {
+              void queryClient.invalidateQueries({ queryKey: queryKeys.scene(targetSceneId), exact: true });
+            }
+            refreshRestoredSceneReaders(targetSceneId);
+          });
         }
-        settleRestoreNotice(notice, unseenOutcome);
+        settleRestoreNotice(notice, unseenOutcome, restoredRevision);
       }
       // Reconciliation can preserve this mounted scene while invalidating the response.
       // Release only this operation's busy state, independently of session generation.
@@ -1031,6 +1050,7 @@ export function SceneEditor({
         hasLocalText: hasUnsavedContent || recoverableDrafts.length > 0,
         // Only then does the recovery panel put the server text next to the local one.
         canCompare: pendingRemoteContentRevision !== null || recoverableDrafts.length > 0,
+        serverRevision: Math.max(acceptedContentRevision, pendingRemoteContentRevision ?? 0),
       })
     : null;
 
@@ -1219,17 +1239,28 @@ export function SceneEditor({
   );
 }
 
+/** Answers that prove the server applied nothing. Any other failure leaves the outcome unknown. */
+function isRestoreRefusal(error: unknown) {
+  return error instanceof ApiError && [400, 401, 403, 404, 409, 422].includes(error.status);
+}
+
 function getRestoreNoticeMessage(
   notice: RestoreNotice,
-  { hasLocalText, canCompare }: { hasLocalText: boolean; canCompare: boolean }
+  { hasLocalText, canCompare, serverRevision }: { hasLocalText: boolean; canCompare: boolean; serverRevision: number }
 ): SceneRestoreNoticeMessage {
-  const keptLocalText = notice.keepsLocalText && hasLocalText;
+  // Text typed while waiting counts too, once it conflicts with the server.
+  const keptLocalText = hasLocalText && (notice.keepsLocalText || canCompare);
   switch (notice.outcome) {
     case "running":
       return { variant: "info", text: "Uma restauração desta cena ainda está em andamento. Aguarde o resultado." };
     case "not-sent":
       return { variant: "error", text: "A versão não foi restaurada, porque a operação foi interrompida antes do envio. Tente novamente." };
+    case "refused":
+      return { variant: "error", text: "O servidor recusou a restauração, e a versão não foi restaurada. Confira o texto da cena antes de tentar novamente." };
     case "restored":
+      if (serverRevision < (notice.restoredRevision ?? 0)) {
+        return { variant: "info", text: "A versão foi restaurada no servidor. Atualizando o texto da cena..." };
+      }
       return {
         variant: "success",
         text: keptLocalText && canCompare
