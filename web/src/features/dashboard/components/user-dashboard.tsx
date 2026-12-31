@@ -17,10 +17,10 @@ export function UserDashboard() {
   const dashboardQuery = useCurrentUserDashboard(progressPeriod);
 
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto bg-surface-canvas px-5 py-6 text-ink-primary md:px-8 md:py-8">
+    <main className="flex-[1_0_auto] bg-surface-canvas px-5 py-6 text-ink-primary md:px-8 md:py-8">
       <div className="mx-auto grid w-full max-w-6xl gap-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
-          <PageHeading icon="note" title="Minha escrita" description="Tudo o que você escreveu, somando todos os seus livros deste espaço de trabalho." />
+          <PageHeading icon="note" title="Minha escrita" description="Sua escrita em todos os livros deste espaço de trabalho." />
           <Link href="/library" className={buttonClassName({ variant: "secondary", size: "sm" })}>
             Voltar para biblioteca
           </Link>
@@ -44,7 +44,7 @@ export function UserDashboard() {
 
             <Card className="p-4">
               <h2 className="font-editorial text-lg font-semibold text-ink-primary">Série diária</h2>
-              <p className="mt-1 text-sm text-ink-muted">Dias com escrita no período selecionado.</p>
+              <p className="mt-1 text-sm text-ink-muted">Dias com escrita ou ajustes no período selecionado.</p>
               <ol data-testid="user-dashboard-daily-series" className="mt-4 grid gap-2">
                 {dashboardQuery.data.dailySeries
                   .filter((day) => day.productiveWords !== 0 || day.manuscriptAdjustments !== 0)

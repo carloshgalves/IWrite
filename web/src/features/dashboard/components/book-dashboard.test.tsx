@@ -1334,6 +1334,28 @@ describe("BookDashboard", () => {
     expect(card).toHaveFocus();
   });
 
+  test("Tab nao sai da janela de detalhes e o detalhe escolhido comeca do inicio", () => {
+    mocks.useBookDashboard.mockReturnValue({ isLoading: false, isError: false, data: dashboardWithScenes });
+    renderWithClient(<BookDashboard bookId="book-1" />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver cenas com status Rascunho" }));
+    const dialog = screen.getByRole("dialog");
+    const close = within(dialog).getByRole("button", { name: "Fechar" });
+    const scene = within(dialog).getByRole("button", { name: /A chave aparece/ });
+
+    // Focus opens on the title, which is before the first control.
+    fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true });
+    expect(scene).toHaveFocus();
+    fireEvent.keyDown(scene, { key: "Tab" });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(scene).toHaveFocus();
+
+    const content = within(dialog).getByRole("region");
+    content.scrollTop = 400;
+    fireEvent.click(scene);
+    expect(within(dialog).getByRole("region").scrollTop).toBe(0);
+  });
+
   test("a janela de detalhes fecha enquanto o acesso e verificado e volta depois", async () => {
     mocks.useBookDashboard.mockReturnValue({ isLoading: false, isError: false, data: dashboardWithScenes });
     renderWithClient(<div data-testid="guard"><BookDashboard bookId="book-1" /></div>);

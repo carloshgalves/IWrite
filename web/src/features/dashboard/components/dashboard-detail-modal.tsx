@@ -92,6 +92,7 @@ export function DashboardDetailModal({
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const targetKey = JSON.stringify(target);
 
   useEffect(() => {
@@ -124,8 +125,10 @@ export function DashboardDetailModal({
     };
   }, []);
 
-  // Choosing a scene in the list replaces the button that had focus; the new title takes it over.
+  // Choosing a scene in the list replaces the button that had focus; the new title takes it over, and
+  // the details start at their beginning rather than where the list was scrolled to.
   useEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
     if (dialogRef.current?.open) titleRef.current?.focus({ preventScroll: true });
   }, [targetKey]);
 
@@ -152,7 +155,7 @@ export function DashboardDetailModal({
           </Button>
         </header>
 
-        <div tabIndex={0} role="region" aria-labelledby={titleId} className="overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:p-5">
+        <div ref={contentRef} tabIndex={0} role="region" aria-labelledby={titleId} className="overflow-y-auto p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus md:p-5">
           {target.type === "scene" ? (
             <SceneDetailView scene={scenes.find((scene) => scene.sceneId === target.sceneId) ?? null} onOpenSceneInEditor={onOpenSceneInEditor} />
           ) : target.type === "status" ? (

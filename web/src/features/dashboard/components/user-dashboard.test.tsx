@@ -113,6 +113,16 @@ describe("UserDashboard", () => {
     expect(within(contributionItems[1]).getByText("B Segunda História")).toBeInTheDocument();
   });
 
+  test("nao promete o total da vida toda sobre numeros do periodo, nem chama ajuste de escrita", () => {
+    mocks.useCurrentUserDashboard.mockReturnValue({ isLoading: false, isError: false, data: populatedDashboard });
+
+    renderWithClient(<UserDashboard />);
+
+    expect(screen.queryByText(/Tudo o que você escreveu/)).not.toBeInTheDocument();
+    // 23/06 only has an adjustment, and it is listed.
+    expect(screen.getByText("Dias com escrita ou ajustes no período selecionado.")).toBeInTheDocument();
+  });
+
   test("trocar periodo chama hook com periodo selecionado", async () => {
     mocks.useCurrentUserDashboard.mockReturnValue({ isLoading: false, isError: false, data: populatedDashboard });
 
