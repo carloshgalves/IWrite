@@ -82,9 +82,9 @@ export function RegisterForm() {
 
   return (
     <form className="grid gap-4" onSubmit={handleSubmit} noValidate>
-      <p className="text-sm text-zinc-600">Beta privado para até dez autores. Use o email autorizado ou seu convite pessoal.</p>
+      <p className="text-sm text-ink-muted">Beta privado para até dez autores. Use o email autorizado ou seu convite pessoal.</p>
       <div className="grid gap-1 text-sm">
-        <label className="font-medium text-zinc-700" htmlFor="displayName">
+        <label className="font-medium text-ink-primary" htmlFor="displayName">
           Nome de exibição
         </label>
         <Input
@@ -103,7 +103,7 @@ export function RegisterForm() {
       </div>
 
       <div className="grid gap-1 text-sm">
-        <label className="font-medium text-zinc-700" htmlFor="email">
+        <label className="font-medium text-ink-primary" htmlFor="email">
           Email
         </label>
         <Input
@@ -117,7 +117,7 @@ export function RegisterForm() {
       </div>
 
       <div className="grid gap-1 text-sm">
-        <label className="font-medium text-zinc-700" htmlFor="invitationToken">
+        <label className="font-medium text-ink-primary" htmlFor="invitationToken">
           Código do convite (se recebido)
         </label>
         <Input
@@ -132,7 +132,7 @@ export function RegisterForm() {
       </div>
 
       <div className="grid gap-1 text-sm">
-        <label className="font-medium text-zinc-700" htmlFor="password">
+        <label className="font-medium text-ink-primary" htmlFor="password">
           Senha
         </label>
         <div className="relative">
@@ -148,18 +148,18 @@ export function RegisterForm() {
           <button
             type="button"
             aria-pressed={passwordVisible}
-            className="absolute inset-y-0 right-0 rounded-r-md px-3 text-sm font-medium text-zinc-600 underline-offset-2 transition hover:text-zinc-900 focus-visible:underline"
+            className="absolute inset-y-0 right-0 rounded-r-editorial-control px-3 text-sm font-medium text-ink-muted underline-offset-2 transition hover:text-ink-primary hover:underline"
             onClick={() => setPasswordVisible((visible) => !visible)}
           >
             {passwordVisible ? "Ocultar" : "Mostrar"}
             <span className="sr-only"> senha</span>
           </button>
         </div>
-        <p className="text-xs text-zinc-500">Ao menos 10 caracteres, incluindo letras e números.</p>
+        <p className="text-xs text-ink-muted">Ao menos 10 caracteres, incluindo letras e números.</p>
       </div>
 
       <div className="grid gap-1 text-sm">
-        <label className="font-medium text-zinc-700" htmlFor="passwordConfirmation">
+        <label className="font-medium text-ink-primary" htmlFor="passwordConfirmation">
           Confirme a senha
         </label>
         <Input
@@ -173,7 +173,7 @@ export function RegisterForm() {
       </div>
 
       <div className="grid gap-1 text-sm">
-        <label className="font-medium text-zinc-700" htmlFor="primaryPersona">
+        <label className="font-medium text-ink-primary" htmlFor="primaryPersona">
           Perfil principal
         </label>
         <Select

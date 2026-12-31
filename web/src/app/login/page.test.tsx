@@ -45,7 +45,7 @@ describe("página de login", () => {
   test("prioriza o formulário no mobile e esconde a arte decorativa", async () => {
     const { container } = await renderLoginPage();
 
-    const artwork = container.querySelector("svg");
+    const artwork = container.querySelector('[data-testid="manuscript-artwork"]');
     expect(artwork).not.toBeNull();
     // Decorative only: it carries no meaning a reader would miss.
     expect(artwork).toHaveAttribute("aria-hidden", "true");

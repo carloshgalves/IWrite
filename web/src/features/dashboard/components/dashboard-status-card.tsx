@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { formatSceneCount, ROW_BUTTON } from "@/features/dashboard/components/dashboard-presentation";
 import type { StatusCountResponse } from "@/features/dashboard/types";
 import type { SceneStatus } from "@/features/scenes/types";
 
@@ -24,14 +25,14 @@ export function DashboardStatusCard({ status, onOpen }: DashboardStatusCardProps
       type="button"
       onClick={onOpen}
       aria-label={`Ver cenas com status ${label}`}
-      className="flex min-h-[112px] w-full cursor-pointer flex-col justify-between rounded-md border border-zinc-200 bg-zinc-50 p-3 text-left transition-[transform,background-color,box-shadow] duration-150 ease-out hover:scale-[1.01] hover:bg-white hover:shadow-sm hover:shadow-zinc-200/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-500"
+      className={`flex w-full flex-col justify-between p-3 text-left ${ROW_BUTTON}`}
     >
       <span className="flex items-start justify-between gap-3">
         <span>
-          <span className="block text-sm font-medium text-zinc-800">{label}</span>
-          <span className="mt-2 block text-xs text-zinc-500">{formatNumber(status.wordCount)} palavras</span>
+          <span className="block text-sm font-medium text-ink-primary">{label}</span>
+          <span className="mt-2 block text-xs text-ink-muted">{formatNumber(status.wordCount)} palavras</span>
         </span>
-        <Badge variant="outline">{formatNumber(status.scenesCount)} cenas</Badge>
+        <Badge variant="outline">{formatSceneCount(status.scenesCount)}</Badge>
       </span>
     </button>
   );

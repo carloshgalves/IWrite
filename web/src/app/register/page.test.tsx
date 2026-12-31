@@ -32,7 +32,7 @@ describe("página de cadastro", () => {
   test("esconde a arte decorativa no mobile, como a tela de login", () => {
     const { container } = renderWithClient(<RegisterPage />);
 
-    const artwork = container.querySelector("svg");
+    const artwork = container.querySelector('[data-testid="manuscript-artwork"]');
     expect(artwork).not.toBeNull();
     expect(artwork).toHaveClass("hidden", "lg:block");
   });

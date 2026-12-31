@@ -1,13 +1,15 @@
 import type { HTMLAttributes } from "react";
 
 type BadgeProps = HTMLAttributes<HTMLSpanElement> & {
-  variant?: "neutral" | "outline";
+  variant?: "neutral" | "outline" | "strong" | "success";
 };
 
 export function Badge({ className = "", variant = "neutral", ...props }: BadgeProps) {
   const variants = {
     neutral: "bg-surface-subtle text-ink-primary",
     outline: "border border-line-subtle bg-surface-panel text-ink-muted",
+    strong: "bg-accent-primary text-accent-on-primary",
+    success: "bg-status-success-surface text-status-success-text",
   };
 
   return (

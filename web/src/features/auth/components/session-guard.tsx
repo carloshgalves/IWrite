@@ -184,7 +184,7 @@ function GuardStatus({
   children: ReactNode;
 }) {
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f7f7f2] px-5">
+    <main className="grid min-h-screen place-items-center bg-surface-canvas px-5">
       <div className="grid justify-items-center gap-3">
         <FeedbackMessage variant={variant}>{children}</FeedbackMessage>
         {action}
